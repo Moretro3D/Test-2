@@ -332,6 +332,10 @@ ok('#include "johto_badge_sprites.h"' in ino and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
    "drawJohtoArenaBackground" in ino and 'gfx->print(johtoUnlocked?"JOHTO":"?????")' in ino,
    "vrais badges colores, pixel-art Johto, huit decors et ligue masquee avant Kanto")
+ok("UI_ACCENT" not in ino and
+   "johto?uiPanel():UI_BAR_OK" in ino and
+   "johtoUnlocked?UI_BAR_OK:UI_TRACK" in ino,
+   "onglets Kanto Johto compiles avec les couleurs UI existantes")
 ok('#include "kanto_badge_sprites.h"' in ino and
    "KANTO_BADGE_PIXELS" in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and

@@ -6466,11 +6466,11 @@ void renderCardKantoGyms() {
   // Selection de region, visible en permanence. Johto garde son mystere tant
   // que Kanto n'est pas termine.
   bool johtoUnlocked=kantoBadgeCount()==8;
-  gfx->fillRoundRect(82,302,145,42,11,johto?uiPanel():UI_ACCENT);
-  gfx->fillRoundRect(239,302,145,42,11,johto?(johtoUnlocked?UI_ACCENT:UI_TRACK):uiPanel());
+  gfx->fillRoundRect(82,302,145,42,11,johto?uiPanel():UI_BAR_OK);
+  gfx->fillRoundRect(239,302,145,42,11,johto?(johtoUnlocked?UI_BAR_OK:UI_TRACK):uiPanel());
   gfx->setTextSize(2);
-  gfx->setTextColor(johto?uiInk():uiContrastText(UI_ACCENT)); gfx->setCursor(122,316); gfx->print("KANTO");
-  gfx->setTextColor(johto&&johtoUnlocked?uiContrastText(UI_ACCENT):uiSub()); gfx->setCursor(276,316);
+  gfx->setTextColor(johto?uiInk():uiContrastText(UI_BAR_OK)); gfx->setCursor(122,316); gfx->print("KANTO");
+  gfx->setTextColor(johto&&johtoUnlocked?uiContrastText(UI_BAR_OK):uiSub()); gfx->setCursor(276,316);
   gfx->print(johtoUnlocked?"JOHTO":"?????");
 }
 
