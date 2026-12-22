@@ -4109,15 +4109,16 @@ void renderBiomeSelection() {
     const char *search=biomeSearchText();
     gfx->setCursor(CX-(int)strlen(search)*6,46); gfx->print(search);
     uint8_t pulse=(millis()/260)%4;
-    static const int16_t radarRadius[4]={48,92,136,180};
+    static const int16_t radarRadius[4]={32,58,87,116};
+    constexpr int16_t radarSpan=radarRadius[3];
     for(uint8_t i=0;i<4;i++) {
       gfx->drawCircle(CX,CY,radarRadius[i]+1,C565(0x08,0x12,0x20));
       gfx->drawCircle(CX,CY,radarRadius[i],(i==pulse)?UI_WHITE:C565(0x61,0xda,0xf2));
     }
-    gfx->drawFastHLine(CX-180,CY+1,360,C565(0x08,0x12,0x20));
-    gfx->drawFastVLine(CX+1,CY-180,360,C565(0x08,0x12,0x20));
-    gfx->drawFastHLine(CX-180,CY,360,C565(0x61,0xda,0xf2));
-    gfx->drawFastVLine(CX,CY-180,360,C565(0x61,0xda,0xf2));
+    gfx->drawFastHLine(CX-radarSpan,CY+1,radarSpan*2,C565(0x08,0x12,0x20));
+    gfx->drawFastVLine(CX+1,CY-radarSpan,radarSpan*2,C565(0x08,0x12,0x20));
+    gfx->drawFastHLine(CX-radarSpan,CY,radarSpan*2,C565(0x61,0xda,0xf2));
+    gfx->drawFastVLine(CX,CY-radarSpan,radarSpan*2,C565(0x61,0xda,0xf2));
     gfx->fillRoundRect(104,354,258,54,16,C565(0x12,0x20,0x35));
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
     const char *name=battleBiomeName(biomeSelected);

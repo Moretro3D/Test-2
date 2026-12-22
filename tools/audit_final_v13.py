@@ -111,7 +111,7 @@ ok(all(name in audio_h for name in ("SFX_NEED_SLEEP", "SFX_NEED_HUNGER", "SFX_NE
    "vrai cri a la caresse et alertes distinctes sommeil faim hygiene")
 ok("void drawBiomeCanvasBackground(uint8_t biome)" in ino and
    '#include "radar_biomes.h"' in ino and "RADAR_BIOME_RUNS[index]" in ino and
-   "radarRadius[4]={48,92,136,180}" in ino and
+   "radarRadius[4]={32,58,87,116}" in ino and
    "drawBiomeCanvasBackground(biomeSelected);" in ino and
    "if (biomeSelected<6) drawBattleBackgroundBiome" not in ino,
    "radar de recherche sur les sept pixel arts de biomes sans ancien fond")
