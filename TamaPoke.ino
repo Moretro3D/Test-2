@@ -46,6 +46,14 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 #define FW_VERSION "1.51.5-moretro3d-v13"
 #define HELP_PAGE_COUNT 6
+#ifdef POKETAMA_TEST_MENU
+constexpr uint8_t HELP_VISIBLE_COUNT = HELP_PAGE_COUNT + 1;
+bool testPasswordInput=false;
+bool testPasswordRejected=false;
+bool testArenaUnlock=false;
+#else
+constexpr uint8_t HELP_VISIBLE_COUNT = HELP_PAGE_COUNT;
+#endif
 #define HELP_LINE_COUNT 6
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -66,6 +74,13 @@ void drawBrandLogo(int16_t x0, int16_t y0) {
 
 TouchDrvCST92xx touch;
 Pet pet;
+bool testArenasAvailable() {
+#ifdef POKETAMA_TEST_MENU
+  return pet.testSession && testArenaUnlock;
+#else
+  return false;
+#endif
+}
 
 // sprite animado de la SD para la especie actual (si existe el archivo)
 SdMon mon;          // sprite B/N (respaldo y minijuego si no hay PMD)
@@ -1124,7 +1139,7 @@ void onSwipeV(int dir) {
 // deslizar: dir +1 = hacia la derecha
 void onSwipe(int dir) {
   if (helpOpen) {
-    if (dir < 0 && helpPage + 1 < HELP_PAGE_COUNT) { helpPage++; helpDirty = true; }
+    if (dir < 0 && helpPage + 1 < HELP_VISIBLE_COUNT) { helpPage++; helpDirty = true; }
     else if (dir > 0 && helpPage > 0) { helpPage--; helpDirty = true; }
     sfxPlay(SFX_MENU);
     return;
@@ -1476,7 +1491,7 @@ void onTap(int16_t x, int16_t y) {
           pet.level() >= (arenaRegion ? JOHTO_REQUIRED_LEVEL[arena] : KANTO_REQUIRED_LEVEL[arena]) &&
           (arenaRegion ? johtoCaughtCount() : kantoCaughtCount()) >=
             (arenaRegion ? JOHTO_REQUIRED_CAUGHT[arena] : KANTO_REQUIRED_CAUGHT[arena]);
-        if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet))) {
+        if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet) || testArenasAvailable())) {
           kantoArenaDetail = arena;
           arenaRequirementInfo = -1;
           galleryPmd.unload();
@@ -3502,11 +3517,11 @@ void startBattle() {
 
 void startArenaBattle(uint8_t region, uint8_t index) {
   if (index >= 8) return;
-  if (region > 1 || (region == 1 && kantoBadgeCount() < 8)) return;
+  if (region > 1 || (!testArenasAvailable() && region == 1 && kantoBadgeCount() < 8)) return;
   uint8_t requiredLevel = region ? JOHTO_REQUIRED_LEVEL[index] : KANTO_REQUIRED_LEVEL[index];
   uint8_t requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index];
   uint8_t caught = region ? johtoCaughtCount() : kantoCaughtCount();
-  if (pet.level() < requiredLevel || caught < requiredCaught) {
+  if (!testArenasAvailable() && (pet.level() < requiredLevel || caught < requiredCaught)) {
     sfxPlay(SFX_DENY);
     return;
   }
@@ -4666,7 +4681,7 @@ void renderHelp() {
   helpDirty = false;
   gfx->fillScreen(uiBg());
   uint8_t lang = (gLang < LANG_COUNT) ? (uint8_t)gLang : (uint8_t)LANG_EN;
-  if (helpPage >= HELP_PAGE_COUNT) helpPage = 0;
+  if (helpPage >= HELP_VISIBLE_COUNT) helpPage = 0;
 
   gfx->setTextColor(uiInk());
   gfx->setTextSize(3);
@@ -4676,21 +4691,37 @@ void renderHelp() {
 
   gfx->setTextSize(2);
   gfx->setTextColor(UI_BAR_BAD);
-  const char *title = HELP_TITLES[lang][helpPage];
+  const bool testPage = helpPage >= HELP_PAGE_COUNT;
+  const char *title = testPage ? "MOT DE PASSE" : HELP_TITLES[lang][helpPage];
   gfx->setCursor(CX - strlen(title) * 6, 76);
   gfx->print(title);
 
   gfx->setTextColor(uiInk());
-  for (uint8_t i = 0; i < HELP_LINE_COUNT; i++) {
+  for (uint8_t i = 0; !testPage && i < HELP_LINE_COUNT; i++) {
     const char *line = HELP_LINES[lang][helpPage][i];
     gfx->setCursor(CX - strlen(line) * 6, 116 + i * 34);
     gfx->print(line);
   }
 
   char pg[12];
-  snprintf(pg, sizeof(pg), "%u/%u", helpPage + 1, HELP_PAGE_COUNT);
+#ifdef POKETAMA_TEST_MENU
+  if (testPage) {
+    const char *labels[]={"OUVRIR LE CLAVIER","ENERGIE 100%","+3 SUPER BALL","+3 HYPER BALL","+1 MASTER BALL","FINIR EXPEDITION","TOUS LES POKEMON","TOUTES LES ARENES","QUITTER LE TEST"};
+    for (int i=0; i<(pet.testSession?8:1); i++) {
+      int y=101+i*29;
+      const char *label=labels[pet.testSession?i+1:0];
+      gfx->fillRoundRect(89,y,288,26,8,uiPanel());
+      gfx->setCursor(CX-strlen(label)*6,y+5); gfx->print(label);
+    }
+    gfx->setTextSize(1);
+    gfx->setCursor(143,335);
+    gfx->print(pet.testSession?"OK POUR JOUER SANS SAUVER":testPasswordRejected?"MOT DE PASSE INCORRECT":"TEST-2 UNIQUEMENT");
+    gfx->setTextSize(2);
+  }
+#endif
+  snprintf(pg, sizeof(pg), "%u/%u", helpPage + 1, HELP_VISIBLE_COUNT);
   gfx->setTextColor(uiSub());
-  gfx->setCursor(CX - strlen(pg) * 6, 340);
+  gfx->setCursor(CX - strlen(pg) * 6, testPage?347:340);
   gfx->print(pg);
 
   if (helpPage > 0) {
@@ -4707,7 +4738,7 @@ void renderHelp() {
   const char *ok = HELP_OK[lang];
   gfx->setCursor(154 + (158 - (int)strlen(ok) * 12) / 2, 384);
   gfx->print(ok);
-  if (helpPage + 1 < HELP_PAGE_COUNT) {
+  if (helpPage + 1 < HELP_VISIBLE_COUNT) {
     gfx->fillRoundRect(320, 370, 62, 42, 12, uiPanel());
     gfx->drawRoundRect(320, 370, 62, 42, 12, uiInk());
     gfx->setTextColor(uiInk());
@@ -4727,6 +4758,41 @@ void openHelp() {
 }
 
 void helpTap(int16_t x, int16_t y) {
+#ifdef POKETAMA_TEST_MENU
+  if (helpPage==HELP_PAGE_COUNT) {
+    if (x>=89 && x<=377 && y>=101 && y<333 && (y-101)%29<26) {
+      uint8_t slot=(y-101)/29;
+      if (!pet.testSession) {
+        if (slot==0) {
+          openKeyboard(); nameLen=0; nameBuf[0]=0;
+          testPasswordInput=true; testPasswordRejected=false;
+        }
+      } else {
+        if (slot==0) pet.energy=100;
+        if (slot>=1 && slot<=3) {
+          uint8_t &stock=pet.captureBalls[slot-1];
+          int count=stock+(slot==3?1:3);
+          stock=count>99?99:count;
+        }
+        if (slot==4 && pet.expeditionEndEpoch) pet.expeditionEndEpoch=expeditionNowEpoch();
+        if (slot==5) {
+          for(int dex=1; dex<=DEX_COUNT; ++dex) {
+            uint8_t bit=1U<<((dex-1)&7);
+            pet.dexCaught[(dex-1)>>3]|=bit;
+            pet.dexReg[(dex-1)>>3]|=bit;
+          }
+          galleryDirty=cardDirty=true;
+        }
+        if (slot==6) testArenaUnlock=true;
+        if (slot==7) { ESP.restart(); return; }
+        helpDirty=true;
+        sfxPlay(SFX_ITEM_USE);
+      }
+      lockTouchBrief();
+      return;
+    }
+  }
+#endif
   if (y >= 364 && y <= 420) {
     if (x >= 84 && x <= 146 && helpPage > 0) {
       helpPage--;
@@ -4734,7 +4800,7 @@ void helpTap(int16_t x, int16_t y) {
       sfxPlay(SFX_MENU);
       return;
     }
-    if (x >= 320 && x <= 382 && helpPage + 1 < HELP_PAGE_COUNT) {
+    if (x >= 320 && x <= 382 && helpPage + 1 < HELP_VISIBLE_COUNT) {
       helpPage++;
       helpDirty = true;
       sfxPlay(SFX_MENU);
@@ -4749,7 +4815,7 @@ void helpTap(int16_t x, int16_t y) {
       return;
     }
   }
-  if (x > CX && helpPage + 1 < HELP_PAGE_COUNT) { helpPage++; helpDirty = true; sfxPlay(SFX_MENU); return; }
+  if (x > CX && helpPage + 1 < HELP_VISIBLE_COUNT) { helpPage++; helpDirty = true; sfxPlay(SFX_MENU); return; }
   if (x < CX && helpPage > 0) { helpPage--; helpDirty = true; sfxPlay(SFX_MENU); return; }
 }
 
@@ -6601,7 +6667,7 @@ void renderCardKantoGyms() {
     uint8_t requiredCaught=johto?JOHTO_REQUIRED_CAUGHT[i]:KANTO_REQUIRED_CAUGHT[i];
     bool requirementsMet=(!johto || kantoBadgeCount()==8) && pet.level()>=requiredLevel &&
       (johto?johtoCaughtCount():kantoCaughtCount())>=requiredCaught;
-    bool available=earned || (i==unlocked && requirementsMet);
+    bool available=earned || (i==unlocked && requirementsMet) || testArenasAvailable();
     bool nextLocked=!earned && i==unlocked && !requirementsMet;
     uint16_t bg=earned?C565(0x19,0x4e,0x45):(available?uiPanel():UI_TRACK);
     gfx->fillRoundRect(x,y,170,46,11,bg);
@@ -6693,13 +6759,21 @@ void renderKeyboard() {
   gfx->fillScreen(uiBg());
   gfx->setTextColor(uiInk());
   gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(T(S_NAME)) * 6, 56);
-  gfx->print(T(S_NAME));
+  const char *keyboardTitle=T(S_NAME);
+#ifdef POKETAMA_TEST_MENU
+  if (testPasswordInput) keyboardTitle="MOT DE PASSE";
+#endif
+  gfx->setCursor(CX - strlen(keyboardTitle) * 6, 56);
+  gfx->print(keyboardTitle);
   // buffer actual
   gfx->fillRoundRect(83, 84, 300, 40, 8, uiPanel());
   gfx->drawRoundRect(83, 84, 300, 40, 8, uiInk());
   gfx->setTextSize(3);
   gfx->setCursor(95, 94);
+#ifdef POKETAMA_TEST_MENU
+  if (testPasswordInput && nameLen) { for(uint8_t i=0;i<nameLen;i++) gfx->print('*'); }
+  else
+#endif
   gfx->print(nameLen ? nameBuf : "_");
 
   for (int i = 0; i < 30; i++) {
@@ -6731,6 +6805,17 @@ void keyboardTap(int16_t x, int16_t y) {
     if (nameLen) nameBuf[--nameLen] = 0;
     keyboardDirty = true;
   } else if (i == 29) {  // OK
+#ifdef POKETAMA_TEST_MENU
+    if (testPasswordInput) {
+      testPasswordRejected=strcmp(nameBuf,"MOMO")!=0;
+      if (!testPasswordRejected) pet.testSession=true;
+      testPasswordInput=false;
+      kbOpen=false;
+      helpDirty=true;
+      lockTouchBrief();
+      return;
+    }
+#endif
     pet.rename(nameBuf);
     kbOpen = false;
     cardDirty = true;

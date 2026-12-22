@@ -172,6 +172,9 @@ public:
   uint8_t captureBalls[3] = {0,0,0};
   uint8_t expeditionBonusBall = 0;
   uint8_t lastClaimBall = 0;
+#ifdef POKETAMA_TEST_MENU
+  bool testSession = false;
+#endif
   static uint8_t boostedCatchChance(uint8_t chance, uint8_t ball);
   bool throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect, bool deferSave = false);
   bool captureSavePending = false;

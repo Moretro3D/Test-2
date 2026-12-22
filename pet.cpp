@@ -1304,6 +1304,9 @@ bool Pet::hasStoredProfile(int16_t dex) {
 }
 
 void Pet::removeStoredProfile(int16_t dex) {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return;
+#endif
   if (dex < 1 || dex > DEX_COUNT) return;
   char key[8];
   petProfileKey(dex, key, sizeof(key));
@@ -1330,6 +1333,9 @@ void Pet::compactStoredProfiles() {
 }
 
 bool Pet::persistActiveSpecies() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return true;
+#endif
   if (prefs.putShort("dexn", speciesId) == sizeof(int16_t)) return true;
 
   // Les anciennes versions pouvaient remplir la NVS avec des centaines de
@@ -1344,6 +1350,9 @@ bool Pet::persistActiveSpecies() {
 }
 
 bool Pet::persistCollection() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return true;
+#endif
   auto writeCollection = [this]() {
     bool regOk = prefs.putBytes("dexreg", dexReg, sizeof(dexReg)) == sizeof(dexReg);
     bool caughtOk = prefs.putBytes("dexcgt", dexCaught, sizeof(dexCaught)) == sizeof(dexCaught);
@@ -1360,6 +1369,9 @@ bool Pet::persistCollection() {
 }
 
 void Pet::repairCaughtProfiles() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return;
+#endif
   bool caughtChanged = false;
   bool registeredChanged = false;
 
@@ -1390,6 +1402,9 @@ void Pet::repairCaughtProfiles() {
   if (registeredChanged) prefs.putBytes("dexreg", dexReg, sizeof(dexReg));
 }
 void Pet::saveActiveProfile() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return;
+#endif
   if (speciesId < 1 || speciesId > DEX_COUNT) return;
   if (!hasStoredProfile(speciesId) && storedProfileCount() >= STORED_PROFILE_LIMIT) {
     for (int16_t dex = 1; dex <= DEX_COUNT; dex++) {
@@ -1476,6 +1491,9 @@ void Pet::flushCaptureSave() {
 }
 
 void Pet::save(bool backup) {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) { captureSavePending=false; return; }
+#endif
   if (captureSaveBatch) return;
   captureSavePending=false;
   const bool activeSaved = persistActiveSpecies();
@@ -1699,6 +1717,9 @@ void Pet::load() {
 }
 
 void Pet::factoryReset() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return;
+#endif
   prefs.clear();
   saveSequence = 0;
 #ifdef ARDUINO
@@ -1714,6 +1735,9 @@ void Pet::factoryReset() {
 }
 
 bool Pet::saveSdBackup() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return false;
+#endif
 #ifndef ARDUINO
   return false;
 #else
@@ -1780,6 +1804,9 @@ bool Pet::saveSdBackup() {
 }
 
 void Pet::syncSdSave() {
+#ifdef POKETAMA_TEST_MENU
+  if (testSession) return;
+#endif
 #ifdef ARDUINO
   if (!sdReady) return;
   // Migration transparente des profils des anciennes versions : tout profil

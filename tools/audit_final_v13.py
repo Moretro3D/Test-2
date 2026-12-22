@@ -353,7 +353,8 @@ ok('#include "kanto_badge_sprites.h"' in ino and
    (ROOT/"kanto_badge_sprites.h").exists() and
    (ROOT/"assets/design/badges-kanto-originaux.png").exists(),
    "huit nouveaux badges Kanto HD integres en pixel-perfect")
-ok("if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet)))" in ino,
+ok("if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet) || testArenasAvailable()))" in ino and
+   "return pet.testSession && testArenaUnlock;" in ino,
    "fiches verrouillees conservees pour garder le mystere")
 ok('#include "kanto_leader_sprites.h"' in ino and
    "KANTO_LEADER_PIXELS" in ino and
