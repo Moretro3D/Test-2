@@ -287,12 +287,19 @@ ok("const char *title=johto?johtoArenaTitle():kantoArenaTitle()" in ino and
 ok("kantoArenaDetail" in ino and "earned || (nextArena && requirementsMet)" in ino and
    "startArenaBattle" in ino,
    "champions deverrouilles progressivement avec confirmation de combat")
-ok("KANTO_REQUIRED_LEVEL[8] = { 10, 18, 25, 32, 40, 50, 60, 75 }" in ino and
-   "KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 60, 85, 110 }" in ino and
+ok("KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 }" in ino and
+   "KANTO_REQUIRED_LEVEL[8] = { 10, 18, 26, 34, 43, 52, 62, 75 }" in ino and
+   "KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 58, 82, 110 }" in ino and
    "requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index]" in ino and
    "for(int16_t dex=1;dex<=151;dex++) if(pet.isCaught(dex))" in ino and
    'snprintf(requirement,sizeof(requirement),"N%u CAP%u"' in ino,
-   "chaque arene exige un niveau et des captures Kanto visibles")
+   "progression Kanto lissee avec niveau, captures et adversaires coherents")
+ok("arenaRequirementInfo" in ino and
+   '"ARENE VERROUILLEE"' in ino and '"CAPTURES KANTO"' in ino and
+   '"BADGE PRECEDENT"' in ino and
+   "arenaRequirementInfo = arena" in ino and
+   "levelOk?UI_BAR_OK:uiInk()" in ino and "caughtOk?UI_BAR_OK:uiInk()" in ino,
+   "clic sur arene grisee affiche les trois conditions et leur progression")
 ok("gfx->fillRect(x+px*2,y+py*2,2,2,color)" in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
    "drawBattlePmd(galleryPmd,leaderDex,334,264,108" in ino and
@@ -307,7 +314,7 @@ ok("void drawKantoArenaBackground(uint8_t index)" in ino and
    "drawKantoBadge(120,246,i" in ino,
    "huit fonds d'arene thematiques et champion decale dans le cadre")
 ok("gfx->fillRoundRect(136,302,194,46,12,UI_BAR_BAD)" in ino and
-   "cardPage == 3 && kantoArenaDetail >= 0" in ino and
+   "cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0)" in ino and
    "int x=(i&1)?242:54, y=94+(i/2)*52" in ino,
    "retour doublon retire, retour inferieur actif et badges agrandis descendus")
 ok('prefs.putUChar("kbadge", kantoBadges)' in pet and
@@ -330,8 +337,11 @@ ok('#include "johto_badge_sprites.h"' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
-   "drawJohtoArenaBackground" in ino and 'gfx->print(johtoUnlocked?"JOHTO":"?????")' in ino,
-   "vrais badges colores, pixel-art Johto, huit decors et ligue masquee avant Kanto")
+   "drawJohtoArenaBackground" in ino and 'gfx->print("JOHTO")' in ino and
+   '"CAPTURES JOHTO"' in ino and '"BADGES KANTO"' in ino and
+   'KANTO_LEAGUE[lang],kantoBadgeCount()' in ino and
+   "(!arenaRegion || kantoBadgeCount() == 8)" in ino,
+   "Johto consultable avec conditions propres et combats verrouilles avant Kanto")
 ok("UI_ACCENT" not in ino and
    "johto?uiPanel():UI_BAR_OK" in ino and
    "johtoUnlocked?UI_BAR_OK:UI_TRACK" in ino,

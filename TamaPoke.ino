@@ -209,16 +209,17 @@ uint8_t biomeSearchLevel = 1;
 int8_t battleEnvironmentBiome = -1;
 bool biomeBattlePending = false;
 int8_t kantoArenaDetail = -1;
+int8_t arenaRequirementInfo = -1; // fiche expliquant pourquoi une arene est grisee
 uint8_t arenaRegion = 0; // onglet actuellement affiche
 static const int16_t KANTO_LEADER_DEX[8] = { 95, 121, 26, 45, 110, 65, 59, 112 };
-static const uint8_t KANTO_LEADER_LEVEL[8] = { 12, 18, 24, 30, 36, 42, 48, 55 };
-static const uint8_t KANTO_REQUIRED_LEVEL[8] = { 10, 18, 25, 32, 40, 50, 60, 75 };
-static const uint8_t KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 60, 85, 110 };
+static const uint8_t KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 };
+static const uint8_t KANTO_REQUIRED_LEVEL[8] = { 10, 18, 26, 34, 43, 52, 62, 75 };
+static const uint8_t KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 58, 82, 110 };
 // Albert, Hector, Blanche, Mortimer, Chuck, Jasmine, Fredo et Sandra.
 static const int16_t JOHTO_LEADER_DEX[8] = { 17, 123, 241, 94, 62, 208, 221, 230 };
-static const uint8_t JOHTO_LEADER_LEVEL[8] = { 58, 62, 66, 70, 74, 78, 82, 88 };
-static const uint8_t JOHTO_REQUIRED_LEVEL[8] = { 55, 60, 65, 70, 75, 80, 85, 90 };
-static const uint8_t JOHTO_REQUIRED_CAUGHT[8] = { 5, 10, 16, 24, 34, 46, 60, 75 };
+static const uint8_t JOHTO_LEADER_LEVEL[8] = { 58, 64, 70, 76, 82, 88, 94, 100 };
+static const uint8_t JOHTO_REQUIRED_LEVEL[8] = { 55, 61, 67, 73, 79, 85, 92, 100 };
+static const uint8_t JOHTO_REQUIRED_CAUGHT[8] = { 5, 12, 20, 30, 42, 56, 72, 90 };
 
 #define WILD_COOLDOWN_MS (20UL * 60UL * 1000UL)
 #define WILD_PROMPT_MS 20000UL
@@ -1095,7 +1096,7 @@ void onSwipeV(int dir) {
   if (biomeSelectOpen || gameOpen || galleryOpen || kbOpen || sackOpen || battleOpen || pet.ceremony) return;
   if (clockOpen) { clockOpen = false; markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); return; }
   if (cardOpen) {
-    if (dir < 0) { cardOpen = false; expeditionTrainChoiceOpen = false; kantoArenaDetail = -1; galleryPmd.unload(); markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); }  // arriba cierra la ficha
+    if (dir < 0) { cardOpen = false; expeditionTrainChoiceOpen = false; kantoArenaDetail = -1; arenaRequirementInfo = -1; galleryPmd.unload(); markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); }  // arriba cierra la ficha
     return;
   }
   if (dir > 0) {                    // deslizar abajo: ajustar hora
@@ -1126,7 +1127,7 @@ void onSwipe(int dir) {
     int p = (int)cardPage + (dir > 0 ? -1 : 1);  // izquierda avanza
     uint8_t old = cardPage;
     cardPage = p < 0 ? CARD_COUNT - 1 : (p >= CARD_COUNT ? 0 : p);
-    if (cardPage != old) { expeditionTrainChoiceOpen = false; kantoArenaDetail = -1; galleryPmd.unload(); cardDirty = true; sfxPlay(SFX_MENU); }
+    if (cardPage != old) { expeditionTrainChoiceOpen = false; kantoArenaDetail = -1; arenaRequirementInfo = -1; galleryPmd.unload(); cardDirty = true; sfxPlay(SFX_MENU); }
     return;
   }
   if (!galleryOpen) {
@@ -1307,6 +1308,7 @@ void onTap(int16_t x, int16_t y) {
       cardPage = cardPage > 0 ? cardPage - 1 : CARD_COUNT - 1;
       expeditionTrainChoiceOpen = false;
       kantoArenaDetail = -1;
+      arenaRequirementInfo = -1;
       galleryPmd.unload();
       cardDirty = true;
       sfxPlay(SFX_MENU);
@@ -1317,6 +1319,7 @@ void onTap(int16_t x, int16_t y) {
       cardPage = (uint8_t)((cardPage + 1) % CARD_COUNT);
       expeditionTrainChoiceOpen = false;
       kantoArenaDetail = -1;
+      arenaRequirementInfo = -1;
       galleryPmd.unload();
       cardDirty = true;
       sfxPlay(SFX_MENU);
@@ -1324,8 +1327,9 @@ void onTap(int16_t x, int16_t y) {
       return;
     }
     if (x >= 136 && x <= 330 && y >= cardNavY && y <= cardNavY + 58) {
-      if (cardPage == 3 && kantoArenaDetail >= 0) {
+      if (cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0)) {
         kantoArenaDetail = -1;
+        arenaRequirementInfo = -1;
         galleryPmd.unload();
         cardDirty = true;
       } else {
@@ -1420,7 +1424,14 @@ void onTap(int16_t x, int16_t y) {
     } else if (cardPage == 8) {
       expeditionCardTap(x, y);
     } else if (cardPage == 3) {
-      if (kantoArenaDetail >= 0) {
+      if (arenaRequirementInfo >= 0) {
+        if (x >= 136 && x <= 330 && y >= 302 && y <= 348) {
+          arenaRequirementInfo = -1;
+          cardDirty = true;
+          sfxPlay(SFX_TAP);
+          lockTouchBrief();
+        }
+      } else if (kantoArenaDetail >= 0) {
         if (x >= 136 && x <= 330 && y >= 302 && y <= 348) {
           uint8_t arena = (uint8_t)kantoArenaDetail;
           cardOpen = false;
@@ -1432,13 +1443,12 @@ void onTap(int16_t x, int16_t y) {
         }
       } else if (y >= 302 && y <= 346) {
         uint8_t requested = x < CX ? 0 : 1;
-        // Johto ne s'ouvre qu'apres les huit badges de Kanto.
-        if (requested == 1 && kantoBadgeCount() < 8) sfxPlay(SFX_DENY);
-        else {
-          arenaRegion = requested;
-          cardDirty = true;
-          sfxPlay(SFX_MENU);
-        }
+        // La ligue Johto reste consultable avant sa disponibilité : Albert
+        // explique alors qu'il faut d'abord terminer les huit arènes Kanto.
+        arenaRegion = requested;
+        arenaRequirementInfo = -1;
+        cardDirty = true;
+        sfxPlay(SFX_MENU);
         lockTouchBrief();
       } else if (y >= 94 && y <= 296) {
         int col = x >= 242 ? 1 : (x >= 54 && x <= 224 ? 0 : -1);
@@ -1451,13 +1461,20 @@ void onTap(int16_t x, int16_t y) {
           (arenaRegion ? pet.hasJohtoBadge((uint8_t)arena) : pet.hasKantoBadge((uint8_t)arena));
         bool nextArena = arena == unlocked;
         bool requirementsMet = arena >= 0 && arena < 8 &&
+          (!arenaRegion || kantoBadgeCount() == 8) &&
           pet.level() >= (arenaRegion ? JOHTO_REQUIRED_LEVEL[arena] : KANTO_REQUIRED_LEVEL[arena]) &&
           (arenaRegion ? johtoCaughtCount() : kantoCaughtCount()) >=
             (arenaRegion ? JOHTO_REQUIRED_CAUGHT[arena] : KANTO_REQUIRED_CAUGHT[arena]);
         if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet))) {
           kantoArenaDetail = arena;
+          arenaRequirementInfo = -1;
           galleryPmd.unload();
           galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false);
+          cardDirty = true;
+          sfxPlay(SFX_MENU);
+        } else if (col >= 0 && row >= 0 && row < 4 && arena >= 0 && arena < 8) {
+          arenaRequirementInfo = arena;
+          kantoArenaDetail = -1;
           cardDirty = true;
           sfxPlay(SFX_MENU);
         } else sfxPlay(SFX_DENY);
@@ -6404,6 +6421,50 @@ void renderCardKantoGyms() {
   bool johto = arenaRegion == 1;
   uint8_t unlocked = johto ? johtoBadgeCount() : kantoBadgeCount();
 
+  if (arenaRequirementInfo >= 0) {
+    uint8_t i=(uint8_t)arenaRequirementInfo;
+    uint8_t requiredLevel=johto?JOHTO_REQUIRED_LEVEL[i]:KANTO_REQUIRED_LEVEL[i];
+    uint8_t requiredCaught=johto?JOHTO_REQUIRED_CAUGHT[i]:KANTO_REQUIRED_CAUGHT[i];
+    uint8_t caught=johto?johtoCaughtCount():kantoCaughtCount();
+    bool levelOk=pet.level()>=requiredLevel;
+    bool caughtOk=caught>=requiredCaught;
+    bool previousOk=i==0 ? (!johto || kantoBadgeCount()==8) :
+      (johto?pet.hasJohtoBadge(i-1):pet.hasKantoBadge(i-1));
+    static const char *const LOCKED[LANG_COUNT]={"GIMNASIO BLOQUEADO","GYM LOCKED","ARENE VERROUILLEE","ARENA GESPERRT","PALESTRA BLOCCATA","GINASIO BLOQUEADO"};
+    static const char *const LEVEL[LANG_COUNT]={"NIVEL","LEVEL","NIVEAU","LEVEL","LIVELLO","NIVEL"};
+    static const char *const CAPTURE_KANTO[LANG_COUNT]={"CAPTURAS KANTO","KANTO CAUGHT","CAPTURES KANTO","KANTO FANG","CATTURE KANTO","CAPTURAS KANTO"};
+    static const char *const CAPTURE_JOHTO[LANG_COUNT]={"CAPTURAS JOHTO","JOHTO CAUGHT","CAPTURES JOHTO","JOHTO FANG","CATTURE JOHTO","CAPTURAS JOHTO"};
+    static const char *const PREVIOUS[LANG_COUNT]={"INSIGNIA ANTERIOR","PREVIOUS BADGE","BADGE PRECEDENT","VORHERIGER ORDEN","MEDAGLIA PRIMA","INSIGNIA ANTERIOR"};
+    static const char *const KANTO_LEAGUE[LANG_COUNT]={"INSIGNIAS KANTO","KANTO BADGES","BADGES KANTO","KANTO ORDEN","MEDAGLIE KANTO","INSIGNIAS KANTO"};
+    static const char *const OBJECTIVES[LANG_COUNT]={"COMPLETA LOS OBJETIVOS","COMPLETE THE GOALS","REMPLIS LES OBJECTIFS","ZIELE ABSCHLIESSEN","COMPLETA GLI OBIETTIVI","CUMPRE OS OBJETIVOS"};
+    uint8_t lang=gLang<LANG_COUNT?gLang:LANG_EN;
+    gfx->setTextColor(uiInk()); gfx->setTextSize(3);
+    const char *locked=LOCKED[lang];
+    gfx->setCursor(CX-(int)strlen(locked)*9,42); gfx->print(locked);
+    if(johto) drawJohtoBadge(CX,94,i,false); else drawKantoBadge(CX,94,i,false);
+    gfx->setTextSize(2); gfx->setTextColor(uiInk());
+    const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
+    gfx->setCursor(CX-(int)strlen(leader)*6,122); gfx->print(leader);
+    gfx->fillRoundRect(62,150,342,132,16,uiPanel());
+    gfx->drawRoundRect(62,150,342,132,16,uiLine());
+    char line[40];
+    gfx->setTextSize(2);
+    snprintf(line,sizeof(line),"%s %u/%u",LEVEL[lang],pet.level(),requiredLevel);
+    gfx->setTextColor(levelOk?UI_BAR_OK:uiInk()); gfx->setCursor(88,168); gfx->print(levelOk?"[OK] ":"[ ]  "); gfx->print(line);
+    snprintf(line,sizeof(line),"%s %u/%u",johto?CAPTURE_JOHTO[lang]:CAPTURE_KANTO[lang],caught,requiredCaught);
+    gfx->setTextColor(caughtOk?UI_BAR_OK:uiInk()); gfx->setCursor(88,204); gfx->print(caughtOk?"[OK] ":"[ ]  "); gfx->print(line);
+    gfx->setTextColor(previousOk?UI_BAR_OK:uiInk()); gfx->setCursor(88,240); gfx->print(previousOk?"[OK] ":"[ ]  ");
+    if (johto && i==0) {
+      snprintf(line,sizeof(line),"%s %u/8",KANTO_LEAGUE[lang],kantoBadgeCount());
+      gfx->print(line);
+    } else gfx->print(PREVIOUS[lang]);
+    gfx->setTextSize(1); gfx->setTextColor(uiSub());
+    const char *goals=OBJECTIVES[lang]; gfx->setCursor(CX-(int)strlen(goals)*3,286); gfx->print(goals);
+    gfx->fillRoundRect(136,302,194,46,12,UI_BAR_OK);
+    gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setTextSize(2); gfx->setCursor(CX-12,316); gfx->print("OK");
+    return;
+  }
+
   if (kantoArenaDetail >= 0) {
     uint8_t i=(uint8_t)kantoArenaDetail;
     if(johto) drawJohtoArenaBackground(i); else drawKantoArenaBackground(i);
@@ -6447,7 +6508,7 @@ void renderCardKantoGyms() {
     bool earned=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
     uint8_t requiredLevel=johto?JOHTO_REQUIRED_LEVEL[i]:KANTO_REQUIRED_LEVEL[i];
     uint8_t requiredCaught=johto?JOHTO_REQUIRED_CAUGHT[i]:KANTO_REQUIRED_CAUGHT[i];
-    bool requirementsMet=pet.level()>=requiredLevel &&
+    bool requirementsMet=(!johto || kantoBadgeCount()==8) && pet.level()>=requiredLevel &&
       (johto?johtoCaughtCount():kantoCaughtCount())>=requiredCaught;
     bool available=earned || (i==unlocked && requirementsMet);
     bool nextLocked=!earned && i==unlocked && !requirementsMet;
@@ -6470,8 +6531,8 @@ void renderCardKantoGyms() {
   gfx->fillRoundRect(239,302,145,42,11,johto?(johtoUnlocked?UI_BAR_OK:UI_TRACK):uiPanel());
   gfx->setTextSize(2);
   gfx->setTextColor(johto?uiInk():uiContrastText(UI_BAR_OK)); gfx->setCursor(122,316); gfx->print("KANTO");
-  gfx->setTextColor(johto&&johtoUnlocked?uiContrastText(UI_BAR_OK):uiSub()); gfx->setCursor(276,316);
-  gfx->print(johtoUnlocked?"JOHTO":"?????");
+  gfx->setTextColor(johto?uiContrastText(johtoUnlocked?UI_BAR_OK:UI_TRACK):(johtoUnlocked?uiInk():uiSub())); gfx->setCursor(276,316);
+  gfx->print("JOHTO");
 }
 
 void renderCard() {
