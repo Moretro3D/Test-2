@@ -1400,19 +1400,19 @@ void onTap(int16_t x, int16_t y) {
           } else sfxPlay(SFX_DENY);
         }
         lockTouchBrief();
-      } else if (x >= 108 && x <= 358 && y >= 24 && y <= 96) {
+      } else if (x >= 290 && x <= 384 && y >= 258 && y <= 298) {
         boxFavoriteView = boxFavoriteView == 3 ? 0 : 3;
         boxPage = 0;
         cardDirty = true;
         sfxPlay(SFX_MENU);
         lockTouchBrief();
-      } else if (y >= 258 && y <= 298 && x >= 82 && x <= 226) {
+      } else if (y >= 258 && y <= 298 && x >= 82 && x <= 176) {
         boxFavoriteView = boxFavoriteView == 1 ? 0 : 1;
         boxPage = 0;
         cardDirty = true;
         sfxPlay(SFX_MENU);
         lockTouchBrief();
-      } else if (y >= 258 && y <= 298 && x >= 240 && x <= 384) {
+      } else if (y >= 258 && y <= 298 && x >= 186 && x <= 280) {
         boxFavoriteView = boxFavoriteView == 2 ? 0 : 2;
         boxPage = 0;
         cardDirty = true;
@@ -5940,11 +5940,6 @@ void renderCardBox() {
   gfx->setTextColor(uiInk());
   gfx->setCursor(CX-(int)strlen(caught)*6, 76);
   gfx->print(caught);
-  {
-    gfx->setTextSize(1);
-    gfx->setCursor(285,79);
-    gfx->print(boxFavoriteView==3?"VOIR NORMAL":"VOIR SHINY");
-  }
 
   if (false) {
     gfx->fillRoundRect(82, 178, 302, 72, 16, uiPanel());
@@ -5970,7 +5965,14 @@ void renderCardBox() {
     int x = 84 + col * 78, y = 112 + row * 74;
     gfx->fillRoundRect(x, y, 64, 64, 10, uiPanel());
     gfx->drawRoundRect(x, y, 64, 64, 10, d.accent);
-    const uint8_t *thumb = (boxFavoriteView==3 ? shinyThumbs : thumbs).get(dex);
+    const bool shinyEntry=pet.isShinyRegistered(dex);
+    const uint8_t *thumb = (shinyEntry ? shinyThumbs : thumbs).get(dex);
+    if (!thumb && shinyEntry) {
+      PmdMon preview;
+      if (preview.load(dex,true)) drawBattlePmd(preview,dex,x+32,y+57,48,false,false);
+      else thumb=thumbs.get(dex);
+      preview.unload();
+    }
     if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);
     if (pet.isShinyRegistered(dex)) {
       gfx->setTextColor(UI_BAR_WARN);
@@ -5984,18 +5986,24 @@ void renderCardBox() {
   // active revient à la Boîte complète ; l'ajout se fait depuis la popup.
   uint16_t fav1Bg = boxFavoriteView == 1 ? UI_BAR_WARN : uiPanel();
   uint16_t fav2Bg = boxFavoriteView == 2 ? UI_BAR_WARN : uiPanel();
-  gfx->fillRoundRect(82,258,144,40,11,fav1Bg);
-  gfx->fillRoundRect(240,258,144,40,11,fav2Bg);
-  gfx->drawRoundRect(82,258,144,40,11,boxFavoriteView==1?UI_BAR_WARN:uiLine());
-  gfx->drawRoundRect(240,258,144,40,11,boxFavoriteView==2?UI_BAR_WARN:uiLine());
+  gfx->fillRoundRect(82,258,94,40,11,fav1Bg);
+  gfx->fillRoundRect(186,258,94,40,11,fav2Bg);
+  gfx->drawRoundRect(82,258,94,40,11,boxFavoriteView==1?UI_BAR_WARN:uiLine());
+  gfx->drawRoundRect(186,258,94,40,11,boxFavoriteView==2?UI_BAR_WARN:uiLine());
+  const uint16_t shinyBg=boxFavoriteView==3?UI_BAR_WARN:uiPanel();
+  gfx->fillRoundRect(290,258,94,40,11,shinyBg);
+  gfx->drawRoundRect(290,258,94,40,11,uiLine());
   char fav1[16],fav2[16];
   snprintf(fav1,sizeof(fav1),"FAVORI 1 %u/8",pet.boxFavoriteCount(0));
   snprintf(fav2,sizeof(fav2),"FAVORI 2 %u/8",pet.boxFavoriteCount(1));
   gfx->setTextSize(1);
   gfx->setTextColor(uiContrastText(fav1Bg));
-  gfx->setCursor(154-(int)strlen(fav1)*3,274); gfx->print(fav1);
+  gfx->setCursor(129-(int)strlen(fav1)*3,274); gfx->print(fav1);
   gfx->setTextColor(uiContrastText(fav2Bg));
-  gfx->setCursor(312-(int)strlen(fav2)*3,274); gfx->print(fav2);
+  gfx->setCursor(233-(int)strlen(fav2)*3,274); gfx->print(fav2);
+  gfx->setTextColor(uiContrastText(shinyBg));
+  const char *shinyTab=boxFavoriteView==3?"NORMAL":"* SHINY";
+  gfx->setCursor(337-(int)strlen(shinyTab)*3,274); gfx->print(shinyTab);
 
   uint16_t prevBg = !favorites && boxPage > 0 ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
   uint16_t nextBg = !favorites && boxPage + 1 < pages ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
@@ -6024,7 +6032,8 @@ void renderCardBox() {
     gfx->setCursor(CX-(int)strlen(name)*9,94); gfx->print(name);
     if(galleryPmd.loaded) drawBoxSelectionPmd(galleryPmd,CX,244);
     else {
-      const uint8_t *thumb=thumbs.get(boxSelectionDex);
+      const uint8_t *thumb=(pet.isShinyRegistered(boxSelectionDex)?shinyThumbs:thumbs).get(boxSelectionDex);
+      if (!thumb) thumb=thumbs.get(boxSelectionDex);
       if(thumb) drawBoxSelectionThumbCentered(thumb,CX,194);
     }
 

@@ -40,7 +40,8 @@ if sprites_path.is_file():
             off += 1
             names.append(raw[off:off + name_len].decode("utf-8"))
             off += name_len + 4
-        for required in ("music/morning.wav", "music/lofi.wav", "music/night.wav"):
+        for required in ("music/morning.wav", "music/lofi.wav", "music/night.wav",
+                         "mons/thumbs.bin", "mons/thumbs_shiny.bin"):
             if required not in names:
                 errors.append(f"asset automatique absent du bundle: {required}")
         if not any(name.startswith("backgrounds/") for name in names):
