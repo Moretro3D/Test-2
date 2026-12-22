@@ -43,7 +43,7 @@ font = ImageFont.load_default(size=20)
 names = ["Albert","Hector","Blanche","Mortimer","Chuck","Jasmine","Frédo","Sandra"]
 mons = ["Roucoups","Insécateur","Écrémeuh","Ectoplasma","Tartard","Steelix","Cochignon","Hyporoi"]
 colors = ["#4375a2","#2d713c","#b7577d","#3d3159","#1d6f85","#758691","#559ab2","#283c7b"]
-badges = cells("johto_badge_sprites.h",32,32)
+badges = cells("johto_badges_large.h",64,64)
 leaders_src = Image.open(root/"assets/design/champions-johto-integres.png")
 leaders = (leaders_src.crop((i*104,0,(i+1)*104,121)) for i in range(8))
 from arena_scene_preview import arena_scenes
@@ -95,7 +95,7 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
         d.text((x,90),label,anchor="mm",font=font,fill="white")
     d.text((334,122),f"Niv. {lv}",anchor="mm",font=font,fill="white")
     card.paste(leader,(26,214),leader)
-    card.paste(badge,(217,217),badge)
+    card.paste(badge,(201,201),badge)
     d.rounded_rectangle((42,72,206,104),10,fill=shade(.4))
     d.text((124,90),names[i].upper(),anchor="mm",font=ImageFont.load_default(size=24),fill="white")
     mon=pokemon(dex)
@@ -108,4 +108,4 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
     d.text((233,384),"‹       RETOUR       ›",anchor="mm",font=font,fill="white")
     out.paste(card.resize((290,290)),(12+i%4*306,45+i//4*300),mask.resize((290,290)))
 ImageDraw.Draw(out).text((20,12),"JOHTO — MAQUETTE DES CARTES · BADGES EN COULEUR",font=font,fill="white")
-out.save(root/"release/APERCU-JOHTO-FINAL-HD.png")
+out.save(root/"release/APERCU-JOHTO-BADGES-64.png")

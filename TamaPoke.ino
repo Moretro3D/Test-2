@@ -37,6 +37,7 @@
 #include "kanto_canva_backgrounds.h"
 #include "johto_canva_backgrounds.h"
 #include "johto_badge_sprites.h"
+#include "johto_badges_large.h"
 #include "johto_leader_sprites.h"
 #include "home_gym_sprite.h"
 #include "home_habitat_sprites.h"
@@ -6411,19 +6412,21 @@ const char *johtoArenaTitle() {
 }
 
 // Badges Johto issus de la planche Canvas, recadres et convertis pixel-perfect.
-void drawJohtoBadge(int cx, int cy, uint8_t index, bool earned) {
+void drawJohtoBadge(int cx, int cy, uint8_t index, bool earned, bool large) {
   if(index>=8) return;
-  uint32_t base=(uint32_t)index*JOHTO_BADGE_W*JOHTO_BADGE_H;
-  for(uint8_t py=0;py<JOHTO_BADGE_H;py++) {
-    for(uint8_t px=0;px<JOHTO_BADGE_W;px++) {
-      uint16_t color=pgm_read_word(&JOHTO_BADGE_PIXELS[base+(uint32_t)py*JOHTO_BADGE_W+px]);
+  const uint8_t size=large?JOHTO_BADGE_LARGE_W:JOHTO_BADGE_W;
+  const uint16_t *pixels=large?JOHTO_BADGE_LARGE_PIXELS:JOHTO_BADGE_PIXELS;
+  uint32_t base=(uint32_t)index*size*size;
+  for(uint8_t py=0;py<size;py++) {
+    for(uint8_t px=0;px<size;px++) {
+      uint16_t color=pgm_read_word(&pixels[base+(uint32_t)py*size+px]);
       if(!color) continue;
       if(!earned) {
         uint8_t r=((color>>11)&31)<<3, g=((color>>5)&63)<<2, b=(color&31)<<3;
         uint8_t gray=(uint8_t)((r*3+g*6+b)/10);
         color=C565(gray/2,gray/2,gray/2);
       }
-      gfx->drawPixel(cx-16+px,cy-16+py,color);
+      gfx->drawPixel(cx-size/2+px,cy-size/2+py,color);
     }
   }
 }
@@ -6588,7 +6591,7 @@ void renderCardKantoGyms() {
     int titleSize = strlen(locked) <= 20 ? 2 : 1;
     gfx->setTextSize(titleSize);
     gfx->setCursor(CX-(int)strlen(locked)*3*titleSize,54); gfx->print(locked);
-    if(johto) drawJohtoBadge(CX,94,i,false); else drawKantoBadge(CX,94,i,false);
+    if(johto) drawJohtoBadge(CX,94,i,false,false); else drawKantoBadge(CX,94,i,false);
     gfx->setTextSize(2); gfx->setTextColor(uiInk());
     const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
     gfx->setCursor(CX-(int)strlen(leader)*6,122); gfx->print(leader);
@@ -6619,7 +6622,7 @@ void renderCardKantoGyms() {
       drawJohtoLeaderSprite(78,335,i);
     } else drawKantoLeaderSprite(56,110,i);
     bool earnedBadge=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
-    if(johto) drawJohtoBadge(CX,233,i,earnedBadge); else drawKantoBadge(120,246,i,earnedBadge);
+    if(johto) drawJohtoBadge(CX,233,i,earnedBadge,true); else drawKantoBadge(120,246,i,earnedBadge);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
     const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
     gfx->setCursor(124-(int)strlen(leader)*9,80);
@@ -6668,7 +6671,7 @@ void renderCardKantoGyms() {
     uint16_t bg=earned?C565(0x19,0x4e,0x45):(available?uiPanel():UI_TRACK);
     gfx->fillRoundRect(x,y,170,46,11,bg);
     gfx->drawRoundRect(x,y,170,46,11,earned?UI_BAR_OK:(available?uiInk():uiSub()));
-    if(johto) drawJohtoBadge(x+27,y+23,i,earned); else drawKantoBadge(x+27,y+23,i,earned);
+    if(johto) drawJohtoBadge(x+27,y+23,i,earned,false); else drawKantoBadge(x+27,y+23,i,earned);
     gfx->setTextColor(available?uiContrastText(bg):uiSub()); gfx->setTextSize(1);
     const char *name=(available||nextLocked)?(johto?johtoLeaderName(i):kantoLeaderName(i)):"VERROUILLE";
     gfx->setCursor(x+52,y+11); gfx->print(name);

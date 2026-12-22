@@ -1,11 +1,16 @@
 from pathlib import Path
+import sys
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets" / "design" / "badges-johto-canvas.png"
 PREVIEW = ROOT / "assets" / "design" / "badges-johto-integres.png"
 HEADER = ROOT / "johto_badge_sprites.h"
-CELL = 32
+CELL = 64 if "--large" in sys.argv else 32
+TAG = "JOHTO_BADGE_LARGE" if CELL == 64 else "JOHTO_BADGE"
+if CELL == 64:
+    HEADER = ROOT / "johto_badges_large.h"
+    PREVIEW = ROOT / "assets/design/badges-johto-64.png"
 
 
 def rgb565(r, g, b):
@@ -24,7 +29,7 @@ for i in range(8):
     if not bbox:
         raise SystemExit(f"Badge Johto {i + 1} vide")
     part = part.crop(bbox)
-    scale = min(30 / part.width, 30 / part.height)
+    scale = min((CELL-2) / part.width, (CELL-2) / part.height)
     size = (max(1, round(part.width * scale)), max(1, round(part.height * scale)))
     # La source est une creation pixel-art HD : NEAREST conserve ses marches
     # franches et evite tout flou sur l'ecran 466 px.
@@ -43,9 +48,9 @@ for i in range(8):
 lines = [
     "#pragma once",
     "#include <Arduino.h>",
-    "#define JOHTO_BADGE_W 32",
-    "#define JOHTO_BADGE_H 32",
-    "static const uint16_t JOHTO_BADGE_PIXELS[8 * JOHTO_BADGE_W * JOHTO_BADGE_H] PROGMEM = {",
+    f"#define {TAG}_W {CELL}",
+    f"#define {TAG}_H {CELL}",
+    f"static const uint16_t {TAG}_PIXELS[8 * {CELL} * {CELL}] PROGMEM = {{",
 ]
 for pos in range(0, len(pixels), 16):
     lines.append("  " + ", ".join(f"0x{v:04X}" for v in pixels[pos:pos + 16]) + ",")
