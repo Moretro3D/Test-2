@@ -1,7 +1,7 @@
 from pathlib import Path
 import re
 import struct
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 root = Path(__file__).resolve().parents[1]
 ino = (root / "TamaPoke.ino").read_text(encoding="utf-8")
@@ -93,20 +93,26 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
         d.rounded_rectangle((x-82,72,x+82,108),10,fill="#19243b")
         d.text((x,90),label,anchor="mm",font=font,fill="white")
     d.text((334,122),f"Niv. {lv}",anchor="mm",font=font,fill="white")
-    d.rounded_rectangle((40,224,206,254),14,fill=shade(.4))
-    leader=leader.resize((128,112),Image.Resampling.NEAREST)
-    card.paste(leader,(56,110),leader)
-    card.paste(badge,(104,230),badge)
+    leader=leader.crop(leader.getbbox())
+    scale=min((118,111,113,120,112,113,104,121)[i]*256//leader.height,104*256//leader.width)
+    leader=leader.resize(tuple(v*scale//256 for v in leader.size),Image.Resampling.NEAREST)
+    lx,ly=78-leader.width//2,335-leader.height
+    outline=Image.new("L",(leader.width+2,leader.height+2))
+    outline.paste(leader.getchannel("A"),(1,1))
+    outline=outline.filter(ImageFilter.MaxFilter(3))
+    card.paste("#ddecff",(lx-1,ly-1,lx+leader.width+1,336),outline)
+    card.paste(leader,(lx,ly),leader)
+    card.paste(badge,(217,234),badge)
     d.rounded_rectangle((42,72,206,104),10,fill=shade(.4))
     d.text((124,90),names[i].upper(),anchor="mm",font=ImageFont.load_default(size=24),fill="white")
     mon=pokemon(dex)
-    s=108/max(mon.size)
+    s=92/max(mon.size)
     mon=mon.resize(tuple(round(x*s) for x in mon.size),Image.Resampling.NEAREST)
-    card.paste(mon,(334-mon.width//2,264-mon.height),mon)
+    card.paste(mon,(388-mon.width//2,335-mon.height),mon)
     d.rounded_rectangle((136,302,330,348),12,fill="#a33153")
     d.text((233,285),"COMBATTRE ?",anchor="mm",font=font,fill="white")
     d.text((233,325),"OK",anchor="mm",font=font,fill="white")
     d.text((233,384),"‹       RETOUR       ›",anchor="mm",font=font,fill="white")
     out.paste(card.resize((290,290)),(12+i%4*306,45+i//4*300),mask.resize((290,290)))
 ImageDraw.Draw(out).text((20,12),"JOHTO — MAQUETTE DES CARTES · BADGES EN COULEUR",font=font,fill="white")
-out.save(root/"release/APERCU-JOHTO-233.png")
+out.save(root/"release/APERCU-JOHTO-FINITION.png")

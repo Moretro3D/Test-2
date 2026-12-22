@@ -15,7 +15,8 @@ rows = ["#pragma once", "#include <Arduino.h>",
 palettes = []
 for i in range(8):
     x, y = i % 4 * (w//4), i // 4 * (h//2)
-    tile = src.crop((x,y,x+w//4,y+h//2)).resize((size,size),Image.Resampling.BOX)
+    inset = 2 if region == "johto" else 0
+    tile = src.crop((x+inset,y+inset,x+w//4-inset,y+h//2-inset)).resize((size,size),Image.Resampling.BOX)
     tile = tile.quantize(colors=256, dither=Image.Dither.NONE)
     colors = tile.getpalette()
     colors += [0] * (768-len(colors))
