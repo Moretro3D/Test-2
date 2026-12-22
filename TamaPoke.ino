@@ -33,6 +33,8 @@
 #include "battle_sprite_layout.h"
 #include "kanto_leader_sprites.h"
 #include "kanto_badge_sprites.h"
+#include "kanto_canva_backgrounds.h"
+#include "johto_canva_backgrounds.h"
 #include "johto_badge_sprites.h"
 #include "johto_leader_sprites.h"
 #include "home_gym_sprite.h"
@@ -186,6 +188,10 @@ char battleMsg[28] = "";
 uint32_t battleAttackMenuUntil = 0;
 bool battleCatchOffered = false;
 bool battleCatchTried = false;
+bool battleBallPicker = false;
+bool battleMasterConfirm = false;
+uint8_t battleBallUsed = 0;
+const char *const CAPTURE_BALL_NAMES[]={"POKE BALL","SUPER BALL","HYPER BALL","MASTER BALL"};
 bool battleCatchDone = false;
 bool battleCatchSuccess = false;
 bool battleRespectCatch = false;
@@ -3408,6 +3414,8 @@ void closeBattle() {
   battleAttackMenuUntil = 0;
   battleCatchOffered = false;
   battleCatchTried = false;
+  battleBallPicker = battleMasterConfirm = false;
+  battleBallUsed = 0;
   battleCatchDone = false;
   battleCatchSuccess = false;
   battleRespectCatch = false;
@@ -3582,20 +3590,30 @@ void battleTap(int16_t x, int16_t y) {
   if (battleResolved) {
     if (battleCatchAnimPhase == 1 || battleCatchAnimPhase == 2) return;
     if (battleCatchOffered && !battleCatchDone) {
-      if (x >= 76 && x <= 224 && y >= 392 && y <= 448) {
-        bool closeWin = battleRun.playerHp <= battleRun.playerMaxHp / 3;
-        battleCatchTried = true;
-        if (battleRespectCatch) {
-          battleCatchSuccess = pet.tryRespectCatchWild(battleDex, battleLevel, battlePlayer.level, (uint8_t)random(100), battleEnemyShiny);
-          battleCatchChance = pet.respectCatchChanceForWild(battleDex, battleLevel, battlePlayer.level);
-        } else {
-          battleCatchSuccess = pet.tryCatchWild(battleDex, battleLevel, battlePlayer.level, closeWin, (uint8_t)random(100), battleEnemyShiny);
-          battleCatchChance = pet.catchChanceForWild(battleDex, battleLevel, battlePlayer.level, closeWin);
+      if (battleBallPicker) {
+        if (y>=342 && y<390) {
+          if (battleMasterConfirm && x>=236 && x<365) launchCaptureBall(3);
+          else if (x>=101 && x<230) {
+            if (battleMasterConfirm) battleMasterConfirm=false;
+            else battleBallPicker=false;
+            battleDirty=true;
+          }
+          lockTouchBrief();
+          return;
         }
-        battleCatchAnimPhase = 1;
-        battleCatchAnimStart = millis();
-        sfxPlay(SFX_TAP);
-        battleDirty = true;
+        if (!battleMasterConfirm && x>=94 && x<=372 && y>=131 && y<323) {
+          uint8_t ball=(y-131)/48;
+          if (ball && !pet.captureBalls[ball-1]) { sfxPlay(SFX_DENY); return; }
+          if (ball==3) { battleMasterConfirm=true; battleDirty=true; }
+          else launchCaptureBall(ball);
+          lockTouchBrief();
+        }
+        return;
+      }
+      if (x >= 76 && x <= 224 && y >= 392 && y <= 448) {
+        battleBallPicker=true;
+        battleDirty=true;
+        lockTouchBrief();
         return;
       }
       if (x >= 242 && x <= 390 && y >= 392 && y <= 448) {
@@ -3638,6 +3656,18 @@ void battleTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     closeBattle();
   }
+}
+
+void launchCaptureBall(uint8_t ball) {
+  battleBallPicker=battleMasterConfirm=false;
+  battleBallUsed=ball;
+  battleCatchTried=true;
+  battleCatchSuccess=pet.throwCaptureBall(ball,battleDex,battleEnemyShiny,battleCatchChance,
+                                         (uint8_t)random(100),battleRespectCatch);
+  battleCatchAnimPhase=1;
+  battleCatchAnimStart=millis();
+  battleDirty=true;
+  sfxPlay(SFX_TAP);
 }
 
 void drawBattleHpBar(int x, int y, uint16_t cur, uint16_t maxHp, uint16_t color) {
@@ -4250,10 +4280,56 @@ void drawBattleCatchAnimation() {
     static const int8_t wobble[4]={-6,0,6,0};
     x+=wobble[(elapsed/240UL)&3];
   }
-  drawBattleCaughtBall(x,y,34,36);
+  if (battleBallUsed) drawBonusBall(x,y,battleBallUsed,2);
+  else drawBattleCaughtBall(x,y,34,36);
+}
+
+void drawBonusBall(int x,int y,uint8_t ball,int s) {
+  if (!ball) { drawBattleCaughtBall(x,y,23,24); return; }
+  // Pixel art 16x16, contour transparent et motifs propres a chaque Ball.
+  for (int py=0;py<16;py++) for (int px=0;px<16;px++) {
+    int dx=2*px-15, dy=2*py-15, d=dx*dx+dy*dy;
+    if(d>225) continue;
+    uint16_t c=UI_INK;
+    if(d<179 && py<7) {
+      c=ball==1?C565(39,111,225):ball==2?C565(53,56,69):C565(151,70,226);
+      if(ball==1 && py<5 && (px<5 || px>10)) c=UI_BAR_BAD;
+      if(ball==2 && (px==5 || px==10 || (py==4 && px>=5 && px<=10))) c=UI_BAR_WARN;
+      if(ball==3 && py>=3 && py<=5 && (px<5 || px>10)) c=C565(245,126,207);
+    }
+    if(d<179 && py>8) c=py>12?C565(178,195,223):UI_WHITE;
+    if(dx*dx+dy*dy<16) c=UI_WHITE;
+    gfx->fillRect(x+(px-8)*s,y+(py-8)*s,s,s,c);
+  }
 }
 
 void renderBattle() {
+  if (battleBallPicker) {
+    battleDirty=false;
+    gfx->fillScreen(uiBg());
+    gfx->setTextSize(2); gfx->setTextColor(uiInk());
+    gfx->setCursor(155,87); gfx->print(battleMasterConfirm?"MASTER BALL":"BALL DE CAPTURE");
+    if (battleMasterConfirm) {
+      drawBonusBall(233,182,3,3);
+      gfx->setCursor(143,240); gfx->print("100%  -  UTILISER ?");
+    } else for(uint8_t i=0;i<4;i++) {
+      int y=131+i*48;
+      gfx->fillRoundRect(94,y,278,44,10,uiPanel());
+      drawBonusBall(118,y+22,i,1);
+      gfx->setTextColor(uiInk()); gfx->setCursor(140,y+8); gfx->print(CAPTURE_BALL_NAMES[i]);
+      char detail[26];
+      if(i) snprintf(detail,sizeof(detail),"%u%%   x%u",Pet::boostedCatchChance(battleCatchChance,i),pet.captureBalls[i-1]);
+      else snprintf(detail,sizeof(detail),"%u%%",battleCatchChance);
+      gfx->setTextSize(1); gfx->setCursor(140,y+29); gfx->print(detail); gfx->setTextSize(2);
+    }
+    gfx->fillRoundRect(101,342,129,46,9,uiPanel());
+    gfx->setCursor(125,358); gfx->print("RETOUR");
+    if(battleMasterConfirm) {
+      gfx->fillRoundRect(236,342,129,46,9,UI_BAR_OK);
+      gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(262,358); gfx->print("LANCER");
+    }
+    return;
+  }
   battleDirty = false;
   int16_t playerDex = pet.speciesId;
   const DexEntry &mine = DEX_TBL[playerDex];
@@ -6137,6 +6213,16 @@ void renderCardExpedition() {
   drawExpeditionItem(244, 190, EXP_ITEM_ENERGY);
   drawExpeditionItem(50, 254, EXP_ITEM_CARE);
   drawExpeditionItem(244, 254, EXP_ITEM_TRAIN);
+  for(uint8_t i=0;i<3;i++) {
+    int x=125+i*90;
+    drawBonusBall(x,329,i+1,1);
+    gfx->setTextSize(1); gfx->setTextColor(uiInk());
+    gfx->setCursor(x+13,325); gfx->print("x"); gfx->print(pet.captureBalls[i]);
+  }
+  if(pet.expeditionReady(nowEpoch) && pet.expeditionBonusBall>=1 && pet.expeditionBonusBall<=3) {
+    gfx->setTextSize(1); gfx->setTextColor(uiInk()); gfx->setCursor(162,151);
+    gfx->print("+ "); gfx->print(CAPTURE_BALL_NAMES[pet.expeditionBonusBall]);
+  }
   if (expeditionTrainChoiceOpen) renderExpeditionTrainChoice();
 }
 
@@ -6282,7 +6368,7 @@ void drawJohtoLeaderSprite(int x, int y, uint8_t index) {
   uint32_t base=(uint32_t)index*JOHTO_LEADER_W*JOHTO_LEADER_H;
   for(uint8_t py=0;py<JOHTO_LEADER_H;py++) for(uint8_t px=0;px<JOHTO_LEADER_W;px++) {
     uint16_t color=pgm_read_word(&JOHTO_LEADER_PIXELS[base+(uint32_t)py*JOHTO_LEADER_W+px]);
-    if(color) gfx->drawPixel(x+px,y+py,color);
+    if(color) gfx->fillRect(x+px*2,y+py*2,2,2,color);
   }
 }
 
@@ -6355,11 +6441,12 @@ void drawKantoArenaBackground(uint8_t index) {
     C565(0x35,0x24,0x4c), C565(0x4e,0x28,0x67), C565(0x72,0x28,0x1d), C565(0x48,0x35,0x28)
   };
   index%=8;
-  gfx->fillScreen(sky[index]);
-  gfx->fillRect(0,72,466,224,wall[index]);
-  gfx->fillRect(0,296,466,64,floorCol[index]);
-
-  // Motifs pixel-art propres a chaque arene.
+  for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
+    uint16_t pixel=pgm_read_word(&KANTO_SCENES[index][y*233+x]);
+    gfx->fillRect(2*x,2*y,2,2,pixel);
+  }
+  // Socles et cartouches repris de la fiche Kanto d'origine.
+  /*
   for(uint8_t n=0;n<9;n++) {
     int x=34+n*52, y=96+(n%3)*48;
     if(index==0) { gfx->drawRect(x,y,38,30,C565(0xb8,0xbe,0xc5)); gfx->drawFastHLine(x,y+15,38,C565(0x4b,0x52,0x5b)); }
@@ -6372,7 +6459,7 @@ void drawKantoArenaBackground(uint8_t index) {
     else { gfx->drawFastHLine(x,y+10,34,C565(0xd0,0xa0,0x62)); gfx->drawLine(x+8,y+10,x+18,y+27,C565(0x3e,0x2d,0x22)); }
   }
 
-  // Socles et cartouches reprennent la couleur de l'arene, sans fond noir.
+  */
   uint16_t panel=floorCol[index];
   gfx->fillRoundRect(42,72,164,32,10,panel);
   gfx->fillRoundRect(254,72,166,66,10,panel);
@@ -6397,17 +6484,9 @@ void drawJohtoArenaBackground(uint8_t index) {
   index%=8;
   gfx->fillScreen(sky[index]);
   gfx->fillRect(0,72,466,224,wall[index]);
-  gfx->fillRect(0,296,466,64,floorCol[index]);
-  for(uint8_t n=0;n<9;n++) {
-    int x=28+n*52, y=92+(n%3)*49;
-    if(index==0) { gfx->fillTriangle(x,y+24,x+18,y,x+36,y+24,C565(0xd7,0xee,0xf7)); gfx->drawFastHLine(x+9,y+17,18,UI_WHITE); }
-    else if(index==1) { gfx->fillCircle(x+13,y+13,10,C565(0x9a,0xd6,0x72)); gfx->drawFastVLine(x+13,y+22,12,C565(0x61,0x3e,0x25)); }
-    else if(index==2) { gfx->fillCircle(x+12,y+12,7,C565(0xff,0xc4,0xd8)); gfx->fillCircle(x+25,y+19,6,C565(0xff,0xe1,0xea)); }
-    else if(index==3) { gfx->drawCircle(x+17,y+15,12,C565(0xb5,0x8c,0xd4)); gfx->fillCircle(x+13,y+12,3,UI_WHITE); }
-    else if(index==4) { gfx->drawFastHLine(x,y+8,36,C565(0x91,0xe6,0xef)); gfx->drawFastHLine(x+8,y+16,28,C565(0x5c,0xc8,0xd9)); }
-    else if(index==5) { gfx->drawRect(x+4,y+3,28,28,C565(0xe4,0xec,0xf0)); gfx->drawLine(x+4,y+3,x+32,y+31,UI_WHITE); }
-    else if(index==6) { gfx->fillTriangle(x+18,y,x+3,y+28,x+33,y+28,C565(0xd8,0xf5,0xfb)); gfx->drawFastVLine(x+18,y+5,20,UI_WHITE); }
-    else { gfx->drawCircle(x+18,y+16,13,C565(0x78,0xa4,0xe5)); gfx->fillTriangle(x+3,y+8,x+13,y+1,x+12,y+12,C565(0xb4,0xce,0xf1)); }
+  for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
+    uint16_t pixel=pgm_read_word(&JOHTO_SCENES[index][y*233+x]);
+    gfx->fillRect(2*x,2*y,2,2,pixel);
   }
   uint16_t panel=floorCol[index];
   gfx->fillRoundRect(42,72,164,32,10,panel);
@@ -6440,7 +6519,9 @@ void renderCardKantoGyms() {
     uint8_t lang=gLang<LANG_COUNT?gLang:LANG_EN;
     gfx->setTextColor(uiInk()); gfx->setTextSize(3);
     const char *locked=LOCKED[lang];
-    gfx->setCursor(CX-(int)strlen(locked)*9,42); gfx->print(locked);
+    int titleSize = strlen(locked) <= 20 ? 2 : 1;
+    gfx->setTextSize(titleSize);
+    gfx->setCursor(CX-(int)strlen(locked)*3*titleSize,54); gfx->print(locked);
     if(johto) drawJohtoBadge(CX,94,i,false); else drawKantoBadge(CX,94,i,false);
     gfx->setTextSize(2); gfx->setTextColor(uiInk());
     const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
@@ -6468,12 +6549,13 @@ void renderCardKantoGyms() {
   if (kantoArenaDetail >= 0) {
     uint8_t i=(uint8_t)kantoArenaDetail;
     if(johto) drawJohtoArenaBackground(i); else drawKantoArenaBackground(i);
-    if(johto) drawJohtoLeaderSprite(86,110,i); else drawKantoLeaderSprite(56,110,i);
+    if(johto) drawJohtoLeaderSprite(56,110,i); else drawKantoLeaderSprite(56,110,i);
     bool earnedBadge=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
     if(johto) drawJohtoBadge(120,246,i,earnedBadge); else drawKantoBadge(120,246,i,earnedBadge);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
     const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
-    gfx->setCursor(124-(int)strlen(leader)*9,80); gfx->print(leader);
+    gfx->setCursor(124-(int)strlen(leader)*9,80);
+    gfx->print(leader);
     gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
     int16_t leaderDex=johto?JOHTO_LEADER_DEX[i]:KANTO_LEADER_DEX[i];
     uint8_t leaderLevel=johto?JOHTO_LEADER_LEVEL[i]:KANTO_LEADER_LEVEL[i];

@@ -870,6 +870,20 @@ static void testJohtoBadgesAreIndependentFromKanto() {
 }
 
 int main() {
+  {
+    Pet pet = hatchedPet(7);
+    EXPECT_EQ(Pet::boostedCatchChance(20,1),30);
+    EXPECT_EQ(Pet::boostedCatchChance(70,2),100);
+    EXPECT_EQ(Pet::boostedCatchChance(0,3),0);
+    EXPECT_TRUE(!pet.throwCaptureBall(3,25,false,10,0,false));
+    pet.captureBalls[0]=1;
+    EXPECT_TRUE(!pet.throwCaptureBall(1,25,false,20,99,false));
+    EXPECT_EQ(pet.captureBalls[0],0);
+    pet.captureBalls[2]=1;
+    EXPECT_TRUE(pet.throwCaptureBall(3,25,false,10,99,false));
+    EXPECT_EQ(pet.captureBalls[2],0);
+    EXPECT_TRUE(pet.isCaught(25));
+  }
   testEggHatchesChosenStarter();
   testAllNineFirstBootStartersHatch();
   testBattleStatsUseBaseGenesLevelAndTraining();

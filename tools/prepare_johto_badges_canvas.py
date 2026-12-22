@@ -35,8 +35,10 @@ for i in range(8):
 
 sheet.save(PREVIEW)
 pixels = []
-for r, g, b, a in sheet.getdata():
-    pixels.append(0 if a < 96 else rgb565(r, g, b))
+for i in range(8):
+    cell = sheet.crop((i * CELL, 0, (i + 1) * CELL, CELL))
+    for r, g, b, a in cell.getdata():
+        pixels.append(0 if a < 96 else max(1, rgb565(r, g, b)))
 
 lines = [
     "#pragma once",

@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets" / "design" / "champions-johto-canvas.png"
 PREVIEW = ROOT / "assets" / "design" / "champions-johto-integres.png"
 HEADER = ROOT / "johto_leader_sprites.h"
-CELL_W, CELL_H = 64, 96
+CELL_W, CELL_H = 64, 56
 
 
 def rgb565(r, g, b):
@@ -47,21 +47,23 @@ for i in range(8):
     if not bbox:
         raise SystemExit(f"Champion Johto {i + 1} vide")
     part = part.crop(bbox)
-    scale = min(58 / part.width, 90 / part.height)
+    scale = min(58 / part.width, CELL_H / part.height)
     size = (max(1, round(part.width * scale)), max(1, round(part.height * scale)))
     part = part.resize(size, Image.Resampling.NEAREST)
     sheet.alpha_composite(part, (i * CELL_W + (CELL_W - size[0]) // 2, CELL_H - size[1]))
 
 sheet.save(PREVIEW)
 pixels = []
-for r, g, b, a in sheet.getdata():
-    pixels.append(0 if a < 96 else rgb565(r, g, b))
+for i in range(8):
+    cell = sheet.crop((i * CELL_W, 0, (i + 1) * CELL_W, CELL_H))
+    for r, g, b, a in cell.getdata():
+        pixels.append(0 if a < 96 else max(1, rgb565(r, g, b)))
 
 lines = [
     "#pragma once",
     "#include <Arduino.h>",
     "#define JOHTO_LEADER_W 64",
-    "#define JOHTO_LEADER_H 96",
+    "#define JOHTO_LEADER_H 56",
     "static const uint16_t JOHTO_LEADER_PIXELS[8 * JOHTO_LEADER_W * JOHTO_LEADER_H] PROGMEM = {",
 ]
 for pos in range(0, len(pixels), 16):

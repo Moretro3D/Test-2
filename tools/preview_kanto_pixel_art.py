@@ -2,6 +2,8 @@
 """Planche de controle hors firmware: badges, champions et Pokemon des 8 arenes."""
 from pathlib import Path
 import struct
+import re
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -24,6 +26,65 @@ def idle(dex):
             return out
         p+=w*h*nf
     raise ValueError(dex)
+
+if "--firmware" in sys.argv:
+    def values(file):
+        return [int(v,16) for v in re.findall(r"0x([0-9a-fA-F]+)",(ROOT/file).read_text())]
+    leader_data=values("kanto_leader_sprites.h")
+    palettes=leader_data
+    leader_source=(ROOT/"kanto_leader_sprites.h").read_text()
+    indices=[int(v) for v in re.findall(r"\d+",leader_source.split("KANTO_LEADER_PIXELS")[1].split("{")[1].split("}")[0])]
+    assert len(indices)==8*64*56 and len(palettes)==8*15
+    badge_data=values("kanto_badge_sprites.h")[-8*32*32:]
+    ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")
+    bg=ino.split("void drawKantoArenaBackground(uint8_t index) {")[1].split("index%=8")[0]
+    colors=[tuple(int(v,16) for v in m) for m in re.findall(r"C565\(0x(..),0x(..),0x(..)\)",bg)]
+    levels=[int(v) for v in re.findall(r"\d+",ino.split("KANTO_LEADER_LEVEL[8] = {")[1].split("}")[0])]
+    scenes=values("kanto_canva_backgrounds.h")
+    assert len(scenes)==8*233*233
+    canvas=Image.new("RGB",(1224,640),"#101727")
+    mask=Image.new("L",(466,466))
+    ImageDraw.Draw(mask).ellipse((0,0,465,465),fill=255)
+    for i in range(8):
+        card=Image.new("RGB",(466,466),colors[i])
+        d=ImageDraw.Draw(card)
+        floor=colors[16+i]
+        d.rectangle((0,72,465,295),fill=colors[8+i])
+        d.rectangle((0,296,465,359),fill=floor)
+        for n in range(9):
+            x,y=34+n*52,96+n%3*48
+            c=colors[i]
+            if i==0: d.rectangle((x,y,x+37,y+29),outline=c); d.line((x,y+15,x+37,y+15),fill=floor)
+            elif i in (1,7): d.line((x,y+8,x+36,y+8),fill=c,width=2); d.line((x+8,y+14,x+35,y+14),fill=c)
+            elif i in (2,6): d.polygon([(x+7,y+28),(x+18,y+4),(x+32,y+28)],fill=c)
+            elif i in (3,4): d.ellipse((x+4,y+4,x+21,y+21),fill=c if i==3 else None,outline=c); d.ellipse((x+21,y+14,x+34,y+27),outline=c)
+            else: d.rectangle((x+8,y+5,x+28,y+25),outline=c); d.line((x+8,y+5,x+28,y+25),fill=c)
+        scene=Image.new("RGB",(233,233))
+        scene.putdata([rgb565(v)[:3] for v in scenes[i*233*233:(i+1)*233*233]])
+        card.paste(scene.resize((466,466),Image.Resampling.NEAREST))
+        for x,y,w,h in [(42,72,164,32),(254,72,166,66),(40,224,166,30),(248,244,178,28),(132,268,202,28)]:
+            d.rounded_rectangle((x,y,x+w,y+h),10,fill=floor)
+        champ=Image.new("RGBA",(64,56))
+        stride=len(palettes)//8
+        champ.putdata([rgb565(palettes[i*stride+v-1]) if v else (0,0,0,0) for v in indices[i*3584:(i+1)*3584]])
+        champ=champ.resize((128,112),Image.Resampling.NEAREST)
+        card.paste(champ,(56,110),champ)
+        badge=Image.new("RGBA",(32,32))
+        badge.putdata([rgb565(v) if v else (0,0,0,0) for v in badge_data[i*1024:(i+1)*1024]])
+        card.paste(badge,(104,230),badge)
+        mon=idle(DEX[i])
+        mon=mon.crop(mon.getbbox())
+        mon.thumbnail((108,108),Image.Resampling.NEAREST)
+        scale=108/max(mon.size)
+        mon=mon.resize(tuple(round(v*scale) for v in mon.size),Image.Resampling.NEAREST)
+        card.paste(mon,(334-mon.width//2,264-mon.height),mon)
+        d.rounded_rectangle((136,302,330,348),12,fill="#b43250")
+        for x,y,label,size in [(124,90,LEADERS[i],24),(334,96,MONS[i],19),(334,121,f"NIV. {levels[i]}",17),(233,285,"COMBATTRE ?",20),(233,325,"OK",20),(233,380,"‹       RETOUR       ›",21)]:
+            d.text((x,y),label,anchor="mm",font=ImageFont.load_default(size=size),fill="white")
+        canvas.paste(card.resize((290,290)),(12+i%4*306,45+i//4*295),mask.resize((290,290)))
+    ImageDraw.Draw(canvas).text((20,12),"KANTO — RECONSTITUTION DU FIRMWARE LOCAL",font=ImageFont.load_default(size=20),fill="white")
+    canvas.save(ROOT/"release/APERCU-KANTO-233.png")
+    sys.exit(0)
 
 canvas=Image.new('RGB',(1200,650),(17,21,35)); d=ImageDraw.Draw(canvas)
 d.text((36,22),"APERÇU PIXEL ART — ARÈNES KANTO",fill=(255,255,255),font=ImageFont.load_default())

@@ -169,6 +169,11 @@ public:
   uint8_t dailyGoalProgress[DAILY_GOAL_COUNT] = { 0, 0, 0 };
   uint8_t dailyGoalDone = 0;
   uint8_t itemCounts[EXP_ITEM_COUNT] = { 0 };
+  uint8_t captureBalls[3] = {0,0,0};
+  uint8_t expeditionBonusBall = 0;
+  uint8_t lastClaimBall = 0;
+  static uint8_t boostedCatchChance(uint8_t chance, uint8_t ball);
+  bool throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect);
   uint32_t expeditionEndEpoch = 0;
   uint8_t expeditionRewardItem = EXP_ITEM_NONE;
   bool saveLoadedFromNvs = false;

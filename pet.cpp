@@ -684,6 +684,26 @@ uint8_t Pet::respectCatchChanceForWild(int16_t wildDex, uint8_t wildLevel, uint8
   return chance;
 }
 
+uint8_t Pet::boostedCatchChance(uint8_t chance, uint8_t ball) {
+  if (!chance || ball>3) return 0;
+  if (ball==3) return 100;
+  unsigned value=ball==2 ? chance*2U : ball==1 ? chance*3U/2U : chance;
+  return value>100 ? 100 : value;
+}
+
+bool Pet::throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect) {
+  uint8_t odds=boostedCatchChance(chance,ball);
+  if (!odds || dex<1 || dex>DEX_COUNT || (ball && !captureBalls[ball-1])) return false;
+  if (ball) --captureBalls[ball-1];
+  bool caught=roll%100<odds;
+  if (caught) {
+    registerCaught(dex,shiny);
+    if (!respect) { joy=clamp100((int)joy+4); addBond(1); }
+  }
+  if (ball || caught) save();
+  return caught;
+}
+
 bool Pet::tryCatchWild(int16_t wildDex, uint8_t wildLevel, uint8_t petLevel, bool closeWin, uint8_t luckRoll, bool wildShiny) {
   uint8_t chance = catchChanceForWild(wildDex, wildLevel, petLevel, closeWin);
   if (chance == 0) return false;
@@ -1166,6 +1186,11 @@ bool Pet::startExpedition(uint8_t minutes, uint32_t nowEpoch, uint8_t luckRoll, 
   energy -= cost;
   expeditionEndEpoch = nowEpoch + (uint32_t)minutes * 60UL;
   expeditionRewardItem = reward;
+  // Second jet, independant du lot ordinaire; la Master Ball est un bonus a 1%.
+  uint8_t bonusRoll=(uint8_t)random(100);
+  expeditionBonusBall = minutes==60 && bonusRoll==0 ? 3 :
+    (minutes>=30 && bonusRoll< (minutes==60?22:12) ? 2 :
+    (bonusRoll<(minutes==15?16:36) ? 1 : 0));
   save();
   return true;
 }
@@ -1175,6 +1200,13 @@ ExpeditionItem Pet::claimExpedition(uint32_t nowEpoch) {
       !canReceiveExpeditionItem((ExpeditionItem)expeditionRewardItem)) return EXP_ITEM_NONE;
   ExpeditionItem reward = (ExpeditionItem)expeditionRewardItem;
   itemCounts[reward]++;
+  lastClaimBall=0;
+  if (expeditionBonusBall>=1 && expeditionBonusBall<=3 &&
+      captureBalls[expeditionBonusBall-1]<99) {
+    ++captureBalls[expeditionBonusBall-1];
+    lastClaimBall=expeditionBonusBall;
+  }
+  expeditionBonusBall=0;
   expeditionEndEpoch = 0;
   expeditionRewardItem = EXP_ITEM_NONE;
   save();
@@ -1494,6 +1526,8 @@ void Pet::save() {
   prefs.putBytes("items", itemCounts, sizeof(itemCounts));
   prefs.putUInt("exend", expeditionEndEpoch);
   prefs.putUChar("exrwd", expeditionRewardItem);
+  prefs.putBytes("capballs",captureBalls,sizeof(captureBalls));
+  prefs.putUChar("exball",expeditionBonusBall);
   prefs.putString("nick", nick);
   saveSequence++;
   prefs.putUInt("svseq", saveSequence);
@@ -1614,6 +1648,9 @@ void Pet::load() {
     if (itemCounts[i] > EXP_ITEM_MAX) itemCounts[i] = EXP_ITEM_MAX;
   expeditionEndEpoch = prefs.getUInt("exend", 0);
   expeditionRewardItem = prefs.getUChar("exrwd", EXP_ITEM_NONE);
+  memset(captureBalls,0,sizeof(captureBalls));
+  prefs.getBytes("capballs",captureBalls,sizeof(captureBalls));
+  expeditionBonusBall=prefs.getUChar("exball",0);
   if (expeditionEndEpoch == 0 || expeditionRewardItem >= EXP_ITEM_COUNT) {
     expeditionEndEpoch = 0;
     expeditionRewardItem = EXP_ITEM_NONE;
