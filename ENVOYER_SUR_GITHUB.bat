@@ -33,7 +33,7 @@ echo Preparation de la version officielle V13...
 git -c safe.directory="%CD%" add -A
 git -c safe.directory="%CD%" diff --cached --quiet
 if errorlevel 1 (
-  git -c safe.directory="%CD%" commit -m "PokeTama V13 quotidien et profils microSD"
+  git -c safe.directory="%CD%" commit -m "PokeTama V13 arenes Johto 1.51.5"
   if errorlevel 1 goto :connexion
 )
 

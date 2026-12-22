@@ -661,16 +661,17 @@ void Pet::registerCaught(int16_t dex, bool caughtShiny) {
 uint8_t Pet::catchChanceForWild(int16_t wildDex, uint8_t wildLevel, uint8_t petLevel, bool closeWin) const {
   if (wildDex < 1 || wildDex > DEX_COUNT) return 0;
   const DexEntry &wild = DEX_TBL[wildDex];
-  if (wild.rarity == R_LEGENDARIO) return 0;
-  int chance = wild.rarity == R_RARO ? 28 : 55;
+  const bool legendary = wild.rarity == R_LEGENDARIO;
+  int chance = legendary ? 14 : (wild.rarity == R_RARO ? 28 : 55);
   int levelGap = (int)wildLevel - (int)(petLevel ? petLevel : 1);
-  if (levelGap > 0) chance -= levelGap * 4;
-  else if (levelGap < 0) chance += (-levelGap) * 2;
+  if (levelGap > 0) chance -= levelGap * (legendary ? 2 : 4);
+  else if (levelGap < 0) chance += (-levelGap) * (legendary ? 1 : 2);
   if (closeWin) chance += 8;
   chance += bond / 20;
+  if (legendary && chance > 30) chance = 30;
   if (wild.rarity == R_RARO && chance > 60) chance = 60;
   if (chance > 75) chance = 75;
-  if (chance < 10) chance = 10;
+  if (chance < (legendary ? 6 : 10)) chance = legendary ? 6 : 10;
   return (uint8_t)chance;
 }
 
@@ -1092,6 +1093,14 @@ void Pet::awardKantoBadge(uint8_t index) {
   save();
 }
 
+void Pet::awardJohtoBadge(uint8_t index) {
+  if (index >= 8) return;
+  uint8_t bit = (uint8_t)(1U << index);
+  if (johtoBadges & bit) return;
+  johtoBadges |= bit;
+  save();
+}
+
 uint8_t Pet::expeditionEnergyCost(uint8_t minutes) {
   if (minutes == 15) return 12;
   if (minutes == 30) return 20;
@@ -1471,6 +1480,7 @@ void Pet::save() {
   prefs.putUShort("bstk", battleStreak);
   prefs.putUShort("bbstk", bestBattleStreak);
   prefs.putUChar("kbadge", kantoBadges);
+  prefs.putUChar("jbadge", johtoBadges);
   prefs.putUChar("cfrm", collectionFrame);
   prefs.putUChar("boxbg", boxBackground);
   prefs.putBytes("boxfav1", boxFavorites[0], sizeof(boxFavorites[0]));
@@ -1562,6 +1572,7 @@ void Pet::load() {
   battleStreak = prefs.getUShort("bstk", 0);
   bestBattleStreak = prefs.getUShort("bbstk", 0);
   kantoBadges = prefs.getUChar("kbadge", 0);
+  johtoBadges = prefs.getUChar("jbadge", 0);
   collectionFrame = prefs.getUChar("cfrm", 0);
   if (collectionFrame >= unlockedCollectionFrameCount()) collectionFrame = 0;
   boxBackground = prefs.getUChar("boxbg", 0);

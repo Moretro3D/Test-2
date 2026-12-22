@@ -19,12 +19,12 @@ def ok(cond,msg):
         raise SystemExit("FAIL V13: "+msg)
     print("OK  ",msg)
 
-ok("1.51.3-moretro3d-v13" in ino and
-   "1.51.3-moretro3d-v13" in (ROOT/"web/manifest.json").read_text(encoding="utf-8") and
-   "1.51.3-moretro3d-v13" in (ROOT/"web/index.html").read_text(encoding="utf-8") and
-   "1.51.3-moretro3d-v13" in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
-   "1.51.3-moretro3d-v13" in (ROOT/"tools/build_web.sh").read_text(encoding="utf-8"),
-   "version 1.51.3 coherente et caches installateur invalides")
+ok("1.51.5-moretro3d-v13" in ino and
+   "1.51.5-moretro3d-v13" in (ROOT/"web/manifest.json").read_text(encoding="utf-8") and
+   "1.51.5-moretro3d-v13" in (ROOT/"web/index.html").read_text(encoding="utf-8") and
+   "1.51.5-moretro3d-v13" in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
+   "1.51.5-moretro3d-v13" in (ROOT/"tools/build_web.sh").read_text(encoding="utf-8"),
+   "version 1.51.5 coherente et caches installateur invalides")
 ok('gfx->setCursor(CX - 18, 366); gfx->print("V13")' in ino and
    '<div class="version">PokeTama V13</div>' in (ROOT/"web/index.html").read_text(encoding="utf-8") and
    '<div class="version">PokeTama V13</div>' in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
@@ -130,8 +130,8 @@ ok('id="cries"' not in (ROOT/"web/index.html").read_text(encoding="utf-8") and
    'id="music"' not in (ROOT/"web/index.html").read_text(encoding="utf-8") and
    'id="cries"' not in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
    'id="music"' not in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
-   "cries-installer.js?v=1.51.3" in (ROOT/"web/index.html").read_text(encoding="utf-8") and
-   "https://moretro3d.github.io/Test-1/cries-installer.js?v=1.51.3" in (ROOT/"web/shopify.html").read_text(encoding="utf-8"),
+   "cries-installer.js?v=1.51.5" in (ROOT/"web/index.html").read_text(encoding="utf-8") and
+   "https://moretro3d.github.io/Test-1/cries-installer.js?v=1.51.5" in (ROOT/"web/shopify.html").read_text(encoding="utf-8"),
    "un seul bouton microSD sur les importateurs USB GitHub et Shopify")
 ok((ROOT/"web/index.html").read_text(encoding="utf-8").count("installAuthenticCries(criesOptions())") == 1 and
    (ROOT/"web/shopify.html").read_text(encoding="utf-8").count("installAuthenticCries(criesOptions())") == 1 and
@@ -187,7 +187,7 @@ ok("github.repository == 'Moretro3D/Test-2'" in workflow and
    "! grep -q 'location.replace' web/index.html" in workflow,
    "Test-2 affiche son Web Flasher sans redirection Shopify")
 test2_launcher=(ROOT/"OUVRIR_WEB_FLASHER_TEST_2.bat").read_text(encoding="utf-8")
-ok("https://moretro3d.github.io/Test-2/?v=1.51.3-moretro3d-v13" in test2_launcher,
+ok("https://moretro3d.github.io/Test-2/?v=1.51.5-moretro3d-v13" in test2_launcher,
    "lanceur direct Test-2 avec contournement du cache")
 push_scripts = [(ROOT/name).read_text(encoding="utf-8") for name in
                 ("ENVOYER_TEST_1.bat", "ENVOYER_TEST_2.bat", "ENVOYER_SUR_GITHUB.bat")]
@@ -276,22 +276,22 @@ ok("gfx->fillRoundRect(54,94,220,166,18,uiPanel())" in ino and
    "drawCollectionFrame(164,174,72,pet.collectionFrame)" in ino and
    "SERIE / MAX" in ino and "berryLabel[LANG_COUNT]" in ino,
    "fiche Pokemon reorganisee avec portrait et informations separees")
-ok("const char *title=kantoArenaTitle()" in ino and
-   ino.index("const char *title=kantoArenaTitle()") > ino.index("if (kantoArenaDetail >= 0)") and
+ok("const char *title=johto?johtoArenaTitle():kantoArenaTitle()" in ino and
+   ino.index("const char *title=johto?johtoArenaTitle():kantoArenaTitle()") > ino.index("if (kantoArenaDetail >= 0)") and
    "gfx->setCursor(CX-(int)strlen(count)*6,64)" in ino,
-   "titre Arenes Kanto conserve sur la liste et retire de la fiche champion")
+   "titre de ligue conserve sur la liste et retire de la fiche champion")
 ok("kantoArenaDetail" in ino and "earned || (nextArena && requirementsMet)" in ino and
-   "startKantoArenaBattle" in ino,
+   "startArenaBattle" in ino,
    "champions deverrouilles progressivement avec confirmation de combat")
 ok("KANTO_REQUIRED_LEVEL[8] = { 10, 18, 25, 32, 40, 50, 60, 75 }" in ino and
    "KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 60, 85, 110 }" in ino and
-   "kantoCaughtCount() < KANTO_REQUIRED_CAUGHT[index]" in ino and
+   "requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index]" in ino and
    "for(int16_t dex=1;dex<=151;dex++) if(pet.isCaught(dex))" in ino and
    'snprintf(requirement,sizeof(requirement),"N%u CAP%u"' in ino,
    "chaque arene exige un niveau et des captures Kanto visibles")
 ok("gfx->fillRect(x+px*2,y+py*2,2,2,color)" in ino and
-   "galleryPmd.load(KANTO_LEADER_DEX[arena], false)" in ino and
-   "drawBattlePmd(galleryPmd,KANTO_LEADER_DEX[i],334,264,108" in ino and
+   "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
+   "drawBattlePmd(galleryPmd,leaderDex,334,264,108" in ino and
    "drawKantoLeaderSprite(56,110,i)" in ino and
    "gfx->setCursor(124-(int)strlen(leader)*9,80)" in ino,
    "champions agrandis et Pokemon emblematiques affiches en PMD complet")
@@ -310,6 +310,24 @@ ok('prefs.putUChar("kbadge", kantoBadges)' in pet and
    'prefs.getUChar("kbadge", 0)' in pet and "awardKantoBadge" in pet and
    "battleCatchOffered = !battleArena" in ino,
    "badges persistants compatibles anciennes sauvegardes et sans capture d'arene")
+ok("JOHTO_LEADER_DEX[8] = { 17, 123, 241, 94, 62, 208, 221, 230 }" in ino and
+   "JOHTO_REQUIRED_LEVEL[8]" in ino and "JOHTO_REQUIRED_CAUGHT[8]" in ino and
+   "for(int16_t dex=152;dex<=251;dex++) if(pet.isCaught(dex))" in ino and
+   "startArenaBattle(uint8_t region, uint8_t index)" in ino,
+   "huit arenes Johto avec progression, niveaux et captures propres")
+ok('prefs.putUChar("jbadge", johtoBadges)' in pet and
+   'prefs.getUChar("jbadge", 0)' in pet and "awardJohtoBadge" in pet and
+   "if (battleArenaRegion) pet.awardJohtoBadge" in ino,
+   "badges Johto persistants dans une cle separee de Kanto")
+ok('#include "johto_badge_sprites.h"' in ino and
+   '#include "johto_leader_sprites.h"' in ino and
+   "JOHTO_BADGE_PIXELS" in ino and (ROOT/"johto_badge_sprites.h").exists() and
+   "JOHTO_LEADER_PIXELS" in ino and (ROOT/"johto_leader_sprites.h").exists() and
+   (ROOT/"assets/design/badges-johto-integres.png").exists() and
+   (ROOT/"assets/design/champions-johto-integres.png").exists() and
+   "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
+   "drawJohtoArenaBackground" in ino and 'gfx->print(johtoUnlocked?"JOHTO":"?????")' in ino,
+   "vrais badges colores, pixel-art Johto, huit decors et ligue masquee avant Kanto")
 ok('#include "kanto_badge_sprites.h"' in ino and
    "KANTO_BADGE_PIXELS" in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and
@@ -657,6 +675,14 @@ ok("turn.enemyDamage = enemyHit > battle.playerHp ? battle.playerHp : enemyHit;"
    "dégâts ennemi = PV réellement retirés")
 ok("hpLeft -= dealt;" in battle, "aucun PV négatif")
 ok("battle.playerHp += turn.playerHeal;" in battle, "soin borné par PV max")
+
+# Legendary captures must remain difficult but never impossible.
+ok("const bool legendary = wild.rarity == R_LEGENDARIO" in pet and
+   "legendary ? 14" in pet and
+   "legendary && chance > 30" in pet and
+   "legendary ? 6 : 10" in pet and
+   "wild.rarity == R_LEGENDARIO) return 0" not in pet,
+   "légendaires capturables entre 6 et 30 pour cent selon le combat")
 
 # Chirps 386
 ok("clampPitch(160 + dex * 6)" in chirp, "cris synthétiques 001-386 dans plage sûre")

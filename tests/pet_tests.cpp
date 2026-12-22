@@ -651,18 +651,21 @@ static void testCatchChanceAndRolls() {
   uint8_t rare = pet.catchChanceForWild(95, 5, 5, false);
   uint8_t highLevel = pet.catchChanceForWild(66, 12, 5, false);
   uint8_t close = pet.catchChanceForWild(66, 5, 5, true);
+  uint8_t legendary = pet.catchChanceForWild(144, 5, 5, true);
+  uint8_t legendaryHard = pet.catchChanceForWild(144, 25, 5, false);
 
   EXPECT_TRUE(common > rare);
   EXPECT_TRUE(highLevel < common);
   EXPECT_TRUE(close > common);
-  EXPECT_EQ(pet.catchChanceForWild(144, 5, 5, true), 0);
+  EXPECT_TRUE(legendary >= 6 && legendary <= 30);
+  EXPECT_TRUE(legendaryHard >= 6 && legendaryHard < legendary);
 
   EXPECT_TRUE(pet.tryCatchWild(66, 5, 5, false, common - 1));
   EXPECT_TRUE(pet.isCaught(66));
   EXPECT_TRUE(!pet.tryCatchWild(95, 5, 5, false, 99));
   EXPECT_TRUE(!pet.isCaught(95));
-  EXPECT_TRUE(!pet.tryCatchWild(144, 5, 5, true, 0));
-  EXPECT_TRUE(!pet.isCaught(144));
+  EXPECT_TRUE(pet.tryCatchWild(144, 5, 5, true, legendary - 1));
+  EXPECT_TRUE(pet.isCaught(144));
 }
 
 static void testRespectCatchIsLimitedAndHasNoCareReward() {
@@ -676,7 +679,8 @@ static void testRespectCatchIsLimitedAndHasNoCareReward() {
   EXPECT_TRUE(respect < normal);
   EXPECT_TRUE(respect >= 5);
   EXPECT_TRUE(respect <= 25);
-  EXPECT_EQ(pet.respectCatchChanceForWild(144, 5, 5), 0);
+  uint8_t legendaryRespect = pet.respectCatchChanceForWild(144, 5, 5);
+  EXPECT_TRUE(legendaryRespect >= 5 && legendaryRespect <= 25);
 
   EXPECT_TRUE(pet.tryRespectCatchWild(66, 5, 5, respect - 1));
   EXPECT_TRUE(pet.isCaught(66));
@@ -849,6 +853,22 @@ static void testLevelIsCappedAtOneHundred() {
   EXPECT_EQ(pet.level(), MAX_LEVEL);
 }
 
+static void testJohtoBadgesAreIndependentFromKanto() {
+  Pet pet = hatchedPet(152);
+  EXPECT_TRUE(!pet.hasKantoBadge(0));
+  EXPECT_TRUE(!pet.hasJohtoBadge(0));
+  pet.awardKantoBadge(0);
+  EXPECT_TRUE(pet.hasKantoBadge(0));
+  EXPECT_TRUE(!pet.hasJohtoBadge(0));
+  pet.awardJohtoBadge(0);
+  pet.awardJohtoBadge(7);
+  EXPECT_TRUE(pet.hasJohtoBadge(0));
+  EXPECT_TRUE(pet.hasJohtoBadge(7));
+  EXPECT_TRUE(!pet.hasKantoBadge(7));
+  pet.awardJohtoBadge(8);
+  EXPECT_TRUE(!pet.hasJohtoBadge(8));
+}
+
 int main() {
   testEggHatchesChosenStarter();
   testAllNineFirstBootStartersHatch();
@@ -889,6 +909,7 @@ int main() {
   testExpeditionRequirementsAndTrainingChances();
   testExpeditionItemsCapAndConsumeSafely();
   testLevelIsCappedAtOneHundred();
+  testJohtoBadgesAreIndependentFromKanto();
 
   if (failures) {
     std::cerr << failures << " Testfehler\n";

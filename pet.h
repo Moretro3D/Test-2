@@ -154,6 +154,9 @@ public:
   // utilise une cle NVS dediee afin de rester compatible avec toutes les
   // sauvegardes PokeTama anterieures.
   uint8_t kantoBadges = 0;
+  // Badges de Johto, conserves dans une cle separee pour que l'ajout de la
+  // seconde ligue ne modifie jamais la progression Kanto existante.
+  uint8_t johtoBadges = 0;
   uint8_t collectionFrame = 0;  // 0=Basis, weitere Rahmen ueber Dex-Meilensteine
   uint8_t boxBackground = 0;    // fond pixel-art sélectionné pour la Boîte (0..15)
   // Deux équipes favorites globales. Les numéros Dex sont conservés dans des
@@ -312,6 +315,8 @@ public:
   bool tryRespectCatchWild(int16_t wildDex, uint8_t wildLevel, uint8_t petLevel, uint8_t luckRoll, bool wildShiny = false);
   bool hasKantoBadge(uint8_t index) const { return index < 8 && (kantoBadges & (1U << index)); }
   void awardKantoBadge(uint8_t index);
+  bool hasJohtoBadge(uint8_t index) const { return index < 8 && (johtoBadges & (1U << index)); }
+  void awardJohtoBadge(uint8_t index);
   bool lineHasUnregistered(int16_t base) const;
   uint8_t eggRarity() const;       // rareza del huevo actual (sin revelar especie)
   int16_t pickEggSpecies();        // publica para poder simular tiradas (EGGS)
