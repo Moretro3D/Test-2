@@ -691,16 +691,21 @@ uint8_t Pet::boostedCatchChance(uint8_t chance, uint8_t ball) {
   return value>100 ? 100 : value;
 }
 
-bool Pet::throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect) {
+bool Pet::throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect, bool deferSave) {
   uint8_t odds=boostedCatchChance(chance,ball);
   if (!odds || dex<1 || dex>DEX_COUNT || (ball && !captureBalls[ball-1])) return false;
   if (ball) --captureBalls[ball-1];
   bool caught=roll%100<odds;
   if (caught) {
+    captureSaveBatch=true;
     registerCaught(dex,shiny);
     if (!respect) { joy=clamp100((int)joy+4); addBond(1); }
+    captureSaveBatch=false;
   }
-  if (ball || caught) save();
+  if (ball || caught) {
+    if (deferSave) captureSavePending=true;
+    else save();
+  }
   return caught;
 }
 
@@ -1463,7 +1468,16 @@ bool Pet::switchToCaught(int16_t dex) {
   return true;
 }
 
-void Pet::save() {
+void Pet::flushCaptureSave() {
+  if (!captureSavePending) return;
+  Serial.println("[CAPTURE] NVS begin");
+  save(false);
+  Serial.println("[CAPTURE] NVS end; SD backup deferred");
+}
+
+void Pet::save(bool backup) {
+  if (captureSaveBatch) return;
+  captureSavePending=false;
   const bool activeSaved = persistActiveSpecies();
   const bool collectionSaved = persistCollection();
   saveActiveProfile();
@@ -1531,7 +1545,7 @@ void Pet::save() {
   prefs.putString("nick", nick);
   saveSequence++;
   prefs.putUInt("svseq", saveSequence);
-  saveSdBackup();
+  if (backup) saveSdBackup();
 }
 
 static void loadCompatBitmap(Preferences &prefs, const char *key, uint8_t *dst, size_t dstLen) {

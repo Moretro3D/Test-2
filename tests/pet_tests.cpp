@@ -265,6 +265,12 @@ static void testManySelectionsKeepLatestPokemonAndCollection() {
     EXPECT_EQ(pet.caughtCount(), 80);
     EXPECT_TRUE(pet.isCaught(7));
     EXPECT_TRUE(pet.isCaught(25));
+    pet.captureBalls[2]=1;
+    EXPECT_TRUE(pet.throwCaptureBall(3,26,false,10,99,false,true));
+    EXPECT_TRUE(pet.captureSavePending);
+    EXPECT_EQ(pet.captureBalls[2],0);
+    pet.flushCaptureSave();
+    EXPECT_TRUE(!pet.captureSavePending);
     EXPECT_TRUE(pet.isCaught(80));
     EXPECT_TRUE(pet.storedProfileCount() <= STORED_PROFILE_LIMIT);
   }

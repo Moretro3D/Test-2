@@ -173,7 +173,9 @@ public:
   uint8_t expeditionBonusBall = 0;
   uint8_t lastClaimBall = 0;
   static uint8_t boostedCatchChance(uint8_t chance, uint8_t ball);
-  bool throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect);
+  bool throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect, bool deferSave = false);
+  bool captureSavePending = false;
+  void flushCaptureSave();
   uint32_t expeditionEndEpoch = 0;
   uint8_t expeditionRewardItem = EXP_ITEM_NONE;
   bool saveLoadedFromNvs = false;
@@ -361,6 +363,7 @@ public:
   uint16_t storedProfileCount();
 
 private:
+  bool captureSaveBatch = false;
   Preferences prefs;
   uint32_t lastTick = 0;
   uint32_t eatUntil = 0;
@@ -398,7 +401,7 @@ private:
   bool persistActiveSpecies();
   bool persistCollection();
   bool saveSdBackup();
-  void save();
+  void save(bool backup = true);
   void load();
   static uint8_t clamp100(int v) { return v < 0 ? 0 : (v > 100 ? 100 : v); }
 };

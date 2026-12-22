@@ -191,6 +191,7 @@ bool battleCatchTried = false;
 bool battleBallPicker = false;
 bool battleMasterConfirm = false;
 uint8_t battleBallUsed = 0;
+uint8_t battleBallRoll = 0;
 const char *const CAPTURE_BALL_NAMES[]={"POKE BALL","SUPER BALL","HYPER BALL","MASTER BALL"};
 bool battleCatchDone = false;
 bool battleCatchSuccess = false;
@@ -712,6 +713,9 @@ void loop() {
       battleCatchAnimPhase = elapsed < 650UL ? 1 : 2;
       // Laisse la Ball fermee assez longtemps pour que la capture soit lisible.
       if (elapsed >= 4000UL) {
+        // Une seule sauvegarde, apres le lancer et la secousse de la Ball.
+        battleCatchSuccess=pet.throwCaptureBall(battleBallUsed,battleDex,battleEnemyShiny,
+                                                battleCatchChance,battleBallRoll,battleRespectCatch,true);
         battleCatchAnimPhase = battleCatchSuccess ? 3 : 4;
         battleCatchDone = true;
         galleryDirty = true;
@@ -815,6 +819,7 @@ void loop() {
     lastRender = now;
     uint32_t rt0 = millis();
     render();
+    if (pet.captureSavePending) pet.flushCaptureSave();
     perfRenderLastMs = millis() - rt0;
     if (perfRenderLastMs > perfRenderMaxMs) perfRenderMaxMs = perfRenderLastMs;
     perfRenderCount++;
@@ -3611,7 +3616,8 @@ void battleTap(int16_t x, int16_t y) {
         return;
       }
       if (x >= 76 && x <= 224 && y >= 392 && y <= 448) {
-        battleBallPicker=true;
+        if (pet.captureBalls[0] || pet.captureBalls[1] || pet.captureBalls[2]) battleBallPicker=true;
+        else launchCaptureBall(0);
         battleDirty=true;
         lockTouchBrief();
         return;
@@ -3662,8 +3668,8 @@ void launchCaptureBall(uint8_t ball) {
   battleBallPicker=battleMasterConfirm=false;
   battleBallUsed=ball;
   battleCatchTried=true;
-  battleCatchSuccess=pet.throwCaptureBall(ball,battleDex,battleEnemyShiny,battleCatchChance,
-                                         (uint8_t)random(100),battleRespectCatch);
+  battleCatchSuccess=false;
+  battleBallRoll=(uint8_t)random(100);
   battleCatchAnimPhase=1;
   battleCatchAnimStart=millis();
   battleDirty=true;
@@ -4328,6 +4334,7 @@ void renderBattle() {
       gfx->fillRoundRect(236,342,129,46,9,UI_BAR_OK);
       gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(262,358); gfx->print("LANCER");
     }
+    gfx->flush();
     return;
   }
   battleDirty = false;
