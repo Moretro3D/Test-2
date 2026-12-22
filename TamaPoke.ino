@@ -6431,32 +6431,11 @@ void drawJohtoBadge(int cx, int cy, uint8_t index, bool earned) {
 // Vrais sprites des huit champions Johto, recadres depuis la planche fournie.
 void drawJohtoLeaderSprite(int x, int y, uint8_t index) {
   if(index>=8) return;
-  uint32_t base=(uint32_t)index*JOHTO_LEADER_W*JOHTO_LEADER_H;
-  int left=JOHTO_LEADER_W, top=JOHTO_LEADER_H, right=0, bottom=0;
+  const int left=x-JOHTO_LEADER_W/2, top=y-JOHTO_LEADER_H;
+  const uint32_t base=(uint32_t)index*JOHTO_LEADER_W*JOHTO_LEADER_H;
   for(int py=0;py<JOHTO_LEADER_H;py++) for(int px=0;px<JOHTO_LEADER_W;px++) {
-    if(!pgm_read_word(&JOHTO_LEADER_PIXELS[base+py*JOHTO_LEADER_W+px])) continue;
-    if(px<left) left=px;
-    if(py<top) top=py;
-    if(px+1>right) right=px+1;
-    if(py+1>bottom) bottom=py+1;
-  }
-  if(right<=left || bottom<=top) return;
-  const uint8_t heights[8]={118,111,113,120,112,113,104,121};
-  int w=right-left,h=bottom-top;
-  int scale=(heights[index]*256)/h;
-  if(w*scale>104*256) scale=104*256/w;
-  int originX=x-(w*scale/256)/2, originY=y-h*scale/256;
-  const uint16_t halo=C565(0xdd,0xec,0xff);
-  for(int pass=0;pass<2;pass++) {
-    int pad=1-pass;
-    for(int py=top;py<bottom;py++) for(int px=left;px<right;px++) {
-      uint16_t color=pgm_read_word(&JOHTO_LEADER_PIXELS[base+py*JOHTO_LEADER_W+px]);
-      if(!color) continue;
-      int dx=(px-left)*scale/256,dy=(py-top)*scale/256;
-      gfx->fillRect(originX+dx-pad,originY+dy-pad,
-                    (px-left+1)*scale/256-dx+2*pad,(py-top+1)*scale/256-dy+2*pad,
-                    pass?color:halo);
-    }
+    uint8_t color=pgm_read_byte(&JOHTO_LEADER_PIXELS[base+py*JOHTO_LEADER_W+px]);
+    if(color) gfx->drawPixel(left+px,top+py,pgm_read_word(&JOHTO_LEADER_PALETTES[index][color-1]));
   }
 }
 
@@ -6581,9 +6560,6 @@ void drawJohtoArenaBackground(uint8_t index) {
   uint16_t panel=floorCol[index];
   gfx->fillRoundRect(42,72,164,32,10,panel);
   gfx->fillRoundRect(254,72,166,66,10,panel);
-  gfx->fillRoundRect(40,224,166,30,14,panel);
-  gfx->fillRoundRect(248,244,178,28,14,panel);
-  gfx->fillRoundRect(132,268,202,28,10,panel);
 }
 
 void renderCardKantoGyms() {
@@ -6643,7 +6619,7 @@ void renderCardKantoGyms() {
       drawJohtoLeaderSprite(78,335,i);
     } else drawKantoLeaderSprite(56,110,i);
     bool earnedBadge=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
-    if(johto) drawJohtoBadge(233,250,i,earnedBadge); else drawKantoBadge(120,246,i,earnedBadge);
+    if(johto) drawJohtoBadge(CX,233,i,earnedBadge); else drawKantoBadge(120,246,i,earnedBadge);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
     const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
     gfx->setCursor(124-(int)strlen(leader)*9,80);

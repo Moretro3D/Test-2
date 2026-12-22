@@ -44,7 +44,8 @@ names = ["Albert","Hector","Blanche","Mortimer","Chuck","Jasmine","Frédo","Sand
 mons = ["Roucoups","Insécateur","Écrémeuh","Ectoplasma","Tartard","Steelix","Cochignon","Hyporoi"]
 colors = ["#4375a2","#2d713c","#b7577d","#3d3159","#1d6f85","#758691","#559ab2","#283c7b"]
 badges = cells("johto_badge_sprites.h",32,32)
-leaders = cells("johto_leader_sprites.h",64,56)
+leaders_src = Image.open(root/"assets/design/champions-johto-integres.png")
+leaders = (leaders_src.crop((i*104,0,(i+1)*104,121)) for i in range(8))
 from arena_scene_preview import arena_scenes
 scenes = iter(arena_scenes(root,"johto"))
 for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JOHTO_LEADER_LEVEL"),badges,leaders)):
@@ -93,16 +94,8 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
         d.rounded_rectangle((x-82,72,x+82,108),10,fill="#19243b")
         d.text((x,90),label,anchor="mm",font=font,fill="white")
     d.text((334,122),f"Niv. {lv}",anchor="mm",font=font,fill="white")
-    leader=leader.crop(leader.getbbox())
-    scale=min((118,111,113,120,112,113,104,121)[i]*256//leader.height,104*256//leader.width)
-    leader=leader.resize(tuple(v*scale//256 for v in leader.size),Image.Resampling.NEAREST)
-    lx,ly=78-leader.width//2,335-leader.height
-    outline=Image.new("L",(leader.width+2,leader.height+2))
-    outline.paste(leader.getchannel("A"),(1,1))
-    outline=outline.filter(ImageFilter.MaxFilter(3))
-    card.paste("#ddecff",(lx-1,ly-1,lx+leader.width+1,336),outline)
-    card.paste(leader,(lx,ly),leader)
-    card.paste(badge,(217,234),badge)
+    card.paste(leader,(26,214),leader)
+    card.paste(badge,(217,217),badge)
     d.rounded_rectangle((42,72,206,104),10,fill=shade(.4))
     d.text((124,90),names[i].upper(),anchor="mm",font=ImageFont.load_default(size=24),fill="white")
     mon=pokemon(dex)
@@ -115,4 +108,4 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
     d.text((233,384),"‹       RETOUR       ›",anchor="mm",font=font,fill="white")
     out.paste(card.resize((290,290)),(12+i%4*306,45+i//4*300),mask.resize((290,290)))
 ImageDraw.Draw(out).text((20,12),"JOHTO — MAQUETTE DES CARTES · BADGES EN COULEUR",font=font,fill="white")
-out.save(root/"release/APERCU-JOHTO-FINITION.png")
+out.save(root/"release/APERCU-JOHTO-FINAL-HD.png")

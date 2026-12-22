@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets" / "design" / "champions-johto-canvas.png"
 PREVIEW = ROOT / "assets" / "design" / "champions-johto-integres.png"
 HEADER = ROOT / "johto_leader_sprites.h"
-CELL_W, CELL_H = 64, 56
+CELL_W, CELL_H = 104, 121
 
 
 def rgb565(r, g, b):
@@ -39,35 +39,44 @@ def remove_connected_background(image):
 
 source = Image.open(SOURCE).convert("RGBA")
 sheet = Image.new("RGBA", (CELL_W * 8, CELL_H), (0, 0, 0, 0))
+active = [source.getchannel("A").crop((x,0,x+1,source.height)).point(lambda a: 255 if a>=128 else 0).getbbox() is not None
+          for x in range(source.width)]
+edges = [x for x,v in enumerate(active+[False]) if v != (active[x-1] if x else False)]
+assert len(edges)==16, edges
 for i in range(8):
-    left = round(i * source.width / 8)
-    right = round((i + 1) * source.width / 8)
+    left,right=edges[2*i:2*i+2]
     part = source.crop((left, 0, right, source.height))
-    bbox = part.getchannel("A").getbbox()
+    bbox = part.getchannel("A").point(lambda a:255 if a>=128 else 0).getbbox()
     if not bbox:
         raise SystemExit(f"Champion Johto {i + 1} vide")
     part = part.crop(bbox)
-    scale = min(58 / part.width, CELL_H / part.height)
+    scale = min(CELL_W / part.width, (118,111,113,120,112,113,104,121)[i] / part.height)
     size = (max(1, round(part.width * scale)), max(1, round(part.height * scale)))
-    part = part.resize(size, Image.Resampling.NEAREST)
+    part = part.resize(size, Image.Resampling.LANCZOS)
     sheet.alpha_composite(part, (i * CELL_W + (CELL_W - size[0]) // 2, CELL_H - size[1]))
 
 sheet.save(PREVIEW)
 pixels = []
+palettes = []
 for i in range(8):
     cell = sheet.crop((i * CELL_W, 0, (i + 1) * CELL_W, CELL_H))
-    for r, g, b, a in cell.getdata():
-        pixels.append(0 if a < 96 else max(1, rgb565(r, g, b)))
+    indexed = cell.convert("RGB").quantize(colors=255,dither=Image.Dither.NONE)
+    palette = indexed.getpalette()
+    palette += [0]*(765-len(palette))
+    palettes.append([rgb565(r,g,b) for r,g,b in zip(palette[::3],palette[1::3],palette[2::3])])
+    pixels.extend(v+1 if a>=128 else 0 for v,a in zip(indexed.getdata(),cell.getchannel("A").getdata()))
 
 lines = [
     "#pragma once",
     "#include <Arduino.h>",
-    "#define JOHTO_LEADER_W 64",
-    "#define JOHTO_LEADER_H 56",
-    "static const uint16_t JOHTO_LEADER_PIXELS[8 * JOHTO_LEADER_W * JOHTO_LEADER_H] PROGMEM = {",
+    "#define JOHTO_LEADER_W 104",
+    "#define JOHTO_LEADER_H 121",
+    "static const uint8_t JOHTO_LEADER_PIXELS[8 * JOHTO_LEADER_W * JOHTO_LEADER_H] PROGMEM = {",
 ]
 for pos in range(0, len(pixels), 16):
     lines.append("  " + ", ".join(f"0x{v:04X}" for v in pixels[pos:pos + 16]) + ",")
+lines += ["};", "static const uint16_t JOHTO_LEADER_PALETTES[8][255] PROGMEM = {"]
+lines += ["  {"+", ".join(f"0x{v:04X}" for v in palette)+"}," for palette in palettes]
 lines += ["};", ""]
 HEADER.write_text("\n".join(lines), encoding="utf-8")
 print(PREVIEW)
