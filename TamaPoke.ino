@@ -6442,7 +6442,8 @@ void drawKantoArenaBackground(uint8_t index) {
   };
   index%=8;
   for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
-    uint16_t pixel=pgm_read_word(&KANTO_SCENES[index][y*233+x]);
+    uint8_t color=pgm_read_byte(&KANTO_SCENES[index][y*233+x]);
+    uint16_t pixel=pgm_read_word(&KANTO_SCENE_PALETTES[index][color]);
     gfx->fillRect(2*x,2*y,2,2,pixel);
   }
   // Socles et cartouches repris de la fiche Kanto d'origine.
@@ -6485,7 +6486,8 @@ void drawJohtoArenaBackground(uint8_t index) {
   gfx->fillScreen(sky[index]);
   gfx->fillRect(0,72,466,224,wall[index]);
   for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
-    uint16_t pixel=pgm_read_word(&JOHTO_SCENES[index][y*233+x]);
+    uint8_t color=pgm_read_byte(&JOHTO_SCENES[index][y*233+x]);
+    uint16_t pixel=pgm_read_word(&JOHTO_SCENE_PALETTES[index][color]);
     gfx->fillRect(2*x,2*y,2,2,pixel);
   }
   uint16_t panel=floorCol[index];

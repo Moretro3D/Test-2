@@ -40,8 +40,8 @@ if "--firmware" in sys.argv:
     bg=ino.split("void drawKantoArenaBackground(uint8_t index) {")[1].split("index%=8")[0]
     colors=[tuple(int(v,16) for v in m) for m in re.findall(r"C565\(0x(..),0x(..),0x(..)\)",bg)]
     levels=[int(v) for v in re.findall(r"\d+",ino.split("KANTO_LEADER_LEVEL[8] = {")[1].split("}")[0])]
-    scenes=values("kanto_canva_backgrounds.h")
-    assert len(scenes)==8*233*233
+    from arena_scene_preview import arena_scenes
+    scenes=iter(arena_scenes(ROOT,"kanto"))
     canvas=Image.new("RGB",(1224,640),"#101727")
     mask=Image.new("L",(466,466))
     ImageDraw.Draw(mask).ellipse((0,0,465,465),fill=255)
@@ -59,8 +59,7 @@ if "--firmware" in sys.argv:
             elif i in (2,6): d.polygon([(x+7,y+28),(x+18,y+4),(x+32,y+28)],fill=c)
             elif i in (3,4): d.ellipse((x+4,y+4,x+21,y+21),fill=c if i==3 else None,outline=c); d.ellipse((x+21,y+14,x+34,y+27),outline=c)
             else: d.rectangle((x+8,y+5,x+28,y+25),outline=c); d.line((x+8,y+5,x+28,y+25),fill=c)
-        scene=Image.new("RGB",(233,233))
-        scene.putdata([rgb565(v)[:3] for v in scenes[i*233*233:(i+1)*233*233]])
+        scene=next(scenes)
         card.paste(scene.resize((466,466),Image.Resampling.NEAREST))
         for x,y,w,h in [(42,72,164,32),(254,72,166,66),(40,224,166,30),(248,244,178,28),(132,268,202,28)]:
             d.rounded_rectangle((x,y,x+w,y+h),10,fill=floor)

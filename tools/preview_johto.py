@@ -45,8 +45,8 @@ mons = ["Roucoups","Insécateur","Écrémeuh","Ectoplasma","Tartard","Steelix","
 colors = ["#4375a2","#2d713c","#b7577d","#3d3159","#1d6f85","#758691","#559ab2","#283c7b"]
 badges = cells("johto_badge_sprites.h",32,32)
 leaders = cells("johto_leader_sprites.h",64,56)
-scenes = [int(x,16) for x in re.findall(r"0x([0-9a-f]{4})",(root/"johto_canva_backgrounds.h").read_text())]
-assert len(scenes)==8*233*233
+from arena_scene_preview import arena_scenes
+scenes = iter(arena_scenes(root,"johto"))
 for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JOHTO_LEADER_LEVEL"),badges,leaders)):
     card = Image.new("RGB",(466,466),colors[i])
     d = ImageDraw.Draw(card)
@@ -87,8 +87,7 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
     d.rectangle((0,360,465,465),fill=deep)
     d.rounded_rectangle((248,248,420,274),13,fill=deep)
     d.rounded_rectangle((248,240,420,266),13,fill=shade(.4),outline=base)
-    scene=Image.new("RGB",(233,233))
-    scene.putdata([rgb(v)[:3] for v in scenes[i*233*233:(i+1)*233*233]])
+    scene=next(scenes)
     card.paste(scene.resize((466,466),Image.Resampling.NEAREST))
     for x,label in [(334,mons[i])]:
         d.rounded_rectangle((x-82,72,x+82,108),10,fill="#19243b")
