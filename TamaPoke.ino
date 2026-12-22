@@ -34,6 +34,7 @@
 #include "battle_sprite_layout.h"
 #include "kanto_leader_sprites.h"
 #include "kanto_badge_sprites.h"
+#include "kanto_badges_large.h"
 #include "kanto_canva_backgrounds.h"
 #include "johto_canva_backgrounds.h"
 #include "johto_badge_sprites.h"
@@ -4303,19 +4304,32 @@ void drawBattleCatchAnimation() {
     static const int8_t wobble[4]={-6,0,6,0};
     x+=wobble[(elapsed/240UL)&3];
   }
-  if (battleBallUsed) drawBonusBall(x,y,battleBallUsed,34,36);
-  else drawBattleCaughtBall(x,y,34,36);
+  drawBonusBall(x,y,battleBallUsed,34,36);
+}
+
+bool captureBallPixelVisible(uint8_t ball, int pos) {
+  const uint8_t *mask=ball?BONUS_BALL_MASK[ball-1]:BATTLE_BALL_MASK;
+  return pgm_read_byte(&mask[pos>>3]) & (1U<<(pos&7));
 }
 
 void drawBonusBall(int x,int y,uint8_t ball,int w,int h) {
-  if (!ball) { drawBattleCaughtBall(x,y,w,h); return; }
   if (ball>3) return;
-  for (int py=0;py<16;py++) for (int px=0;px<16;px++) {
-    int pos=py*16+px;
-    if (!(pgm_read_byte(&BONUS_BALL_MASK[ball-1][pos>>3]) & (1U<<(pos&7)))) continue;
-    uint16_t c=pgm_read_word(&BONUS_BALL_PIXELS[ball-1][pos]);
-    int dx=px*w/16, dy=py*h/16;
-    gfx->fillRect(x-w/2+dx,y-h/2+dy,(px+1)*w/16-dx,(py+1)*h/16-dy,c);
+  const int sw=ball?16:BATTLE_BALL_W, sh=ball?16:BATTLE_BALL_H;
+  int left=sw,top=sh,right=-1,bottom=-1;
+  for(int sy=0;sy<sh;sy++) for(int sx=0;sx<sw;sx++) {
+    if(!captureBallPixelVisible(ball,sy*sw+sx)) continue;
+    if(sx<left) left=sx;
+    if(sx>right) right=sx;
+    if(sy<top) top=sy;
+    if(sy>bottom) bottom=sy;
+  }
+  if(right<left || bottom<top) return;
+  const uint16_t *pixels=ball?BONUS_BALL_PIXELS[ball-1]:BATTLE_BALL_PIXELS;
+  for(int dy=0;dy<h;dy++) for(int dx=0;dx<w;dx++) {
+    int sx=left+dx*(right-left)/(w-1), sy=top+dy*(bottom-top)/(h-1);
+    int pos=sy*sw+sx;
+    if(captureBallPixelVisible(ball,pos))
+      gfx->drawPixel(x-w/2+dx,y-h/2+dy,pgm_read_word(&pixels[pos]));
   }
 }
 
@@ -4326,7 +4340,7 @@ void renderBattle() {
     gfx->setTextSize(2); gfx->setTextColor(uiInk());
     gfx->setCursor(155,87); gfx->print(battleMasterConfirm?"MASTER BALL":"BALL DE CAPTURE");
     if (battleMasterConfirm) {
-      drawBonusBall(233,182,3,48,48);
+      drawBonusBall(233,182,3,34,36);
       gfx->setCursor(143,240); gfx->print("100%  -  UTILISER ?");
     } else for(uint8_t i=0;i<4;i++) {
       int y=131+i*48;
@@ -6446,18 +6460,19 @@ void drawJohtoLeaderSprite(int x, int y, uint8_t index) {
 // Sprites originaux de la planche Kanto fournie, agrandis en pixel-perfect.
 void drawKantoBadge(int cx, int cy, uint8_t index, bool earned, bool large) {
   if (index >= 8) return;
-  uint32_t base=(uint32_t)index*KANTO_BADGE_W*KANTO_BADGE_H;
-  for(uint8_t py=0;py<KANTO_BADGE_H;py++) {
-    for(uint8_t px=0;px<KANTO_BADGE_W;px++) {
-      uint16_t color=pgm_read_word(&KANTO_BADGE_PIXELS[base+(uint32_t)py*KANTO_BADGE_W+px]);
+  const uint8_t size=large?KANTO_BADGE_LARGE_W:KANTO_BADGE_W;
+  const uint16_t *pixels=large?KANTO_BADGE_LARGE_PIXELS:KANTO_BADGE_PIXELS;
+  uint32_t base=(uint32_t)index*size*size;
+  for(uint8_t py=0;py<size;py++) {
+    for(uint8_t px=0;px<size;px++) {
+      uint16_t color=pgm_read_word(&pixels[base+(uint32_t)py*size+px]);
       if(!color) continue;
       if(!earned) {
         uint8_t r=((color>>11)&31)<<3, g=((color>>5)&63)<<2, b=(color&31)<<3;
         uint8_t gray=(uint8_t)((r*3+g*6+b)/10);
         color=C565(gray/2,gray/2,gray/2);
       }
-      if(large) gfx->fillRect(cx-32+px*2,cy-32+py*2,2,2,color);
-      else gfx->drawPixel(cx-16+px,cy-16+py,color);
+      gfx->drawPixel(cx-size/2+px,cy-size/2+py,color);
     }
   }
 }
@@ -6472,14 +6487,14 @@ void drawKantoLeaderSprite(int x, int y, uint8_t index) {
     if(px+1>right) right=px+1;
     if(py+1>bottom) bottom=py+1;
   }
-  x-=left+right;
-  y-=bottom*2;
+  x-=left+(right-left)/2;
+  y-=bottom;
   for(uint8_t py=0;py<KANTO_LEADER_H;py++) {
     for(uint8_t px=0;px<KANTO_LEADER_W;px++) {
       uint8_t pi=pgm_read_byte(&KANTO_LEADER_PIXELS[base+(uint32_t)py*KANTO_LEADER_W+px]);
       if(!pi) continue;
       uint16_t color=pgm_read_word(&KANTO_LEADER_PALETTES[index][pi-1]);
-      gfx->fillRect(x+px*2,y+py*2,2,2,color);
+      gfx->drawPixel(x+px,y+py,color);
     }
   }
 }

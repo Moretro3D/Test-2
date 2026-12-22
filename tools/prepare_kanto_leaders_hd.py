@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convertit la planche recolorisee HD en huit sprites embarques 64x56."""
+"""Convertit la planche HD directement a la taille d'affichage."""
 from pathlib import Path
 from PIL import Image
 
@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets" / "design" / "champions-kanto-recolores-hd.png"
 OUT = ROOT / "assets" / "design" / "champions-kanto-recolores.png"
 HEADER = ROOT / "kanto_leader_sprites.h"
-W, H, COLORS = 64, 56, 15
+W, H, COLORS = 128, 112, 127
 
 def rgb565(rgb):
     r, g, b = rgb
@@ -19,7 +19,7 @@ def fit_sprite(cell):
     if not bbox:
         raise RuntimeError("Sprite vide dans la planche")
     crop = cell.crop(bbox)
-    scale = min((W - 4) / crop.width, (H - 2) / crop.height)
+    scale = min((W - 8) / crop.width, (H - 4) / crop.height)
     size = (max(1, round(crop.width * scale)), max(1, round(crop.height * scale)))
     crop = crop.resize(size, Image.Resampling.NEAREST)
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -30,8 +30,8 @@ def indexed_sprite(sprite):
     alpha = sprite.getchannel("A")
     rgb = Image.new("RGB", sprite.size, (0, 0, 0))
     rgb.paste(sprite.convert("RGB"), mask=alpha)
-    quant = rgb.quantize(colors=COLORS, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    raw = quant.getpalette()[:COLORS * 3]
+    quant = rgb.quantize(colors=COLORS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    raw = (quant.getpalette()+[0]*(COLORS*3))[:COLORS * 3]
     palette = [tuple(raw[i:i+3]) for i in range(0, COLORS * 3, 3)]
     indices = [0 if a <= 24 else q + 1 for q, a in zip(quant.getdata(), alpha.getdata())]
     return palette, indices

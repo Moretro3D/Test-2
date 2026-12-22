@@ -300,7 +300,7 @@ ok("arenaRequirementInfo" in ino and
    "arenaRequirementInfo = arena" in ino and
    "levelOk?UI_BAR_OK:uiInk()" in ino and "caughtOk?UI_BAR_OK:uiInk()" in ino,
    "clic sur arene grisee affiche les trois conditions et leur progression")
-ok("gfx->fillRect(x+px*2,y+py*2,2,2,color)" in ino and
+ok("gfx->drawPixel(x+px,y+py,color)" in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
    "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,johto?335:365,92" in ino and
    "drawKantoLeaderSprite(96,365,i)" in ino and
@@ -349,7 +349,7 @@ ok("UI_ACCENT" not in ino and
 ok('#include "kanto_badge_sprites.h"' in ino and
    "KANTO_BADGE_PIXELS" in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and
-   "gfx->drawPixel(cx-16+px,cy-16+py,color)" in ino and
+   "KANTO_BADGE_LARGE_PIXELS" in ino and "gfx->drawPixel(cx-size/2+px,cy-size/2+py,color)" in ino and
    (ROOT/"kanto_badge_sprites.h").exists() and
    (ROOT/"assets/design/badges-kanto-originaux.png").exists(),
    "huit nouveaux badges Kanto HD integres en pixel-perfect")

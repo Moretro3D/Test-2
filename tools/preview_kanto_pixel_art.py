@@ -34,7 +34,7 @@ if "--firmware" in sys.argv:
     palettes=leader_data
     leader_source=(ROOT/"kanto_leader_sprites.h").read_text()
     indices=[int(v) for v in re.findall(r"\d+",leader_source.split("KANTO_LEADER_PIXELS")[1].split("{")[1].split("}")[0])]
-    assert len(indices)==8*64*56 and len(palettes)==8*15
+    assert len(indices)==8*128*112 and len(palettes)==8*127
     badge_data=values("kanto_badge_sprites.h")[-8*32*32:]
     ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")
     bg=ino.split("void drawKantoArenaBackground(uint8_t index) {")[1].split("index%=8")[0]
@@ -71,10 +71,9 @@ if "--firmware" in sys.argv:
         card.paste(scene.resize((466,466),Image.Resampling.NEAREST))
         for x,y,w,h in [(42,72,164,32),(254,72,166,66)]:
             d.rounded_rectangle((x,y,x+w,y+h),10,fill=floor)
-        champ=Image.new("RGBA",(64,56))
+        champ=Image.new("RGBA",(128,112))
         stride=len(palettes)//8
-        champ.putdata([rgb565(palettes[i*stride+v-1]) if v else (0,0,0,0) for v in indices[i*3584:(i+1)*3584]])
-        champ=champ.resize((128,112),Image.Resampling.NEAREST)
+        champ.putdata([rgb565(palettes[i*stride+v-1]) if v else (0,0,0,0) for v in indices[i*14336:(i+1)*14336]])
         if new_sheet:
             champ=champ.crop(champ.getbbox())
             card.paste(champ,(96-champ.width//2,365-champ.height),champ)
@@ -116,7 +115,7 @@ for i in range(8):
     badge=badge.crop(alpha)
     badge.thumbnail((54,54),Image.Resampling.NEAREST)
     canvas.paste(badge,(x+18,y+16),badge)
-    champ=leaders.crop((i*64,0,i*64+64,56)).resize((128,112),Image.Resampling.NEAREST)
+    champ=leaders.crop((i*128,0,i*128+128,112))
     canvas.paste(champ,(x+8,y+80),champ)
     mon=idle(DEX[i]); scale=min(4,130//max(mon.width,mon.height))
     mon=mon.resize((mon.width*scale,mon.height*scale),Image.Resampling.NEAREST)
