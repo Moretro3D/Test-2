@@ -27,6 +27,7 @@
 #include "battle.h"
 #include "brand_logo.h"
 #include "battle_ball_icon.h"
+#include "capture_bonus_ball_sprites.h"
 #include "battle_bases.h"
 #include "battle_ground_map.h"
 #include "box_backgrounds.h"
@@ -4307,19 +4308,11 @@ void drawBattleCatchAnimation() {
 
 void drawBonusBall(int x,int y,uint8_t ball,int s) {
   if (!ball) { drawBattleCaughtBall(x,y,23,24); return; }
-  // Pixel art 16x16, contour transparent et motifs propres a chaque Ball.
+  if (ball>3) return;
   for (int py=0;py<16;py++) for (int px=0;px<16;px++) {
-    int dx=2*px-15, dy=2*py-15, d=dx*dx+dy*dy;
-    if(d>225) continue;
-    uint16_t c=UI_INK;
-    if(d<179 && py<7) {
-      c=ball==1?C565(39,111,225):ball==2?C565(53,56,69):C565(151,70,226);
-      if(ball==1 && py<5 && (px<5 || px>10)) c=UI_BAR_BAD;
-      if(ball==2 && (px==5 || px==10 || (py==4 && px>=5 && px<=10))) c=UI_BAR_WARN;
-      if(ball==3 && py>=3 && py<=5 && (px<5 || px>10)) c=C565(245,126,207);
-    }
-    if(d<179 && py>8) c=py>12?C565(178,195,223):UI_WHITE;
-    if(dx*dx+dy*dy<16) c=UI_WHITE;
+    int pos=py*16+px;
+    if (!(pgm_read_byte(&BONUS_BALL_MASK[ball-1][pos>>3]) & (1U<<(pos&7)))) continue;
+    uint16_t c=pgm_read_word(&BONUS_BALL_PIXELS[ball-1][pos]);
     gfx->fillRect(x+(px-8)*s,y+(py-8)*s,s,s,c);
   }
 }
