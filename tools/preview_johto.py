@@ -120,9 +120,8 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
     mon=mon.resize(tuple(round(x*s) for x in mon.size),Image.Resampling.NEAREST)
     mx = 356 if new_sheet else 388
     card.paste(mon,(mx-mon.width//2,ground-mon.height),mon)
-    d.rounded_rectangle((136,302,330,348),12,fill="#a33153")
-    d.text((233,285),"COMBATTRE ?",anchor="mm",font=font,fill="white")
-    d.text((233,325),"OK",anchor="mm",font=font,fill="white")
+    d.rounded_rectangle((166,302,300,348),12,fill="#b43250")
+    d.text((233,325),"COMBATTRE ?",anchor="mm",font=ImageFont.load_default(size=16),fill="white")
     d.text((233,384),"‹       RETOUR       ›",anchor="mm",font=font,fill="white")
     out.paste(card.resize((290,290)),(12+i%4*306,45+i//4*300),mask.resize((290,290)))
 ImageDraw.Draw(out).text((20,12),"JOHTO — MAQUETTE DES CARTES · BADGES EN COULEUR",font=font,fill="white")

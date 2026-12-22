@@ -254,9 +254,12 @@ ok("battleCatchAnimPhase" in ino and "drawBattleCatchAnimation()" in ino and
    "uint32_t elapsed = battleAnimNow - battleCatchAnimStart" in ino and
    "battleCatchAnimPhase = battleCatchSuccess ? 3 : 4" in ino and
    "bool hideEnemy = battleCatchAnimPhase==2 || battleCatchAnimPhase==3" in ino and
-   "int x=354, y=166" in ino and
-   "y=266-(int)(100UL*t/650UL)" in ino,
+   "constexpr int ballRestY=160" in ino and
+   "y=266-(int)((266-ballRestY)*t/650UL)" in ino,
    "capture animee prolongee avec Ball remontee, fermee en succes et reapparition en echec")
+ok("dropByStyle[7]={1,2,2,1,3,2,1}" in ino and
+   "const int height=enemy?2:min(2,318-y)" in ino,
+   "sols descendus selon le terrain sans deborder sur le bandeau")
 
 # Aide : meme structure dans les six langues et lignes lisibles sur le rond.
 help_match=re.search(r'HELP_LINES\[LANG_COUNT\]\[HELP_PAGE_COUNT\]\[HELP_LINE_COUNT\]\s*=\s*\{(.*?)\n\};', ino, re.S)
@@ -313,7 +316,8 @@ ok("void drawKantoArenaBackground(uint8_t index)" in ino and
    "drawKantoArenaBackground(i)" in ino and
    "drawKantoBadge(CX,233,i,earnedBadge,true)" in ino,
    "huit fonds d'arene thematiques et champion decale dans le cadre")
-ok("gfx->fillRoundRect(136,302,194,46,12,UI_BAR_BAD)" in ino and
+ok("gfx->fillRoundRect(ARENA_FIGHT_X,ARENA_FIGHT_Y,ARENA_FIGHT_W,ARENA_FIGHT_H,12,UI_BAR_BAD)" in ino and
+   "x < ARENA_FIGHT_X+ARENA_FIGHT_W" in ino and "y < ARENA_FIGHT_Y+ARENA_FIGHT_H" in ino and
    "cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0)" in ino and
    "int x=(i&1)?242:54, y=94+(i/2)*52" in ino,
    "retour doublon retire, retour inferieur actif et badges agrandis descendus")
@@ -647,7 +651,7 @@ ok('#include "battle_bases.h"' in ino and
    '#include "battle_ground_map.h"' in ino and
    "drawBattleBaseFor(battleGroundStyleForDex(battleDex),true)" in ino and
    "drawBattleBaseFor(battleGroundStyleForDex(playerDex),false)" in ino and
-   "gfx->fillRect(-23+sx*2,102+sy*2,take*2,2,color)" in ino,
+   "const int y=102+sy*2+drop" in ino and "gfx->fillRect(-23+sx*2,y,take*2,height,color)" in ino,
    "sol de chacun des 386 Pokemon choisi par table auditee")
 ok("ENEMY_BASELINE = 48" in (ROOT/"tools/make_battle_bases.py").read_text(encoding="utf-8") and
    "PLAYER_BASELINE = 108" in (ROOT/"tools/make_battle_bases.py").read_text(encoding="utf-8") and

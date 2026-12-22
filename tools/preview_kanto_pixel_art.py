@@ -90,8 +90,8 @@ if "--firmware" in sys.argv:
         mon=mon.resize(tuple(round(v*scale) for v in mon.size),Image.Resampling.NEAREST)
         mx,my=(371,365) if new_sheet else (352,335)
         card.paste(mon,(mx-mon.width//2,my-mon.height),mon)
-        d.rounded_rectangle((183,302,283,348),12,fill="#b43250")
-        for x,y,label,size in [(124,90,LEADERS[i],24),(334,96,MONS[i],19),(334,121,f"NIV. {levels[i]}",17),(233,325,"COMBATTRE ?",12),(233,380,"‹       RETOUR       ›",21)]:
+        d.rounded_rectangle((166,302,300,348),12,fill="#b43250")
+        for x,y,label,size in [(124,90,LEADERS[i],24),(334,96,MONS[i],19),(334,121,f"NIV. {levels[i]}",17),(233,325,"COMBATTRE ?",16),(233,380,"‹       RETOUR       ›",21)]:
             d.text((x,y),label,anchor="mm",font=ImageFont.load_default(size=size),fill="white")
         canvas.paste(card.resize((290,290)),(12+i%4*306,45+i//4*295),mask.resize((290,290)))
     ImageDraw.Draw(canvas).text((20,12),"KANTO — RECONSTITUTION DU FIRMWARE LOCAL",font=ImageFont.load_default(size=20),fill="white")

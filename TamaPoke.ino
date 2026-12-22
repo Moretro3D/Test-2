@@ -236,6 +236,8 @@ bool biomeBattlePending = false;
 int8_t kantoArenaDetail = -1;
 int8_t arenaRequirementInfo = -1; // fiche expliquant pourquoi une arene est grisee
 uint8_t arenaRegion = 0; // onglet actuellement affiche
+constexpr int ARENA_FIGHT_X=166, ARENA_FIGHT_Y=302;
+constexpr int ARENA_FIGHT_W=134, ARENA_FIGHT_H=46;
 static const int16_t KANTO_LEADER_DEX[8] = { 95, 121, 26, 45, 110, 65, 59, 112 };
 static const uint8_t KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 };
 static const uint8_t KANTO_REQUIRED_LEVEL[8] = { 10, 18, 26, 34, 43, 52, 62, 75 };
@@ -1461,7 +1463,8 @@ void onTap(int16_t x, int16_t y) {
           lockTouchBrief();
         }
       } else if (kantoArenaDetail >= 0) {
-        if (x >= (arenaRegion?136:183) && x <= (arenaRegion?330:283) && y >= 302 && y <= 348) {
+        if (x >= ARENA_FIGHT_X && x < ARENA_FIGHT_X+ARENA_FIGHT_W &&
+            y >= ARENA_FIGHT_Y && y < ARENA_FIGHT_Y+ARENA_FIGHT_H) {
           uint8_t arena = (uint8_t)kantoArenaDetail;
           cardOpen = false;
           kantoArenaDetail = -1;
@@ -4197,6 +4200,9 @@ uint8_t battleGroundStyleForDex(int16_t dex) {
 }
 
 void drawBattleBaseFor(uint8_t style,bool enemy) {
+  // Ajustement visuel par terrain : chaque cote garde le sol de son Pokemon.
+  static const uint8_t dropByStyle[7]={1,2,2,1,3,2,1};
+  const int drop=style<7?dropByStyle[style]:1;
   const uint16_t *pal=enemy?BATTLE_BASE_E_0_PAL:BATTLE_BASE_P_0_PAL;
   const uint8_t *rle=enemy?BATTLE_BASE_E_0_RLE:BATTLE_BASE_P_0_RLE;
   uint16_t rleSize=enemy?sizeof(BATTLE_BASE_E_0_RLE):sizeof(BATTLE_BASE_P_0_RLE);
@@ -4220,7 +4226,11 @@ void drawBattleBaseFor(uint8_t style,bool enemy) {
       uint16_t sy=pixel/BATTLE_BASE_W;
       uint16_t rowLeft=BATTLE_BASE_W-sx;
       uint16_t take=left<rowLeft?left:rowLeft;
-      if(palette!=255) gfx->fillRect(-23+sx*2,102+sy*2,take*2,2,color);
+      if(palette!=255) {
+        const int y=102+sy*2+drop;
+        const int height=enemy?2:min(2,318-y);
+        if(height>0) gfx->fillRect(-23+sx*2,y,take*2,height,color);
+      }
       pixel+=take;
       left-=take;
     }
@@ -4293,11 +4303,12 @@ void drawBattleCatchAnimation() {
   uint32_t elapsed=millis()-battleCatchAnimStart;
   // Centre visuel du socle adverse : la Ball reste au-dessus de sa bordure
   // basse et ne donne plus l'impression de tomber sous le terrain.
-  int x=354, y=166;
+  constexpr int ballRestY=160;
+  int x=354, y=ballRestY;
   if(battleCatchAnimPhase==1) {
     uint32_t t=min(elapsed,650UL);
     x=125+(int)(229UL*t/650UL);
-    y=266-(int)(100UL*t/650UL);
+    y=266-(int)((266-ballRestY)*t/650UL);
     // Arc simple en entiers : la Ball monte puis retombe sur le Pokemon.
     y-=(int)(70UL*4UL*t*(650UL-t)/(650UL*650UL));
   } else if(battleCatchAnimPhase==2) {
@@ -6666,12 +6677,12 @@ void renderCardKantoGyms() {
     }
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
     const char *question=kantoFightText();
-    if(johto) { gfx->setCursor(CX-(int)strlen(question)*6,278); gfx->print(question); }
-    if(johto) gfx->fillRoundRect(136,302,194,46,12,UI_BAR_BAD);
-    else gfx->fillRoundRect(183,302,100,46,12,UI_BAR_BAD);
+    gfx->fillRoundRect(ARENA_FIGHT_X,ARENA_FIGHT_Y,ARENA_FIGHT_W,ARENA_FIGHT_H,12,UI_BAR_BAD);
     gfx->setTextColor(uiContrastText(UI_BAR_BAD));
-    if(johto) { gfx->setCursor(CX-12,316); gfx->print("OK"); }
-    else { gfx->setTextSize(1); gfx->setCursor(CX-(int)strlen(question)*3,321); gfx->print(question); }
+    const int size=strlen(question)*12<=ARENA_FIGHT_W-8?2:1;
+    gfx->setTextSize(size);
+    gfx->setCursor(CX-(int)strlen(question)*3*size,ARENA_FIGHT_Y+(ARENA_FIGHT_H-8*size)/2);
+    gfx->print(question);
     return;
   }
 
