@@ -4109,7 +4109,7 @@ void renderBiomeSelection() {
     const char *search=biomeSearchText();
     gfx->setCursor(CX-(int)strlen(search)*6,46); gfx->print(search);
     uint8_t pulse=(millis()/260)%4;
-    static const int16_t radarRadius[4]={32,58,87,116};
+    static constexpr int16_t radarRadius[4]={32,58,87,116};
     constexpr int16_t radarSpan=radarRadius[3];
     for(uint8_t i=0;i<4;i++) {
       gfx->drawCircle(CX,CY,radarRadius[i]+1,C565(0x08,0x12,0x20));
