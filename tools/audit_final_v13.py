@@ -302,8 +302,8 @@ ok("arenaRequirementInfo" in ino and
    "clic sur arene grisee affiche les trois conditions et leur progression")
 ok("gfx->fillRect(x+px*2,y+py*2,2,2,color)" in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
-   "drawBattlePmd(galleryPmd,leaderDex,334,264,108" in ino and
-   "drawKantoLeaderSprite(56,110,i)" in ino and
+   "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,johto?335:365,92" in ino and
+   "drawKantoLeaderSprite(96,365,i)" in ino and
    "gfx->setCursor(124-(int)strlen(leader)*9,80)" in ino,
    "champions agrandis et Pokemon emblematiques affiches en PMD complet")
 ok("void drawKantoArenaBackground(uint8_t index)" in ino and
@@ -311,7 +311,7 @@ ok("void drawKantoArenaBackground(uint8_t index)" in ino and
    "static const uint16_t wall[8]" in ino and
    "static const uint16_t floorCol[8]" in ino and
    "drawKantoArenaBackground(i)" in ino and
-   "drawKantoBadge(120,246,i" in ino,
+   "drawKantoBadge(CX,233,i,earnedBadge,true)" in ino,
    "huit fonds d'arene thematiques et champion decale dans le cadre")
 ok("gfx->fillRoundRect(136,302,194,46,12,UI_BAR_BAD)" in ino and
    "cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0)" in ino and

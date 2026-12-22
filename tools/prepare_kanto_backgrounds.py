@@ -5,7 +5,8 @@ from PIL import Image
 root = Path(__file__).resolve().parents[1]
 region = sys.argv[1] if len(sys.argv)>1 else "kanto"
 assert region in ("kanto","johto")
-src = Image.open(root / f"assets/design/{region}-canva.png").convert("RGB")
+source = "kanto-canva-large-view.png" if region == "kanto" else "johto-canva.png"
+src = Image.open(root / "assets/design" / source).convert("RGB")
 w, h = src.size
 assert w % 4 == 0 and h % 2 == 0 and w == h * 2
 size = 233

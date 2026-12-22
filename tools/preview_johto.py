@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import re
 import struct
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -47,7 +48,22 @@ badges = cells("johto_badges_large.h",64,64)
 leaders_src = Image.open(root/"assets/design/champions-johto-integres.png")
 leaders = (leaders_src.crop((i*104,0,(i+1)*104,121)) for i in range(8))
 from arena_scene_preview import arena_scenes
-scenes = iter(arena_scenes(root,"johto"))
+new_sheet = "--new-sheet" in sys.argv
+if new_sheet:
+    sheet=Image.open(root/"assets/design/johto-canva-socles-source.png").convert("RGB")
+    assert sheet.size == (1600,800)
+    def fitted_scene(i):
+        x,y=i%4*400,i//4*400
+        tile=sheet.crop((x,y,x+400,y+400))
+        # Raccourcit la bande des socles sans modifier la partie haute du décor.
+        band=tile.crop((0,276,400,352)).resize((400,46),Image.Resampling.NEAREST)
+        floor=tile.crop((0,352,400,400)).resize((400,78),Image.Resampling.NEAREST)
+        tile.paste(band,(0,276))
+        tile.paste(floor,(0,322))
+        return tile.resize((233,233),Image.Resampling.BOX)
+    scenes=(fitted_scene(i) for i in range(8))
+else:
+    scenes = iter(arena_scenes(root,"johto"))
 for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JOHTO_LEADER_LEVEL"),badges,leaders)):
     card = Image.new("RGB",(466,466),colors[i])
     d = ImageDraw.Draw(card)
@@ -94,18 +110,20 @@ for i,(dex,lv,badge,leader) in enumerate(zip(table("JOHTO_LEADER_DEX"),table("JO
         d.rounded_rectangle((x-82,72,x+82,108),10,fill="#19243b")
         d.text((x,90),label,anchor="mm",font=font,fill="white")
     d.text((334,122),f"Niv. {lv}",anchor="mm",font=font,fill="white")
-    card.paste(leader,(26,214),leader)
+    lx, ground = (110,339) if new_sheet else (78,335)
+    card.paste(leader,(lx-leader.width//2,ground-leader.height),leader)
     card.paste(badge,(201,201),badge)
     d.rounded_rectangle((42,72,206,104),10,fill=shade(.4))
     d.text((124,90),names[i].upper(),anchor="mm",font=ImageFont.load_default(size=24),fill="white")
     mon=pokemon(dex)
     s=92/max(mon.size)
     mon=mon.resize(tuple(round(x*s) for x in mon.size),Image.Resampling.NEAREST)
-    card.paste(mon,(388-mon.width//2,335-mon.height),mon)
+    mx = 356 if new_sheet else 388
+    card.paste(mon,(mx-mon.width//2,ground-mon.height),mon)
     d.rounded_rectangle((136,302,330,348),12,fill="#a33153")
     d.text((233,285),"COMBATTRE ?",anchor="mm",font=font,fill="white")
     d.text((233,325),"OK",anchor="mm",font=font,fill="white")
     d.text((233,384),"‹       RETOUR       ›",anchor="mm",font=font,fill="white")
     out.paste(card.resize((290,290)),(12+i%4*306,45+i//4*300),mask.resize((290,290)))
 ImageDraw.Draw(out).text((20,12),"JOHTO — MAQUETTE DES CARTES · BADGES EN COULEUR",font=font,fill="white")
-out.save(root/"release/APERCU-JOHTO-BADGES-64.png")
+out.save(root/"release"/("APERCU-JOHTO-SOCLES-BAS.png" if new_sheet else "APERCU-JOHTO-BADGES-64.png"))

@@ -41,7 +41,15 @@ if "--firmware" in sys.argv:
     colors=[tuple(int(v,16) for v in m) for m in re.findall(r"C565\(0x(..),0x(..),0x(..)\)",bg)]
     levels=[int(v) for v in re.findall(r"\d+",ino.split("KANTO_LEADER_LEVEL[8] = {")[1].split("}")[0])]
     from arena_scene_preview import arena_scenes
-    scenes=iter(arena_scenes(ROOT,"kanto"))
+    new_sheet = "--new-sheet" in sys.argv
+    if new_sheet:
+        sheet=Image.open(ROOT/"assets/design/kanto-canva-large-view.png").convert("RGB")
+        tw,th=sheet.width//4,sheet.height//2
+        assert sheet.size==(tw*4,th*2) and tw==th
+        scenes=(sheet.crop(((i%4)*tw,(i//4)*th,(i%4+1)*tw,(i//4+1)*th))
+                .resize((233,233),Image.Resampling.BOX) for i in range(8))
+    else:
+        scenes=iter(arena_scenes(ROOT,"kanto"))
     canvas=Image.new("RGB",(1224,640),"#101727")
     mask=Image.new("L",(466,466))
     ImageDraw.Draw(mask).ellipse((0,0,465,465),fill=255)
@@ -61,28 +69,34 @@ if "--firmware" in sys.argv:
             else: d.rectangle((x+8,y+5,x+28,y+25),outline=c); d.line((x+8,y+5,x+28,y+25),fill=c)
         scene=next(scenes)
         card.paste(scene.resize((466,466),Image.Resampling.NEAREST))
-        for x,y,w,h in [(42,72,164,32),(254,72,166,66),(40,224,166,30),(248,244,178,28),(132,268,202,28)]:
+        for x,y,w,h in [(42,72,164,32),(254,72,166,66)]:
             d.rounded_rectangle((x,y,x+w,y+h),10,fill=floor)
         champ=Image.new("RGBA",(64,56))
         stride=len(palettes)//8
         champ.putdata([rgb565(palettes[i*stride+v-1]) if v else (0,0,0,0) for v in indices[i*3584:(i+1)*3584]])
         champ=champ.resize((128,112),Image.Resampling.NEAREST)
-        card.paste(champ,(56,110),champ)
+        if new_sheet:
+            champ=champ.crop(champ.getbbox())
+            card.paste(champ,(96-champ.width//2,365-champ.height),champ)
+        else:
+            card.paste(champ,(50,223),champ)
         badge=Image.new("RGBA",(32,32))
         badge.putdata([rgb565(v) if v else (0,0,0,0) for v in badge_data[i*1024:(i+1)*1024]])
-        card.paste(badge,(104,230),badge)
+        badge=badge.resize((64,64),Image.Resampling.NEAREST)
+        card.paste(badge,(201,201),badge)
         mon=idle(DEX[i])
         mon=mon.crop(mon.getbbox())
         mon.thumbnail((108,108),Image.Resampling.NEAREST)
-        scale=108/max(mon.size)
+        scale=92/max(mon.size)
         mon=mon.resize(tuple(round(v*scale) for v in mon.size),Image.Resampling.NEAREST)
-        card.paste(mon,(334-mon.width//2,264-mon.height),mon)
-        d.rounded_rectangle((136,302,330,348),12,fill="#b43250")
-        for x,y,label,size in [(124,90,LEADERS[i],24),(334,96,MONS[i],19),(334,121,f"NIV. {levels[i]}",17),(233,285,"COMBATTRE ?",20),(233,325,"OK",20),(233,380,"‹       RETOUR       ›",21)]:
+        mx,my=(371,365) if new_sheet else (352,335)
+        card.paste(mon,(mx-mon.width//2,my-mon.height),mon)
+        d.rounded_rectangle((183,302,283,348),12,fill="#b43250")
+        for x,y,label,size in [(124,90,LEADERS[i],24),(334,96,MONS[i],19),(334,121,f"NIV. {levels[i]}",17),(233,325,"COMBATTRE ?",12),(233,380,"‹       RETOUR       ›",21)]:
             d.text((x,y),label,anchor="mm",font=ImageFont.load_default(size=size),fill="white")
         canvas.paste(card.resize((290,290)),(12+i%4*306,45+i//4*295),mask.resize((290,290)))
     ImageDraw.Draw(canvas).text((20,12),"KANTO — RECONSTITUTION DU FIRMWARE LOCAL",font=ImageFont.load_default(size=20),fill="white")
-    canvas.save(ROOT/"release/APERCU-KANTO-233.png")
+    canvas.save(ROOT/"release"/("APERCU-KANTO-CADRAGE-LARGE.png" if new_sheet else "APERCU-KANTO-SOCLES-ECARTES.png"))
     sys.exit(0)
 
 canvas=Image.new('RGB',(1200,650),(17,21,35)); d=ImageDraw.Draw(canvas)
