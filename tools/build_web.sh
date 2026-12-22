@@ -60,6 +60,9 @@ if python3 "$ROOT/tools/audit_386_assets.py"; then
 else
   echo "Ressources manquantes : téléchargement des 386 sprites PMD originaux."
   python3 "$ROOT/tools/pack_pmd.py" $(seq 1 386)
+fi
+if [[ ! -s "$ROOT/tools/sdcard/mons/thumbs.bin" ||
+      ! -s "$ROOT/tools/sdcard/mons/thumbs_shiny.bin" ]]; then
   python3 "$ROOT/tools/make_thumbs.py"
 fi
 

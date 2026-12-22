@@ -648,6 +648,15 @@ uint16_t Pet::applyDexRewards() {
   return reached;
 }
 
+void Pet::noteShinySeen(int16_t dex) {
+  if(dex<1 || dex>DEX_COUNT || hasSeenShiny(dex)) return;
+  dexShinySeen[(dex-1)>>3] |= (1U<<((dex-1)&7));
+#ifdef POKETAMA_TEST_MENU
+  if(testSession) return;
+#endif
+  prefs.putBytes("shseen",dexShinySeen,sizeof(dexShinySeen));
+}
+
 void Pet::registerCaught(int16_t dex, bool caughtShiny) {
   if (dex < 1 || dex > DEX_COUNT) return;
   bool wasKnown = isRegistered(dex) || isCaught(dex);
@@ -1598,6 +1607,7 @@ void Pet::load() {
   eggShiny = prefs.getBool("eshy", false);
   starterPick = prefs.getBool("stpk", false);
   loadCompatBitmap(prefs, "dexsh", dexShinyReg, sizeof(dexShinyReg));
+  loadCompatBitmap(prefs, "shseen", dexShinySeen, sizeof(dexShinySeen));
   ageMinutes = prefs.getUInt("age", 0);
   if (prefs.isKey("dexn")) {
     speciesId = prefs.getShort("dexn", -1);

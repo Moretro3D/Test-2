@@ -1,0 +1,15 @@
+POKETAMA V13 — PUBLICATION OFFICIELLE
+
+1. Extraire cette archive dans un nouveau dossier.
+2. Lancer ENVOYER_FIRMWARE_ET_PAGE_OFFICIELLE.bat.
+3. Attendre la réussite de la compilation et du déploiement :
+   https://github.com/Moretro3D/Test-1/actions
+4. Vérifier l’installateur sur https://moretro3d.fr/pages/poketama.
+   La page Shopify existante doit utiliser le manifeste de Test-1 :
+   https://moretro3d.github.io/Test-1/manifest.json
+   web/shopify.html est l’installateur autonome de référence, pas un
+   remplacement du configurateur produit dans Shopify.
+5. Tester une mise à jour sans effacement, puis publier l’annonce Discord.
+
+Le menu de test est activé uniquement lors de la compilation sur Test-2.
+Ne pas sélectionner l’effacement complet pour une mise à jour.

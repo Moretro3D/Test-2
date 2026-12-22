@@ -122,7 +122,7 @@ uint8_t cardPage = 0;         // 0 profil, 1 boite, 2 combat, 3 arenes Kanto, 4 
 uint8_t boxPage = 0;
 uint8_t boxSort = 0;          // 0 dex, 1 tipo, 2 criados primero
 int16_t boxSelectionDex = 0;  // popup de choix, sans quitter la Boite
-uint8_t boxFavoriteView = 0;  // 0=tous, 1=Favori 1, 2=Favori 2
+uint8_t boxFavoriteView = 0;  // 0=tous, 1=Favori 1, 2=Favori 2, 3=Shiny
 bool expeditionTrainChoiceOpen = false;
 bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
 int clockH = 12, clockM = 0;  // hora en edicion
@@ -1400,6 +1400,12 @@ void onTap(int16_t x, int16_t y) {
           } else sfxPlay(SFX_DENY);
         }
         lockTouchBrief();
+      } else if (x >= 108 && x <= 358 && y >= 24 && y <= 96) {
+        boxFavoriteView = boxFavoriteView == 3 ? 0 : 3;
+        boxPage = 0;
+        cardDirty = true;
+        sfxPlay(SFX_MENU);
+        lockTouchBrief();
       } else if (y >= 258 && y <= 298 && x >= 82 && x <= 226) {
         boxFavoriteView = boxFavoriteView == 1 ? 0 : 1;
         boxPage = 0;
@@ -1413,11 +1419,11 @@ void onTap(int16_t x, int16_t y) {
         sfxPlay(SFX_MENU);
         lockTouchBrief();
       } else if (x >= 76 && x <= 170 && y >= 300 && y <= 350) {
-        if (boxFavoriteView) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
+        if (boxFavoriteView == 1 || boxFavoriteView == 2) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
         if (boxPage > 0) { boxPage--; cardDirty = true; }
         sfxPlay(SFX_TAP);
       } else if (x >= 296 && x <= 390 && y >= 300 && y <= 350) {
-        if (boxFavoriteView) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
+        if (boxFavoriteView == 1 || boxFavoriteView == 2) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
         uint8_t pages = boxPageCount();
         if (boxPage + 1 < pages) { boxPage++; cardDirty = true; }
         sfxPlay(SFX_TAP);
@@ -3485,6 +3491,7 @@ void startBattleWith(int16_t forcedDex, uint8_t forcedLevel, int8_t forcedShiny)
   battlePlayerSex=(uint8_t)((pet.geneAtk+pet.geneDef+pet.geneSpe)&1);
   battleEnemySex=(uint8_t)random(2);
   battleEnemyShiny=(forcedShiny >= 0) ? (forcedShiny != 0) : (random(128)==0);
+  if(battleEnemyShiny) pet.noteShinySeen(battleDex);
   battleShinyFxUntil=battleEnemyShiny ? millis()+1800 : 0;
   battleEnemy.hp = 0;
   battleResult = {};
@@ -5861,7 +5868,7 @@ uint16_t boxBuildList(int16_t *out) {
   for (int16_t dex = 1; dex <= DEX_COUNT; dex++) out[n++] = dex;
 #else
   for (int16_t dex = 1; dex <= DEX_COUNT; dex++)
-    if (pet.isCaught(dex)) out[n++] = dex;
+    if (pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) out[n++] = dex;
 #endif
   for (uint16_t i = 1; i < n; i++) {
     int16_t v = out[i];
@@ -5881,6 +5888,11 @@ uint8_t boxPageCount() {
 #else
   uint16_t count = pet.caughtCount();
 #endif
+  if (!SPRITE_AUDIT_BUILD || boxFavoriteView == 3) {
+    count=0;
+    for (int16_t dex=1;dex<=DEX_COUNT;dex++)
+      if (pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) count++;
+  }
   uint8_t pages = (count + BOX_ROWS - 1) / BOX_ROWS;
   return pages > 0 ? pages : 1;
 }
@@ -5904,22 +5916,35 @@ const char *boxSortLabel() {
 }
 
 void renderCardBox() {
-  uint8_t pages = boxFavoriteView ? 1 : boxPageCount();
+  bool favorites=boxFavoriteView==1 || boxFavoriteView==2;
+  uint8_t pages = favorites ? 1 : boxPageCount();
   if (boxPage >= pages) boxPage = pages - 1;
 
   gfx->fillRoundRect(108,24,250,72,15,uiPanel());
   gfx->drawRoundRect(108,24,250,72,15,uiLine());
   gfx->setTextColor(uiInk());
   gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(T(S_BOX)) * 9, 36);
-  gfx->print(T(S_BOX));
+  const char *boxTitle=boxFavoriteView==3?"BOITE SHINY":T(S_BOX);
+  gfx->setCursor(CX - strlen(boxTitle) * 9, 36);
+  gfx->print(boxTitle);
 
   char caught[24];
-  snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), (unsigned)pet.caughtCount());
+  unsigned boxCount=pet.caughtCount();
+  if (!favorites) {
+    boxCount=0;
+    for(int16_t dex=1;dex<=DEX_COUNT;dex++)
+      if(pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) ++boxCount;
+  }
+  snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);
   gfx->setTextSize(2);
   gfx->setTextColor(uiInk());
   gfx->setCursor(CX-(int)strlen(caught)*6, 76);
   gfx->print(caught);
+  {
+    gfx->setTextSize(1);
+    gfx->setCursor(285,79);
+    gfx->print(boxFavoriteView==3?"VOIR NORMAL":"VOIR SHINY");
+  }
 
   if (false) {
     gfx->fillRoundRect(82, 178, 302, 72, 16, uiPanel());
@@ -5945,7 +5970,7 @@ void renderCardBox() {
     int x = 84 + col * 78, y = 112 + row * 74;
     gfx->fillRoundRect(x, y, 64, 64, 10, uiPanel());
     gfx->drawRoundRect(x, y, 64, 64, 10, d.accent);
-    const uint8_t *thumb = thumbs.get(dex);
+    const uint8_t *thumb = (boxFavoriteView==3 ? shinyThumbs : thumbs).get(dex);
     if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);
     if (pet.isShinyRegistered(dex)) {
       gfx->setTextColor(UI_BAR_WARN);
@@ -5972,8 +5997,8 @@ void renderCardBox() {
   gfx->setTextColor(uiContrastText(fav2Bg));
   gfx->setCursor(312-(int)strlen(fav2)*3,274); gfx->print(fav2);
 
-  uint16_t prevBg = !boxFavoriteView && boxPage > 0 ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
-  uint16_t nextBg = !boxFavoriteView && boxPage + 1 < pages ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
+  uint16_t prevBg = !favorites && boxPage > 0 ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
+  uint16_t nextBg = !favorites && boxPage + 1 < pages ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
   gfx->fillRoundRect(76, 306, 94, 38, 11, prevBg);
   gfx->fillRoundRect(296, 306, 94, 38, 11, nextBg);
   gfx->setTextSize(3);
@@ -5984,7 +6009,7 @@ void renderCardBox() {
   gfx->setCursor(331, 315);
   gfx->print(">");
   char pg[12];
-  if (boxFavoriteView) snprintf(pg,sizeof(pg),"FAVORI %u",boxFavoriteView);
+  if (favorites) snprintf(pg,sizeof(pg),"FAVORI %u",boxFavoriteView);
   else snprintf(pg, sizeof(pg), T(S_PAGE_FMT), boxPage + 1, pages);
   gfx->setTextColor(uiSub());
   gfx->setTextSize(2);
@@ -6988,7 +7013,7 @@ void renderGallery() {
     const DexEntry &d = DEX_TBL[galleryDetail];
     bool reg = pet.isRegistered(galleryDetail);
     bool caught = pet.isCaught(galleryDetail);
-    bool known = shinyDexMode ? pet.isShinyRegistered(galleryDetail) : (reg || caught);
+    bool known = shinyDexMode ? pet.hasSeenShiny(galleryDetail) : (reg || caught);
     char head[24];
     snprintf(head, sizeof(head), "N.%03u %s", displayedDexNumber(galleryDetail), known ? dexName(galleryDetail) : "???");
     gfx->setTextColor(UI_WHITE);
@@ -7063,13 +7088,16 @@ void renderGallery() {
       int16_t dex = galleryDexAt(galleryPage * GAL_PAGE_SIZE + r * GAL_COLS + c);
       if (dex <= 0) continue;
       int x = GAL_X + c * GAL_CELL, y = GAL_Y + r * GAL_CELL;
+      bool shinyKnown=shinyDexMode && pet.hasSeenShiny(dex);
       const uint8_t *t = (shinyDexMode ? shinyThumbs : thumbs).get(dex);
+      bool shinyPreviewMissing=shinyDexMode && !t;
+      if(shinyPreviewMissing) t=thumbs.get(dex);
       if (t) {
         bool reg = pet.isRegistered(dex);
         bool caught = pet.isCaught(dex);
-        bool known = shinyDexMode ? pet.isShinyRegistered(dex) : (reg || caught);
+        bool known = shinyDexMode ? (shinyKnown && !shinyPreviewMissing) : (reg || caught);
         drawThumb(t, x, y, 2, !known);
-      } else {
+      } else if(!shinyDexMode) {
         char num[6];
         snprintf(num, sizeof(num), "%d", dex);
         gfx->setTextColor(uiSub());
@@ -7085,7 +7113,7 @@ void renderGallery() {
   // confondre ce total avec caughtCount().
   char seenText[28];
   unsigned dexTotal=pet.knownDexCount();
-  if(shinyDexMode) { dexTotal=0; for(int16_t d=1;d<=DEX_COUNT;d++) if(pet.isShinyRegistered(d)) dexTotal++; }
+  if(shinyDexMode) { dexTotal=0; for(int16_t d=1;d<=DEX_COUNT;d++) if(pet.hasSeenShiny(d)) dexTotal++; }
   snprintf(seenText,sizeof(seenText),"%s %u/%u",shinyDexMode?"SHINY":pokedexSeenLabel(),dexTotal,(unsigned)DEX_COUNT);
   gfx->fillRoundRect(142,314,182,34,11,uiPanel());
   gfx->drawRoundRect(142,314,182,34,11,uiLine());
@@ -7125,7 +7153,7 @@ void renderGallery() {
 
 void galleryTap(int16_t x, int16_t y) {
   if (galleryDetail) {
-    bool known=shinyDexMode ? pet.isShinyRegistered(galleryDetail) : (pet.isRegistered(galleryDetail)||pet.isCaught(galleryDetail));
+    bool known=shinyDexMode ? pet.hasSeenShiny(galleryDetail) : (pet.isRegistered(galleryDetail)||pet.isCaught(galleryDetail));
     if(galleryInfoOpen) {
       if(x>=120 && x<=346 && y>=306 && y<=370) {
         galleryInfoOpen=false;
@@ -7229,7 +7257,7 @@ void galleryTap(int16_t x, int16_t y) {
   spriteAuditShiny = false;
   galleryPmd.load(dex, shinyDexMode);
   sfxPlay(SFX_MENU);
-  if (shinyDexMode ? pet.isShinyRegistered(dex) : (pet.isRegistered(dex) || pet.isCaught(dex))) speciesChirpPlay(dex);
+  if (shinyDexMode ? pet.hasSeenShiny(dex) : (pet.isRegistered(dex) || pet.isCaught(dex))) speciesChirpPlay(dex);
 }
 
 void drawBattery() {

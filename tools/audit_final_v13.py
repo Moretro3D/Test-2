@@ -205,7 +205,8 @@ ok("HORIZON-38" not in scene and "uint16_t sea=" not in scene and
    "drawHomeGymCabin(phase,b);" in scene and "drawHomeHabitatGround(b);" in scene,
    "ancienne bande d'eau supprimee, ciel dynamique et nouveaux sols conserves")
 
-ok('snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), (unsigned)pet.caughtCount());' in ino and
+ok('snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);' in ino and
+   'pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)' in ino and
    '#define POKETAMA_UNLOCK_ALL_386 0' in pet_h and
    '#define SPRITE_AUDIT_BUILD 0' in ino,
    "compteur Boite reel et debloquages de test desactives")

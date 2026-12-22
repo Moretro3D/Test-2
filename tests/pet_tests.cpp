@@ -878,6 +878,14 @@ static void testJohtoBadgesAreIndependentFromKanto() {
 int main() {
   {
     Pet pet = hatchedPet(7);
+    EXPECT_TRUE(!pet.hasSeenShiny(25));
+    pet.noteShinySeen(25);
+    EXPECT_TRUE(pet.hasSeenShiny(25));
+    EXPECT_TRUE(!pet.isCaught(25));
+    EXPECT_TRUE(!pet.isShinyRegistered(25));
+  }
+  {
+    Pet pet = hatchedPet(7);
     EXPECT_EQ(Pet::boostedCatchChance(20,1),30);
     EXPECT_EQ(Pet::boostedCatchChance(70,2),100);
     EXPECT_EQ(Pet::boostedCatchChance(0,3),0);

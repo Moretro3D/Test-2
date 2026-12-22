@@ -131,6 +131,12 @@ public:
   uint8_t lastEnd = CER_NONE;   // como acabo la anterior (afecta al huevo)
   uint8_t dexReg[49] = { 0 };       // pokedex de criados (bitmap 386 bits)
   uint8_t dexShinyReg[49] = { 0 };  // criados en version shiny
+  uint8_t dexShinySeen[49] = { 0 };
+  void noteShinySeen(int16_t dex);
+  bool hasSeenShiny(int16_t dex) const {
+    return isShinyRegistered(dex) ||
+      (dex >= 1 && dex <= DEX_COUNT && (dexShinySeen[(dex-1)>>3] & (1U<<((dex-1)&7))));
+  }
   uint8_t dexCaught[49] = { 0 };    // pokedex de salvajes capturados
   // racha de cuidado diario (del jugador: persiste entre crianzas)
   uint16_t streak = 0, bestStreak = 0;
