@@ -135,6 +135,16 @@ static bool validMonName(const String &name) {
 }
 
 static bool validBackgroundName(const String &name) {
+  if (name=="arena_local_0.art") return true;
+  for (const char *region : {"kanto", "johto"}) for (int i=0; i<8; i++) {
+    char filename[32];
+    snprintf(filename,sizeof(filename),"arena_%s_%d.art",region,i);
+    if (name == filename) return true;
+    for (const char *kind : {"leader", "badge32", "badge64"}) {
+      snprintf(filename,sizeof(filename),"arena_%s_%s_%d.art",region,kind,i);
+      if (name==filename) return true;
+    }
+  }
   static const char *const biomes[] = {"prairie", "foret", "eau_plage", "montagne", "volcan", "neige"};
   static const char *const phases[] = {"dawn", "day", "sunset", "night"};
   for (const char *biome : biomes) for (const char *phase : phases) {

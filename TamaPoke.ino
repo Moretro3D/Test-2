@@ -30,21 +30,48 @@
 #include "local_link.h"
 #ifdef POKETAMA_TEST_MENU
 static uint8_t localPage=0;
-#include "local_exchange_art.h"
+static constexpr int LOCAL_TAB_TOP=190, LOCAL_TAB_BOTTOM=254;
+static int localTabEdge(int y) {
+  int dy=y-233;
+  return 233+int(sqrtf(float(228*228-dy*dy)));
+}
+static bool localTabHit(int x,int y) {
+  return y>=LOCAL_TAB_TOP && y<LOCAL_TAB_BOTTOM &&
+         x>=localTabEdge(y)-38 && x<=localTabEdge(y);
+}
 #endif
 #include "capture_bonus_ball_sprites.h"
 #include "battle_bases.h"
 #include "battle_ground_map.h"
 #include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
-#include "kanto_leader_sprites.h"
-#include "kanto_badge_sprites.h"
-#include "kanto_badges_large.h"
-#include "kanto_canva_backgrounds.h"
-#include "johto_canva_backgrounds.h"
-#include "johto_badge_sprites.h"
-#include "johto_badges_large.h"
-#include "johto_leader_sprites.h"
+#include <SD_MMC.h>
+static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index) {
+  if (!sdReady) return false;
+  char path[48];
+  snprintf(path,sizeof(path),"/backgrounds/arena_%s_%u.art",region,unsigned(index));
+  File f=SD_MMC.open(path,FILE_READ);
+  constexpr int side=233;
+  char magic[4];
+  if (!f || f.read(reinterpret_cast<uint8_t*>(magic),4)!=4) return false;
+  if (!memcmp(magic,"PTF1",4) && f.size()==4+2*466*466) {
+    uint16_t rgb[466];
+    for (int y=0;y<466;y++) {
+      if (f.read(reinterpret_cast<uint8_t*>(rgb),sizeof(rgb))!=sizeof(rgb)) return false;
+      display->draw16bitRGBBitmap(0,y,rgb,466,1);
+    }
+    return true;
+  }
+  if (f.size()!=4+512+side*side || memcmp(magic,"PTA1",4)) return false;
+  uint16_t palette[256];
+  uint8_t row[side];
+  if (f.read(reinterpret_cast<uint8_t*>(palette),sizeof(palette))!=sizeof(palette)) return false;
+  for (int y=0;y<side;y++) {
+    if (f.read(row,sizeof(row))!=sizeof(row)) return false;
+    for (int x=0;x<side;x++) display->fillRect(x*2,y*2,2,2,palette[row[x]]);
+  }
+  return true;
+}
 #include "home_gym_sprite.h"
 #include "home_habitat_sprites.h"
 #include "biome_thumbnails.h"
@@ -1575,7 +1602,7 @@ void onTap(int16_t x, int16_t y) {
   }
 #ifdef POKETAMA_TEST_MENU
   if(!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind &&
-     !gameOpen && !sackOpen && !biomeSelectOpen && x>=390 && x<456 && y>=190 && y<224) {
+     !gameOpen && !sackOpen && !biomeSelectOpen && localTabHit(x,y)) {
     localPage=1; markUiDirty(); lockTouchBrief(); return;
   }
 #endif
@@ -2264,14 +2291,26 @@ void render() {
 
 #ifdef POKETAMA_TEST_MENU
   if (!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind) {
-    gfx->fillRoundRect(390,190,66,34,10,uiPanel());
-    gfx->setTextColor(uiInk()); gfx->setTextSize(1);
-    gfx->setCursor(407,204); gfx->print("LOCAL");
+    const uint16_t rim=C565(65,223,248), face=C565(10,27,48);
+    for (int y=LOCAL_TAB_TOP;y<LOCAL_TAB_BOTTOM;y++) {
+      int right=localTabEdge(y);
+      int cap=min(y-LOCAL_TAB_TOP,LOCAL_TAB_BOTTOM-1-y);
+      int width=30-max(0,8-cap);
+      gfx->drawFastHLine(right-width+1,y,width,rim);
+      if (cap>1) gfx->drawFastHLine(right-width+3,y,width-4,face);
+    }
+    const int arrowY=(LOCAL_TAB_TOP+LOCAL_TAB_BOTTOM)/2;
+    const int arrowX=localTabEdge(arrowY)-19;
+    for (int d=0;d<3;d++) {
+      gfx->drawLine(arrowX+d,arrowY,arrowX+7+d,arrowY-7,rim);
+      gfx->drawLine(arrowX+d,arrowY,arrowX+7+d,arrowY+7,rim);
+    }
   }
   if(localPage==2) {
-    for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
-      uint8_t color=pgm_read_byte(&LOCAL_ROOM_PIXELS[y*233+x]);
-      gfx->fillRect(x*2,y*2,2,2,pgm_read_word(&LOCAL_ROOM_PALETTE[color]));
+    if (!drawArenaArt(gfx,"local",0)) {
+      gfx->fillScreen(C565(10,27,48));
+      gfx->setTextSize(2); gfx->setTextColor(C565(153,246,255));
+      gfx->setCursor(CX-78,48); gfx->print("ECHANGE LOCAL");
     }
     const char *status=!LocalLink::ready?"Radio indisponible":
                        LocalLink::seen?"PokeTama detecte":"Recherche d'un PokeTama...";
@@ -6559,78 +6598,46 @@ const char *johtoArenaTitle() {
   static const char *const L[LANG_COUNT] = { "LIGAS JOHTO", "JOHTO GYMS", "ARENES JOHTO", "JOHTO-ARENEN", "PALESTRE JOHTO", "GINASIOS JOHTO" };
   return L[gLang < LANG_COUNT ? gLang : LANG_EN];
 }
-
-// Badges Johto issus de la planche Canvas, recadres et convertis pixel-perfect.
-void drawJohtoBadge(int cx, int cy, uint8_t index, bool earned, bool large) {
-  if(index>=8) return;
-  const uint8_t size=large?JOHTO_BADGE_LARGE_W:JOHTO_BADGE_W;
-  const uint16_t *pixels=large?JOHTO_BADGE_LARGE_PIXELS:JOHTO_BADGE_PIXELS;
-  uint32_t base=(uint32_t)index*size*size;
-  for(uint8_t py=0;py<size;py++) {
-    for(uint8_t px=0;px<size;px++) {
-      uint16_t color=pgm_read_word(&pixels[base+(uint32_t)py*size+px]);
-      if(!color) continue;
-      if(!earned) {
-        uint8_t r=((color>>11)&31)<<3, g=((color>>5)&63)<<2, b=(color&31)<<3;
-        uint8_t gray=(uint8_t)((r*3+g*6+b)/10);
-        color=C565(gray/2,gray/2,gray/2);
+static bool drawArenaSprite(const char *region, const char *kind, uint8_t index,
+                            int x, int y, bool badge, bool earned) {
+  if (!sdReady || index>=8) return false;
+  char path[64];
+  snprintf(path,sizeof(path),"/backgrounds/arena_%s_%s_%u.art",region,kind,unsigned(index));
+  File f=SD_MMC.open(path,FILE_READ);
+  uint8_t header[6];
+  if (!f || f.read(header,sizeof(header))!=sizeof(header) || memcmp(header,"PTS1",4)) return false;
+  int w=header[4], h=header[5];
+  if (!w || !h || w>128 || h>128 || f.size()!=6+2*w*h) return false;
+  x-=w/2; y-=badge?h/2:h;
+  uint16_t row[128];
+  for (int py=0;py<h;py++) {
+    if (f.read(reinterpret_cast<uint8_t*>(row),2*w)!=2*w) return false;
+    for (int px=0;px<w;px++) {
+      uint16_t c=row[px];
+      if (!c) continue;
+      if (!earned) {
+        int gray=(((c>>11)&31)*24+((c>>5)&63)*24+(c&31)*8)/20;
+        c=C565(gray,gray,gray);
       }
-      gfx->drawPixel(cx-size/2+px,cy-size/2+py,color);
+      gfx->drawPixel(x+px,y+py,c);
     }
   }
+  return true;
 }
 
-// Vrais sprites des huit champions Johto, recadres depuis la planche fournie.
-void drawJohtoLeaderSprite(int x, int y, uint8_t index) {
-  if(index>=8) return;
-  const int left=x-JOHTO_LEADER_W/2, top=y-JOHTO_LEADER_H;
-  const uint32_t base=(uint32_t)index*JOHTO_LEADER_W*JOHTO_LEADER_H;
-  for(int py=0;py<JOHTO_LEADER_H;py++) for(int px=0;px<JOHTO_LEADER_W;px++) {
-    uint8_t color=pgm_read_byte(&JOHTO_LEADER_PIXELS[base+py*JOHTO_LEADER_W+px]);
-    if(color) gfx->drawPixel(left+px,top+py,pgm_read_word(&JOHTO_LEADER_PALETTES[index][color-1]));
-  }
+void drawJohtoBadge(int cx,int cy,uint8_t index,bool earned,bool large) {
+  if (!drawArenaSprite("johto",large?"badge64":"badge32",index,cx,cy,true,earned))
+    gfx->drawCircle(cx,cy,large?24:12,earned?UI_WHITE:uiLine());
 }
-
-// Sprites originaux de la planche Kanto fournie, agrandis en pixel-perfect.
-void drawKantoBadge(int cx, int cy, uint8_t index, bool earned, bool large) {
-  if (index >= 8) return;
-  const uint8_t size=large?KANTO_BADGE_LARGE_W:KANTO_BADGE_W;
-  const uint16_t *pixels=large?KANTO_BADGE_LARGE_PIXELS:KANTO_BADGE_PIXELS;
-  uint32_t base=(uint32_t)index*size*size;
-  for(uint8_t py=0;py<size;py++) {
-    for(uint8_t px=0;px<size;px++) {
-      uint16_t color=pgm_read_word(&pixels[base+(uint32_t)py*size+px]);
-      if(!color) continue;
-      if(!earned) {
-        uint8_t r=((color>>11)&31)<<3, g=((color>>5)&63)<<2, b=(color&31)<<3;
-        uint8_t gray=(uint8_t)((r*3+g*6+b)/10);
-        color=C565(gray/2,gray/2,gray/2);
-      }
-      gfx->drawPixel(cx-size/2+px,cy-size/2+py,color);
-    }
-  }
+void drawKantoBadge(int cx,int cy,uint8_t index,bool earned,bool large) {
+  if (!drawArenaSprite("kanto",large?"badge64":"badge32",index,cx,cy,true,earned))
+    gfx->drawCircle(cx,cy,large?24:12,earned?UI_WHITE:uiLine());
 }
-
-void drawKantoLeaderSprite(int x, int y, uint8_t index) {
-  if (index >= 8) return;
-  uint32_t base=(uint32_t)index*KANTO_LEADER_W*KANTO_LEADER_H;
-  int left=KANTO_LEADER_W,right=0,bottom=0;
-  for(int py=0;py<KANTO_LEADER_H;py++) for(int px=0;px<KANTO_LEADER_W;px++) {
-    if(!pgm_read_byte(&KANTO_LEADER_PIXELS[base+py*KANTO_LEADER_W+px])) continue;
-    if(px<left) left=px;
-    if(px+1>right) right=px+1;
-    if(py+1>bottom) bottom=py+1;
-  }
-  x-=left+(right-left)/2;
-  y-=bottom;
-  for(uint8_t py=0;py<KANTO_LEADER_H;py++) {
-    for(uint8_t px=0;px<KANTO_LEADER_W;px++) {
-      uint8_t pi=pgm_read_byte(&KANTO_LEADER_PIXELS[base+(uint32_t)py*KANTO_LEADER_W+px]);
-      if(!pi) continue;
-      uint16_t color=pgm_read_word(&KANTO_LEADER_PALETTES[index][pi-1]);
-      gfx->drawPixel(x+px,y+py,color);
-    }
-  }
+void drawJohtoLeaderSprite(int x,int y,uint8_t index) {
+  drawArenaSprite("johto","leader",index,x,y,false,true);
+}
+void drawKantoLeaderSprite(int x,int y,uint8_t index) {
+  drawArenaSprite("kanto","leader",index,x,y,false,true);
 }
 
 uint8_t kantoBadgeCount() {
@@ -6671,12 +6678,8 @@ void drawKantoArenaBackground(uint8_t index) {
     C565(0x35,0x24,0x4c), C565(0x4e,0x28,0x67), C565(0x72,0x28,0x1d), C565(0x48,0x35,0x28)
   };
   index%=8;
-  constexpr int side=sizeof(KANTO_SCENES[0])==144*144?144:233;
-  for(int y=0;y<side;y++) for(int x=0;x<side;x++) {
-    uint8_t color=pgm_read_byte(&KANTO_SCENES[index][y*side+x]);
-    uint16_t pixel=pgm_read_word(&KANTO_SCENE_PALETTES[index][color]);
-    int left=x*466/side, top=y*466/side;
-    gfx->fillRect(left,top,(x+1)*466/side-left,(y+1)*466/side-top,pixel);
+  if (!drawArenaArt(gfx,"kanto",index)) {
+    gfx->fillScreen(floorCol[index]);
   }
   // Socles et cartouches repris de la fiche Kanto d'origine.
   /*
@@ -6714,12 +6717,9 @@ void drawJohtoArenaBackground(uint8_t index) {
   index%=8;
   gfx->fillScreen(sky[index]);
   gfx->fillRect(0,72,466,224,wall[index]);
-  constexpr int side=sizeof(JOHTO_SCENES[0])==144*144?144:233;
-  for(int y=0;y<side;y++) for(int x=0;x<side;x++) {
-    uint8_t color=pgm_read_byte(&JOHTO_SCENES[index][y*side+x]);
-    uint16_t pixel=pgm_read_word(&JOHTO_SCENE_PALETTES[index][color]);
-    int left=x*466/side, top=y*466/side;
-    gfx->fillRect(left,top,(x+1)*466/side-left,(y+1)*466/side-top,pixel);
+  if (!drawArenaArt(gfx,"johto",index)) {
+    gfx->fillScreen(sky[index]);
+    gfx->fillRect(0,72,466,224,wall[index]);
   }
   uint16_t panel=floorCol[index];
   gfx->fillRoundRect(42,72,164,32,10,panel);

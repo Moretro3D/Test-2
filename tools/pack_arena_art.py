@@ -1,0 +1,61 @@
+"""Export the original indexed arena backdrops into the managed SD assets."""
+import re
+import struct
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+out = root / "tools/sdcard/backgrounds"
+side = 233
+out.mkdir(parents=True, exist_ok=True)
+def arrays_from(header):
+    text = (root / header).read_text(encoding="utf-8")
+    arrays = re.findall(r"PROGMEM\s*=\s*\{(.*?)\};", text, re.S)
+    return [[int(v, 0) for v in re.findall(r"0x[\da-fA-F]+|\d+", a)] for a in arrays]
+
+def write_sprite(name, w, h, pixels):
+    assert len(pixels) == w*h
+    (out / f"arena_{name}.art").write_bytes(
+        struct.pack(f"<4sBB{w*h}H", b"PTS1", w, h, *pixels)
+    )
+
+for region in ("kanto", "johto"):
+    pixels, colors = arrays_from(f"{region}_canva_backgrounds.h")
+    assert len(pixels) == 8 * side**2 and len(colors) == 8 * 256, region
+    for i in range(8):
+        palette = colors[i*256:(i+1)*256]
+        scene = pixels[i*side**2:(i+1)*side**2]
+        (out / f"arena_{region}_{i}.art").write_bytes(
+            b"PTA1" + struct.pack("<256H", *palette) + bytes(scene)
+        )
+    a, b = arrays_from(f"{region}_leader_sprites.h")
+    w, h, n, indices, palettes = (128,112,127,b,a) if region == "kanto" else (104,121,255,a,b)
+    assert len(indices) == 8*w*h and len(palettes) == 8*n
+    for i in range(8):
+        tile = indices[i*w*h:(i+1)*w*h]
+        if region == "kanto":
+            visible = [(p%w,p//w) for p,v in enumerate(tile) if v]
+            left = min(x for x,y in visible)
+            right = max(x for x,y in visible)+1
+            bottom = max(y for x,y in visible)+1
+        else:
+            left,right,bottom = 0,w,h
+        write_sprite(f"{region}_leader_{i}",right-left,bottom,
+                     [(palettes[i*n+v-1] or 1) if v else 0
+                      for y in range(bottom) for v in tile[y*w+left:y*w+right]])
+    for size, header in ((32, f"{region}_badge_sprites.h"), (64, f"{region}_badges_large.h")):
+        badges, = arrays_from(header)
+        assert len(badges) == 8*size**2
+        for i in range(8):
+            write_sprite(f"{region}_badge{size}_{i}",size,size,badges[i*size**2:(i+1)*size**2])
+
+from PIL import Image, ImageFilter
+
+with Image.open(root / "assets/design/local-exchange-clean.png") as original:
+    assert original.width == original.height
+    margin = round(original.width * 0.0475)
+    room = original.convert("RGB").crop((margin, margin, original.width-margin, original.height-margin))
+    room = room.resize((466, 466), Image.Resampling.LANCZOS)
+    room = room.filter(ImageFilter.UnsharpMask(radius=0.7, percent=70, threshold=3))
+    colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+              for r, g, b in room.getdata()]
+    (out / "arena_local_0.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))
