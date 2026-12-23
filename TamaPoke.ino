@@ -60,6 +60,10 @@ static bool homeTabHit(int x,int y,int left,int top) {
 int8_t menuTileAt(int16_t x, int16_t y);
 void drawGameMenu();
 void renderHelp();
+void drawButtons();
+void drawFeedMenu();
+void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette);
+void drawMapSized(const char *const *map, int n, int cx, int cy, int target, bool silhouette);
 void renderArenaPopup();
 int8_t arenaPopupHit(int16_t x, int16_t y);
 int8_t boxTabAt(int16_t x, int16_t y);
@@ -2589,12 +2593,7 @@ void render() {
     if (millis() > feedMenuUntil) {
       feedMenuUntil = 0;
     } else {
-      gfx->fillRoundRect(101, 288, 264, 64, 14, uiPanel());
-      gfx->drawRoundRect(101, 288, 264, 64, 14, inkColor());
-      drawMap(SPR_ICON_FOOD, 16, 110, 296, 3, false);
-      drawMap(SPR_ICON_BERRY_B, 16, 176, 296, 3, false);
-      drawMap(SPR_ICON_BERRY_G, 16, 242, 296, 3, false);
-      drawMap(SPR_ICON_CANDY, 16, 308, 296, 3, false);
+      drawFeedMenu();
     }
   }
 
@@ -7222,51 +7221,6 @@ void drawBar(int x, int y, const char *label, uint8_t val) {
   gfx->fillRoundRect(bx, y, bw, bh, 4, UI_TRACK);
   int fw = (bw - 4) * val / 100;
   if (fw > 0) gfx->fillRoundRect(bx + 2, y + 2, fw, bh - 4, 3, fill);
-}
-
-void drawHomeGamepadIcon(int cx, int cy) {
-  // Sprite pixel-art transparent 18x10, reduit pour rester dans le bouton.
-  static const char *const px[10] = {
-    ".....11111111.....", "...112222222211...", "..12222222222221..",
-    ".12233222224455221", "122333222244455221", "122232222222245221",
-    "122222266222222221", ".1222222222222221.", "..11222222222211..",
-    "...11..........11."
-  };
-  const uint16_t pal[7] = {
-    0, C565(0x1d,0x27,0x3b), C565(0xa9,0xb8,0xd2), C565(0x2d,0x38,0x50),
-    C565(0x36,0x9d,0xe8), C565(0xef,0x4b,0x5e), C565(0x55,0x65,0x7f)
-  };
-  const int scale = 2, ox = cx - 18, oy = cy - 10;
-  for (int py = 0; py < 10; py++) {
-    for (int pxl = 0; pxl < 18; pxl++) {
-      uint8_t p = (uint8_t)(px[py][pxl] - '0');
-      if (p >= 1 && p <= 6) gfx->fillRect(ox + pxl * scale, oy + py * scale, scale, scale, pal[p]);
-    }
-  }
-}
-
-void drawButtons() {
-  for (int i = 0; i < 5; i++) {
-    bool off = pet.sleeping && i != 2;  // durmiendo solo funciona LUZ
-    int frame = buttons[i].frameSize;
-    int bx = buttons[i].cx - frame / 2, by = buttons[i].cy - frame / 2;
-    if (!pet.sleeping) gfx->fillRoundRect(bx, by, frame, frame, 14, uiPanel());
-    gfx->drawRoundRect(bx, by, frame, frame, 14, inkColor());
-    if (!off) {
-      if (i == 4) {
-        drawBattleCaughtBall(buttons[i].cx + buttons[i].iconDx,
-                             buttons[i].cy + buttons[i].iconDy, 29, 31);
-      } else if (i == 1) {
-        drawHomeGamepadIcon(buttons[i].cx + buttons[i].iconDx,
-                            buttons[i].cy + buttons[i].iconDy);
-      } else {
-        drawMapSized(buttons[i].icon, 16,
-                     buttons[i].cx + buttons[i].iconDx,
-                     buttons[i].cy + buttons[i].iconDy,
-                     buttons[i].iconSize, false);
-      }
-    }
-  }
 }
 
 const char *eggMsg() {

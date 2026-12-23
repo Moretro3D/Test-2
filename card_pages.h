@@ -8,7 +8,7 @@ enum CardIcon : uint8_t { IC_STAR, IC_HEART, IC_FLAME, IC_BERRY, IC_CLOCK, IC_SW
                           IC_BALL, IC_SMILE, IC_LOCK, IC_CHECK, IC_GIFT, IC_FIST, IC_MEDAL, IC_BRUSH, IC_GRASS,
                           IC_GEAR, IC_BAG, IC_PAD, IC_BOOK, IC_NOTE, IC_MOON, IC_FRAME, IC_BOX, IC_GYM, IC_GLOBE, IC_LEAF, IC_TRASH, IC_HELP, IC_WARN, IC_FOOD, IC_RUN, IC_EYE,
                           // Variantes sans dessin monochrome : toujours un objet en couleur.
-                          IC_CARE, IC_CATCH, IC_MEMO, IC_TYPE, IC_SHINY, IC_SNACK, IC_TONIC, IC_KIT, IC_TOKEN, IC_WILD, IC_COURIER };
+                          IC_CARE, IC_CATCH, IC_MEMO, IC_TYPE, IC_SHINY, IC_SNACK, IC_TONIC, IC_KIT, IC_TOKEN, IC_WILD, IC_COURIER, IC_ASLEEP, IC_WATER };
 static const uint16_t CARD_ICONS[][12] = {
   {0x060,0x060,0x0F0,0x0F0,0xFFF,0x7FE,0x3FC,0x1F8,0x3FC,0x39C,0x70E,0x402},  // etoile
   {0x000,0x30C,0x79E,0xFFF,0xFFF,0xFFF,0x7FE,0x3FC,0x1F8,0x0F0,0x060,0x000},  // coeur
@@ -100,6 +100,7 @@ static uint16_t itemColor(char k, uint16_t c) {
     case 'g': return C565(0x90,0xd8,0x70); case 'O': return C565(0xe0,0x78,0x28); case 'o': return C565(0xfc,0xb4,0x54);
     case 'M': return C565(0xe0,0x40,0x78); case 'm': return C565(0xff,0x98,0xb8); case 'X': return C565(0xa8,0x28,0x58);
     case 'y': return C565(0xff,0xf0,0xa0); case 's': return C565(0x88,0x90,0xa4); case 'N': return C565(0x90,0x58,0x30);
+    case 'v': return C565(0x58,0x34,0x90);
     case 'P': return C565(0x80,0x50,0xc0); case 'p': return C565(0xbc,0x94,0xf0); case 'D': return C565(0x2c,0x44,0x38);
     case '1': return c; case '2': return lerp565(c, UI_WHITE, 4, 10); case '3': return lerp565(c, C565(0x20,0x1c,0x2c), 3, 10);
     default: return UI_WHITE;
@@ -127,7 +128,7 @@ static int8_t cardItemFor(uint8_t icon) {
     case IC_SMILE: return IT_TOYBALL;
     case IC_FOOD: return IT_APPLE;
     case IC_BAG: return IT_BACKPACK;
-    case IC_PAD: return IT_CONSOLE;
+    case IC_PAD: return IT_GAMEPAD;
     case IC_GEAR: return IT_GEAR;
     case IC_BOX: return IT_CRATE;
     case IC_NOTE: return IT_NOTE;
@@ -152,6 +153,8 @@ static int8_t cardItemFor(uint8_t icon) {
     case IC_BOOK: return IT_DEX;
     case IC_SHINY: return IT_SHINYDEX;
     case IC_GYM: return IT_GYM;
+    case IC_ASLEEP: return IT_MOONZ;
+    case IC_WATER: return IT_WATER;
     default: return -1;
   }
 }
@@ -434,4 +437,36 @@ void renderCardProgress() {
   if (d.evolvesTo) {
     const int gw = 176; cardGauge(CX - gw / 2, 326, gw, 9, pet.level(), d.evolveLevel, c);
   }
+}
+
+// ---- accueil : les cinq boutons du bas et le choix de nourriture ----
+static void homeTile(int cx, int cy, int size, uint8_t icon, uint16_t c, bool night) {
+  const int x = cx - size / 2, y = cy - size / 2;
+  const uint16_t base = night ? C565(0x22,0x2d,0x48) : UI_WHITE;
+  gfx->fillRoundRect(x, y + 4, size, size, 15, night ? C565(0x08,0x0b,0x16) : lerp565(c, C565(0x30,0x2c,0x3c), 4, 10));
+  gfx->fillRoundRect(x, y, size, size, 15, c);
+  gfx->fillRoundRect(x + 3, y + 3, size - 6, size - 6, 12, lerp565(c, base, night ? 15 : 14, 18));
+  if (icon == IC_BERRY) drawMapSized(SPR_ICON_FOOD, 16, cx, cy, 32, false);   // baies d'origine
+  else if (icon == IC_BALL) drawBattleCaughtBall(cx, cy, 29, 31);             // Ball d'origine
+  else cardArt(cx, cy, 40, icon, c);
+}
+void drawButtons() {
+  static const uint8_t icons[5] = { IC_BERRY, IC_PAD, IC_MOON, IC_WATER, IC_BALL };
+  const uint16_t cols[5] = { C565(0xe0,0x50,0x3c), C565(0x9a,0x5c,0xc8), C565(0x4c,0x62,0xb8), C565(0x3c,0x98,0xd0), C565(0x3c,0x9c,0x60) };
+  const bool night = darkMode || gNight;
+  for (int i = 0; i < 5; i++) {
+    if (pet.sleeping && i != 2) {               // endormi : seule la lumiere repond
+      gfx->drawRoundRect(buttons[i].cx - 26, buttons[i].cy - 26, 52, 52, 15, C565(0x44,0x50,0x70));
+      continue;
+    }
+    homeTile(buttons[i].cx, buttons[i].cy - 1, 52, pet.sleeping ? (uint8_t)IC_ASLEEP : icons[i], cols[i], night);
+  }
+}
+void drawFeedMenu() {
+  gfx->fillRoundRect(101, 288, 264, 64, 14, uiPanel());
+  gfx->drawRoundRect(101, 288, 264, 64, 14, inkColor());
+  drawMap(SPR_ICON_FOOD, 16, 110, 296, 3, false);
+  drawMap(SPR_ICON_BERRY_B, 16, 176, 296, 3, false);
+  drawMap(SPR_ICON_BERRY_G, 16, 242, 296, 3, false);
+  drawMap(SPR_ICON_CANDY, 16, 308, 296, 3, false);
 }

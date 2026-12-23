@@ -72,10 +72,10 @@ ok("if (gameOpen && gameMode == 5) return 58;" in ino and
    "gfx->fillScreen" not in ino[ino.index("void renderRunnerGame()"):ino.index("void renderGame()")],
    "course sans rafraichissements noirs, physique temporelle et DMA espace")
 ok("Btn buttons[5]" in ino and
-   ino.count("for (int i = 0; i < 5; i++)") >= 2 and
    "drawHomeBattleIcon" not in ino and
-   "drawHomeGamepadIcon" in ino and
-   "if (i == 4)" in ino and "drawBattleCaughtBall" in ino and
+   "{ IC_BERRY, IC_PAD, IC_MOON, IC_WATER, IC_BALL }" in ino and
+   "drawMapSized(SPR_ICON_FOOD, 16, cx, cy, 32, false)" in ino and
+   "drawBattleCaughtBall(cx, cy, 29, 31)" in ino and
    "if (!pet.sleeping) startBattle();" in ino,
    "bouton Combat en Pokeball et bouton Mini-jeux en manette pixel-art")
 ok("menuTileAt(x, y)" in ino and "case 5: startRunnerGame()" in ino and
@@ -86,7 +86,7 @@ ok("menuTileAt(x, y)" in ino and "case 5: startRunnerGame()" in ino and
    "COURSE TERMINEE" in ino and "TOUCHE POUR FERMER" in ino and
    "gfx->setTextColor(gold)" in ino and "pet.gameHi" in ino and
    "gameOpen && gameMode == 5) return 58" in ino and
-   "Sprite pixel-art transparent 18x10" in ino,
+   "case IC_PAD: return IT_GAMEPAD;" in ino,
    "course premium sans ecran blanc, score et record persistants, decor enrichi et vraie manette pixel-art")
 audio_cpp = (ROOT/"audio.cpp").read_text(encoding="utf-8")
 audio_h = (ROOT/"audio.h").read_text(encoding="utf-8")
@@ -425,7 +425,7 @@ ok("if(type1==TYPE_FIRE||type2==TYPE_FIRE) return 2" in ino and
    "priorites des sept familles de sols explicites")
 ok("void drawBattleCaughtBall(int cx, int cy, int outW=27, int outH=29)" in ino and
    "drawBattleCaughtBall(102,137)" in ino and
-   "buttons[i].cy + buttons[i].iconDy, 29, 31" in ino,
+   "drawBattleCaughtBall(cx, cy, 29, 31)" in ino,
    "Pokeball pixel art transparente en combat et sur le bouton d'accueil")
 boxbg=(ROOT/"box_backgrounds.h").read_text(encoding="utf-8")
 ok("BOX_BG_COUNT=16" in boxbg and "BOX_BG_COUNT=16" in ino and "sceneArt(SceneBox,style)" in ino and
