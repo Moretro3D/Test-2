@@ -50,6 +50,31 @@ for region in ("kanto", "johto"):
 
 from PIL import Image, ImageFilter
 
+# Hoenn : tout part des PNG de assets/design (decors : make_hoenn_arenas.py),
+# sans en-tete intermediaire.
+def c565(r, g, b):
+    return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+
+design = root / "assets/design"
+def cells(name, w, h, mode):
+    with Image.open(design / name) as sheet:
+        assert sheet.size == (8 * w, h), name
+        return [sheet.convert(mode).crop((i*w, 0, (i+1)*w, h)) for i in range(8)]
+
+def sprite_pixels(tile):
+    return [(c565(r, g, b) or 1) if a >= 128 else 0 for r, g, b, a in zip(*[c.tobytes() for c in tile.split()])]
+
+for i, scene in enumerate(cells("hoenn-arenes.png", side, side, "RGB")):
+    indexed = scene.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    rgb = (indexed.getpalette() + [0]*768)[:768]
+    (out / f"arena_hoenn_{i}.art").write_bytes(
+        b"PTA1" + struct.pack("<256H", *map(c565, rgb[::3], rgb[1::3], rgb[2::3])) + indexed.tobytes())
+for i, leader in enumerate(cells("champions-hoenn-integres.png", 128, 126, "RGBA")):
+    write_sprite(f"hoenn_leader_{i}", 128, 126, sprite_pixels(leader))
+for i, badge in enumerate(cells("badges-hoenn-integres.png", 64, 64, "RGBA")):
+    write_sprite(f"hoenn_badge64_{i}", 64, 64, sprite_pixels(badge))
+    write_sprite(f"hoenn_badge32_{i}", 32, 32, sprite_pixels(badge.resize((32, 32), Image.Resampling.BOX)))
+
 with Image.open(root / "assets/design/local-exchange-clean.png") as original:
     assert original.width == original.height
     margin = round(original.width * 0.0475)

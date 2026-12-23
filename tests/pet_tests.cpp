@@ -898,6 +898,22 @@ static void testJohtoBadgesAreIndependentFromKanto() {
   EXPECT_TRUE(!pet.hasJohtoBadge(8));
 }
 
+static void testHoennBadgesAreIndependentFromJohto() {
+  Pet pet = hatchedPet(152);
+  EXPECT_TRUE(!pet.hasJohtoBadge(0));
+  EXPECT_TRUE(!pet.hasHoennBadge(0));
+  pet.awardJohtoBadge(0);
+  EXPECT_TRUE(pet.hasJohtoBadge(0));
+  EXPECT_TRUE(!pet.hasHoennBadge(0));
+  pet.awardHoennBadge(0);
+  pet.awardHoennBadge(7);
+  EXPECT_TRUE(pet.hasHoennBadge(0));
+  EXPECT_TRUE(pet.hasHoennBadge(7));
+  EXPECT_TRUE(!pet.hasJohtoBadge(7));
+  pet.awardHoennBadge(8);
+  EXPECT_TRUE(!pet.hasHoennBadge(8));
+}
+
 int main() {
   {
     Pet pet = hatchedPet(7);
@@ -962,6 +978,7 @@ int main() {
   testExpeditionItemsCapAndConsumeSafely();
   testLevelIsCappedAtOneHundred();
   testJohtoBadgesAreIndependentFromKanto();
+  testHoennBadgesAreIndependentFromJohto();
 
   if (failures) {
     std::cerr << failures << " Testfehler\n";

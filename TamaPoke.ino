@@ -327,7 +327,7 @@ uint32_t battleShinyFxUntil = 0;
 uint8_t battlePlayerSex = 2, battleEnemySex = 2; // 0 mâle, 1 femelle, 2 sans sexe
 bool battleArena = false;
 uint8_t battleArenaIndex = 0;
-uint8_t battleArenaRegion = 0; // 0 Kanto, 1 Johto
+uint8_t battleArenaRegion = 0; // 0 Kanto, 1 Johto, 2 Hoenn
 bool battleArenaBadgeWon = false;
 bool biomeSelectOpen = false;
 bool biomeDirty = true;
@@ -340,8 +340,8 @@ bool biomeBattlePending = false;
 int8_t kantoArenaDetail = -1;
 int8_t arenaRequirementInfo = -1; // fiche expliquant pourquoi une arene est grisee
 uint8_t arenaRegion = 0; // onglet actuellement affiche
-constexpr int ARENA_FIGHT_X=166, ARENA_FIGHT_Y=302;
-constexpr int ARENA_FIGHT_W=134, ARENA_FIGHT_H=46;
+constexpr int ARENA_FIGHT_X=155, ARENA_FIGHT_Y=302;
+constexpr int ARENA_FIGHT_W=156, ARENA_FIGHT_H=46;
 static const int16_t KANTO_LEADER_DEX[8] = { 95, 121, 26, 45, 110, 65, 59, 112 };
 static const uint8_t KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 };
 static const uint8_t KANTO_REQUIRED_LEVEL[8] = { 10, 18, 26, 34, 43, 52, 62, 75 };
@@ -351,6 +351,19 @@ static const int16_t JOHTO_LEADER_DEX[8] = { 17, 123, 241, 94, 62, 208, 221, 230
 static const uint8_t JOHTO_LEADER_LEVEL[8] = { 58, 64, 70, 76, 82, 88, 94, 100 };
 static const uint8_t JOHTO_REQUIRED_LEVEL[8] = { 55, 61, 67, 73, 79, 85, 92, 100 };
 static const uint8_t JOHTO_REQUIRED_CAUGHT[8] = { 5, 12, 20, 30, 42, 56, 72, 90 };
+// Hoenn : Roche, Combat, Electrik, Feu, Normal, Vol, Psy, Eau. On y arrive
+// deja fort : la difficulte monte surtout par l'entrainement du champion.
+static const int16_t HOENN_LEADER_DEX[8] = { 299, 297, 310, 324, 289, 334, 338, 350 };
+static const uint8_t HOENN_LEADER_LEVEL[8] = { 88, 90, 91, 92, 92, 96, 98, 100 };
+static const uint8_t HOENN_REQUIRED_LEVEL[8] = { 88, 90, 91, 92, 92, 96, 98, 100 };
+static const uint8_t HOENN_REQUIRED_CAUGHT[8] = { 8, 18, 30, 44, 60, 76, 92, 110 };
+static const uint8_t HOENN_LEADER_TRAINING[8] = { 18, 22, 26, 30, 34, 38, 42, 48 };
+constexpr uint8_t ARENA_REGIONS = 3;
+static const int16_t *const LEADER_DEX[ARENA_REGIONS] = { KANTO_LEADER_DEX, JOHTO_LEADER_DEX, HOENN_LEADER_DEX };
+static const uint8_t *const LEADER_LEVEL[ARENA_REGIONS] = { KANTO_LEADER_LEVEL, JOHTO_LEADER_LEVEL, HOENN_LEADER_LEVEL };
+static const uint8_t *const REQUIRED_LEVEL[ARENA_REGIONS] = { KANTO_REQUIRED_LEVEL, JOHTO_REQUIRED_LEVEL, HOENN_REQUIRED_LEVEL };
+static const uint8_t *const REQUIRED_CAUGHT[ARENA_REGIONS] = { KANTO_REQUIRED_CAUGHT, JOHTO_REQUIRED_CAUGHT, HOENN_REQUIRED_CAUGHT };
+static const char *const REGION_NAMES[ARENA_REGIONS] = { "KANTO", "JOHTO", "HOENN" };
 
 #define WILD_COOLDOWN_MS (20UL * 60UL * 1000UL)
 #define WILD_PROMPT_MS 20000UL
@@ -1382,7 +1395,7 @@ void menuTap(int16_t x, int16_t y) {
   if (cardPage == PAGE_ARENAS) {
     const int8_t hit = arenaPopupHit(x, y);
     if (hit == 3) { cardOpen = false; markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); }
-    else if (hit == 0 || (hit == 1 && (kantoBadgeCount() == 8 || testArenasAvailable()))) { arenaRegion = hit; showCard(3); arenaFromPopup = true; }
+    else if (hit >= 0 && hit < ARENA_REGIONS && (regionOpen(hit) || testArenasAvailable())) { arenaRegion = hit; showCard(3); arenaFromPopup = true; }
     else if (hit > 0) sfxPlay(SFX_DENY);
     return;
   }
@@ -1772,9 +1785,9 @@ void onTap(int16_t x, int16_t y) {
           startArenaBattle(arenaRegion, arena);
         }
       } else if (y >= 302 && y <= 346) {
-        uint8_t requested = x < CX ? 0 : 1;
-        // La ligue Johto reste consultable avant sa disponibilité : Albert
-        // explique alors qu'il faut d'abord terminer les huit arènes Kanto.
+        uint8_t requested = x < 181 ? 0 : x < 285 ? 1 : 2;
+        // Une ligue reste consultable avant son ouverture : son premier
+        // champion explique alors qu'il faut terminer la region precedente.
         arenaRegion = requested;
         arenaRequirementInfo = -1;
         cardDirty = true;
@@ -1784,22 +1797,17 @@ void onTap(int16_t x, int16_t y) {
         int col = x >= 238 ? 1 : (x >= 50 && x <= 228 ? 0 : -1);
         int row = (y - 94) / 52;
         int arena = row * 2 + col;
-        uint8_t unlocked = 0;
-        for (uint8_t i = 0; i < 8; i++)
-          if (arenaRegion ? pet.hasJohtoBadge(i) : pet.hasKantoBadge(i)) unlocked++;
-        bool earned = arena >= 0 && arena < 8 &&
-          (arenaRegion ? pet.hasJohtoBadge((uint8_t)arena) : pet.hasKantoBadge((uint8_t)arena));
+        const uint8_t unlocked = arenaBadgeCount(arenaRegion);
+        bool earned = arena >= 0 && arena < 8 && hasArenaBadge(arenaRegion, (uint8_t)arena);
         bool nextArena = arena == unlocked;
-        bool requirementsMet = arena >= 0 && arena < 8 &&
-          (!arenaRegion || kantoBadgeCount() == 8) &&
-          pet.level() >= (arenaRegion ? JOHTO_REQUIRED_LEVEL[arena] : KANTO_REQUIRED_LEVEL[arena]) &&
-          (arenaRegion ? johtoCaughtCount() : kantoCaughtCount()) >=
-            (arenaRegion ? JOHTO_REQUIRED_CAUGHT[arena] : KANTO_REQUIRED_CAUGHT[arena]);
+        bool requirementsMet = arena >= 0 && arena < 8 && regionOpen(arenaRegion) &&
+          pet.level() >= REQUIRED_LEVEL[arenaRegion][arena] &&
+          arenaCaughtCount(arenaRegion) >= REQUIRED_CAUGHT[arenaRegion][arena];
         if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet) || testArenasAvailable())) {
           kantoArenaDetail = arena;
           arenaRequirementInfo = -1;
           galleryPmd.unload();
-          galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false);
+          galleryPmd.load(LEADER_DEX[arenaRegion][arena], false);
           cardDirty = true;
           sfxPlay(SFX_MENU);
         } else if (col >= 0 && row >= 0 && row < 4 && arena >= 0 && arena < 8) {
@@ -3887,19 +3895,16 @@ void startBattle() {
 
 void startArenaBattle(uint8_t region, uint8_t index) {
   if (index >= 8) return;
-  if (region > 1 || (!testArenasAvailable() && region == 1 && kantoBadgeCount() < 8)) return;
-  uint8_t requiredLevel = region ? JOHTO_REQUIRED_LEVEL[index] : KANTO_REQUIRED_LEVEL[index];
-  uint8_t requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index];
-  uint8_t caught = region ? johtoCaughtCount() : kantoCaughtCount();
-  if (!testArenasAvailable() && (pet.level() < requiredLevel || caught < requiredCaught)) {
+  if (region >= ARENA_REGIONS || (!testArenasAvailable() && !regionOpen(region))) return;
+  if (!testArenasAvailable() && (pet.level() < REQUIRED_LEVEL[region][index] ||
+                                 arenaCaughtCount(region) < REQUIRED_CAUGHT[region][index])) {
     sfxPlay(SFX_DENY);
     return;
   }
-  startBattleWith(region ? JOHTO_LEADER_DEX[index] : KANTO_LEADER_DEX[index],
-                  region ? JOHTO_LEADER_LEVEL[index] : KANTO_LEADER_LEVEL[index], 0);
+  startBattleWith(LEADER_DEX[region][index], LEADER_LEVEL[region][index], 0);
   if (!battleOpen) return;
   battleEnemy = wildBattleStats(battleDex, battleLevel);
-  trainOpponent(battleEnemy, petTraining(), region * 8 + index);
+  trainOpponent(battleEnemy, petTraining(), region == 2 ? HOENN_LEADER_TRAINING[index] : region * 8 + index);
   battleRun = beginBattleRuntime(battlePlayer, battleEnemy, BATTLE_TIER_ARENA);
   battleArena = true;
   battleArenaIndex = index;
@@ -3918,7 +3923,8 @@ void finishBattle() {
     battleRespectCatch = false;
     battleCatchChance = pet.catchChanceForWild(battleDex, battleLevel, battlePlayer.level, closeWin);
     if (battleArena) {
-      if (battleArenaRegion) pet.awardJohtoBadge(battleArenaIndex);
+      if (battleArenaRegion == 2) pet.awardHoennBadge(battleArenaIndex);
+      else if (battleArenaRegion) pet.awardJohtoBadge(battleArenaIndex);
       else pet.awardKantoBadge(battleArenaIndex);
       battleArenaBadgeWon = true;
       battleCatchChance = 0;
@@ -6001,6 +6007,24 @@ const char *johtoArenaTitle() {
   static const char *const L[LANG_COUNT] = { "LIGAS JOHTO", "JOHTO GYMS", "ARENES JOHTO", "JOHTO-ARENEN", "PALESTRE JOHTO", "GINASIOS JOHTO" };
   return L[gLang < LANG_COUNT ? gLang : LANG_EN];
 }
+
+static const char *const HOENN_LEADER_NAMES[LANG_COUNT][8] = {
+  { "PETRA", "MARCIAL", "ERICO", "CANDELA", "NORMAN", "ALANA", "VITO Y LETI", "PLUBIO" },
+  { "ROXANNE", "BRAWLY", "WATTSON", "FLANNERY", "NORMAN", "WINONA", "TATE & LIZA", "WALLACE" },
+  { "ROXANNE", "BASTIEN", "VOLTERE", "ADRIANE", "NORMAN", "ALIZEE", "LEVY & TATIA", "MARC" },
+  { "FELIZIA", "KAMILLO", "WALTER", "FLAVIA", "NORMAN", "WIBKE", "BEN & SVENJA", "WASSILI" },
+  { "PETRA", "RUDI", "WALTER", "FIAMMETTA", "NORMAN", "ALICE", "TELL & PAT", "ADRIANO" },
+  { "ROXANNE", "BRAWLY", "WATTSON", "FLANNERY", "NORMAN", "WINONA", "TATE & LIZA", "WALLACE" }
+};
+const char *arenaLeaderName(uint8_t region, uint8_t index) {
+  if (region == 2) return index < 8 ? HOENN_LEADER_NAMES[gLang < LANG_COUNT ? gLang : LANG_EN][index] : "?";
+  return region ? johtoLeaderName(index) : kantoLeaderName(index);
+}
+const char *arenaTitle(uint8_t region) {
+  static const char *const L[LANG_COUNT] = { "LIGAS HOENN", "HOENN GYMS", "ARENES HOENN", "HOENN-ARENEN", "PALESTRE HOENN", "GINASIOS HOENN" };
+  if (region == 2) return L[gLang < LANG_COUNT ? gLang : LANG_EN];
+  return region ? johtoArenaTitle() : kantoArenaTitle();
+}
 static bool drawArenaSprite(const char *region, const char *kind, uint8_t index,
                             int x, int y, bool badge, bool earned) {
   if (!sdReady || index>=8) return false;
@@ -6043,6 +6067,16 @@ void drawKantoLeaderSprite(int x,int y,uint8_t index) {
   drawArenaSprite("kanto","leader",index,x,y,false,true);
 }
 
+void drawHoennBadge(int cx,int cy,uint8_t index,bool earned,bool large) {
+  if (!drawArenaSprite("hoenn",large?"badge64":"badge32",index,cx,cy,true,earned))
+    gfx->drawCircle(cx,cy,large?24:12,earned?UI_WHITE:uiLine());
+}
+void drawArenaBadge(uint8_t region,int cx,int cy,uint8_t index,bool earned,bool large) {
+  if (region==2) drawHoennBadge(cx,cy,index,earned,large);
+  else if (region) drawJohtoBadge(cx,cy,index,earned,large);
+  else drawKantoBadge(cx,cy,index,earned,large);
+}
+
 uint8_t kantoBadgeCount() {
   uint8_t n=0;
   for(uint8_t i=0;i<8;i++) if(pet.hasKantoBadge(i)) n++;
@@ -6065,6 +6099,32 @@ uint8_t johtoCaughtCount() {
   uint8_t count=0;
   for(int16_t dex=152;dex<=251;dex++) if(pet.isCaught(dex)) count++;
   return count;
+}
+
+uint8_t hoennBadgeCount() {
+  uint8_t n=0;
+  for(uint8_t i=0;i<8;i++) if(pet.hasHoennBadge(i)) n++;
+  return n;
+}
+
+uint8_t hoennCaughtCount() {
+  uint8_t count=0;
+  for(int16_t dex=252;dex<=386;dex++) if(pet.isCaught(dex)) count++;
+  return count;
+}
+
+bool hasArenaBadge(uint8_t region, uint8_t index) {
+  return region==2 ? pet.hasHoennBadge(index) : region ? pet.hasJohtoBadge(index) : pet.hasKantoBadge(index);
+}
+uint8_t arenaBadgeCount(uint8_t region) {
+  return region==2 ? hoennBadgeCount() : region ? johtoBadgeCount() : kantoBadgeCount();
+}
+uint8_t arenaCaughtCount(uint8_t region) {
+  return region==2 ? hoennCaughtCount() : region ? johtoCaughtCount() : kantoCaughtCount();
+}
+// Une region s'ouvre quand les huit badges de la precedente sont gagnes.
+bool regionOpen(uint8_t region) {
+  return !region || arenaBadgeCount(region-1)==8;
 }
 
 void drawKantoArenaBackground(uint8_t index) {
@@ -6129,37 +6189,48 @@ void drawJohtoArenaBackground(uint8_t index) {
   gfx->fillRoundRect(254,72,166,66,10,panel);
 }
 
-void renderCardKantoGyms() {
-  bool johto = arenaRegion == 1;
-  uint8_t unlocked = johto ? johtoBadgeCount() : kantoBadgeCount();
+void drawHoennArenaBackground(uint8_t index) {
+  static const uint16_t floorCol[8]={
+    C565(0x5a,0x40,0x34), C565(0x78,0x28,0x44), C565(0x1c,0x24,0x4c), C565(0x58,0x1c,0x1c),
+    C565(0x74,0x44,0x2c), C565(0x28,0x54,0x98), C565(0x48,0x20,0x78), C565(0x0c,0x44,0x68)
+  };
+  index%=8;
+  if (!drawArenaArt(gfx,"hoenn",index)) gfx->fillScreen(floorCol[index]);
+  // Cartouches entierement dans l'ecran rond, avec un filet de la couleur du type.
+  const uint16_t edge=lerp565(floorCol[index],UI_WHITE,5,10);
+  gfx->fillRoundRect(64,70,150,36,12,floorCol[index]); gfx->drawRoundRect(64,70,150,36,12,edge); gfx->drawRoundRect(65,71,148,34,11,edge);
+  gfx->fillRoundRect(252,70,150,62,12,floorCol[index]); gfx->drawRoundRect(252,70,150,62,12,edge); gfx->drawRoundRect(253,71,148,60,11,edge);
+}
 
-  if (arenaRequirementInfo >= 0) { renderArenaGoals(johto, (uint8_t)arenaRequirementInfo); return; }
+void renderCardKantoGyms() {
+  const uint8_t region = arenaRegion;
+
+  if (arenaRequirementInfo >= 0) { renderArenaGoals(region, (uint8_t)arenaRequirementInfo); return; }
 
   if (kantoArenaDetail >= 0) {
     uint8_t i=(uint8_t)kantoArenaDetail;
-    if(johto) drawJohtoArenaBackground(i); else drawKantoArenaBackground(i);
-    if(johto) {
-      drawJohtoLeaderSprite(78,ARENA_FEET_Y,i);
-    } else drawKantoLeaderSprite(96,ARENA_FEET_Y,i);
-    bool earnedBadge=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
-    if(johto) drawJohtoBadge(CX,233,i,earnedBadge,true); else drawKantoBadge(CX,233,i,earnedBadge,true);
+    if(region==2) { drawHoennArenaBackground(i); drawArenaSprite("hoenn","leader",i,78,ARENA_FEET_Y,false,true); }
+    else if(region) { drawJohtoArenaBackground(i); drawJohtoLeaderSprite(78,ARENA_FEET_Y,i); }
+    else { drawKantoArenaBackground(i); drawKantoLeaderSprite(96,ARENA_FEET_Y,i); }
+    drawArenaBadge(region,CX,233,i,hasArenaBadge(region,i),true);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
-    const char *leader=johto?johtoLeaderName(i):kantoLeaderName(i);
-    gfx->setCursor(124-(int)strlen(leader)*9,80);
+    const char *leader=arenaLeaderName(region,i);
+    if (region == 2) { const int big = strlen(leader) <= 7 ? 3 : 2; const int w = strlen(leader) * 6 * big; gfx->setTextSize(w <= 146 ? big : 1); gfx->setCursor(139 - (w <= 146 ? w : w / 2) / 2, big == 3 ? 77 : 81); }
+    else gfx->setCursor(124-(int)strlen(leader)*9,80);
     gfx->print(leader);
     gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-    int16_t leaderDex=johto?JOHTO_LEADER_DEX[i]:KANTO_LEADER_DEX[i];
-    uint8_t leaderLevel=johto?JOHTO_LEADER_LEVEL[i]:KANTO_LEADER_LEVEL[i];
+    int16_t leaderDex=LEADER_DEX[region][i];
+    uint8_t leaderLevel=LEADER_LEVEL[region][i];
     const char *mon=dexName(leaderDex);
-    gfx->setCursor(334-(int)strlen(mon)*6,88); gfx->print(mon);
+    gfx->setCursor((region==2?327:334)-(int)strlen(mon)*6,region==2?81:88); gfx->print(mon);
     char lv[12]; snprintf(lv,sizeof(lv),tr6("NV. %u","LV. %u","NIV. %u","LV. %u","LV. %u","NV. %u"),leaderLevel);
-    gfx->setCursor(334-(int)strlen(lv)*6,112); gfx->print(lv);
+    gfx->setCursor((region==2?327:334)-(int)strlen(lv)*6,region==2?106:112); gfx->print(lv);
     if(galleryPmd.loaded) {
-      drawBattlePmd(galleryPmd,leaderDex,johto?388:371,ARENA_FEET_Y,92,false,false);
+      drawBattlePmd(galleryPmd,leaderDex,region?388:371,ARENA_FEET_Y,92,false,false);
     }
     else {
       const uint8_t *th=thumbs.get(leaderDex);
-      if(th) drawBattleThumb(th,leaderDex,johto?388:371,ARENA_FEET_Y,86,false,false);
+      if(th) drawBattleThumb(th,leaderDex,region?388:371,ARENA_FEET_Y,86,false,false);
     }
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
     const char *question=kantoFightText();
@@ -6172,7 +6243,7 @@ void renderCardKantoGyms() {
     return;
   }
 
-  renderArenaList(johto, unlocked);
+  renderArenaList(region, arenaBadgeCount(region));
 }
 
 void renderCard() {

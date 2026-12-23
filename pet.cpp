@@ -1247,6 +1247,14 @@ void Pet::awardJohtoBadge(uint8_t index) {
   save();
 }
 
+void Pet::awardHoennBadge(uint8_t index) {
+  if (index >= 8) return;
+  uint8_t bit = (uint8_t)(1U << index);
+  if (hoennBadges & bit) return;
+  hoennBadges |= bit;
+  save();
+}
+
 uint8_t Pet::expeditionEnergyCost(uint8_t minutes) {
   if (minutes == 15) return 12;
   if (minutes == 30) return 20;
@@ -1912,6 +1920,7 @@ void Pet::save(bool backup) {
   prefs.putUShort("bbstk", bestBattleStreak);
   prefs.putUChar("kbadge", kantoBadges);
   prefs.putUChar("jbadge", johtoBadges);
+  prefs.putUChar("hbadge", hoennBadges);
   prefs.putUChar("cfrm", collectionFrame);
   prefs.putUChar("boxbg", boxBackground);
   prefs.putBytes("boxfav1", boxFavorites[0], sizeof(boxFavorites[0]));
@@ -2008,6 +2017,7 @@ void Pet::load() {
   bestBattleStreak = prefs.getUShort("bbstk", 0);
   kantoBadges = prefs.getUChar("kbadge", 0);
   johtoBadges = prefs.getUChar("jbadge", 0);
+  hoennBadges = prefs.getUChar("hbadge", 0);
   collectionFrame = prefs.getUChar("cfrm", 0);
   if (collectionFrame >= unlockedCollectionFrameCount()) collectionFrame = 0;
   boxBackground = prefs.getUChar("boxbg", 0);

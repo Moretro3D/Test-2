@@ -286,8 +286,8 @@ ok("cardStage(50, 112, 204, 172)" in ino and
    "drawCollectionFrame(152, 194, 72, pet.collectionFrame)" in ino and
    "SERIE / MAX" in ino and "T(S_BERRY_UNK)" in ino,
    "fiche Pokemon reorganisee avec portrait et informations separees")
-ok("johto ? johtoArenaTitle() : kantoArenaTitle()" in ino and
-   "renderArenaList(johto, unlocked);" in ino,
+ok("const char *title = arenaTitle(region);" in ino and
+   "renderArenaList(region, arenaBadgeCount(region));" in ino,
    "titre de ligue conserve sur la liste et retire de la fiche champion")
 ok("kantoArenaDetail" in ino and "earned || (nextArena && requirementsMet)" in ino and
    "startArenaBattle" in ino,
@@ -295,7 +295,7 @@ ok("kantoArenaDetail" in ino and "earned || (nextArena && requirementsMet)" in i
 ok("KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 }" in ino and
    "KANTO_REQUIRED_LEVEL[8] = { 10, 18, 26, 34, 43, 52, 62, 75 }" in ino and
    "KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 58, 82, 110 }" in ino and
-   "requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index]" in ino and
+   "arenaCaughtCount(region) < REQUIRED_CAUGHT[region][index]" in ino and
    "for(int16_t dex=1;dex<=151;dex++) if(pet.isCaught(dex))" in ino and
    "Niv.%u  %u capt." in ino,
    "progression Kanto lissee avec niveau, captures et adversaires coherents")
@@ -306,8 +306,8 @@ ok("arenaRequirementInfo" in ino and
    "arenaGoal(172, pet.level() >= level, v)" in ino and "arenaGoal(222, have >= need, v)" in ino,
    "clic sur arene grisee affiche les trois conditions et leur progression")
 ok('drawArenaSprite("kanto","leader",index' in ino and
-   "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
-   "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,ARENA_FEET_Y,92" in ino and
+   "galleryPmd.load(LEADER_DEX[arenaRegion][arena], false)" in ino and
+   "drawBattlePmd(galleryPmd,leaderDex,region?388:371,ARENA_FEET_Y,92" in ino and
    "drawKantoLeaderSprite(96,ARENA_FEET_Y,i)" in ino and
    "gfx->setCursor(124-(int)strlen(leader)*9,80)" in ino,
    "champions agrandis et Pokemon emblematiques affiches en PMD complet")
@@ -316,7 +316,7 @@ ok("void drawKantoArenaBackground(uint8_t index)" in ino and
    "static const uint16_t wall[8]" in ino and
    "static const uint16_t floorCol[8]" in ino and
    "drawKantoArenaBackground(i)" in ino and
-   "drawKantoBadge(CX,233,i,earnedBadge,true)" in ino,
+   "drawArenaBadge(region,CX,233,i,hasArenaBadge(region,i),true)" in ino,
    "huit fonds d'arene thematiques et champion decale dans le cadre")
 ok("gfx->fillRoundRect(ARENA_FIGHT_X,ARENA_FIGHT_Y,ARENA_FIGHT_W,ARENA_FIGHT_H,12,UI_BAR_BAD)" in ino and
    "x < ARENA_FIGHT_X+ARENA_FIGHT_W" in ino and "y < ARENA_FIGHT_Y+ARENA_FIGHT_H" in ino and
@@ -334,20 +334,26 @@ ok("JOHTO_LEADER_DEX[8] = { 17, 123, 241, 94, 62, 208, 221, 230 }" in ino and
    "huit arenes Johto avec progression, niveaux et captures propres")
 ok('prefs.putUChar("jbadge", johtoBadges)' in pet and
    'prefs.getUChar("jbadge", 0)' in pet and "awardJohtoBadge" in pet and
-   "if (battleArenaRegion) pet.awardJohtoBadge" in ino,
+   "else if (battleArenaRegion) pet.awardJohtoBadge" in ino,
    "badges Johto persistants dans une cle separee de Kanto")
 ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
    'drawArenaSprite("johto","leader",index' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
-   "drawJohtoArenaBackground" in ino and 'r ? "JOHTO" : "KANTO"' in ino and '"BADGES KANTO"' in ino and
-   'arenaGoal(272, kantoBadgeCount() == 8, v)' in ino and
-   "(!arenaRegion || kantoBadgeCount() == 8)" in ino,
+   "drawJohtoArenaBackground" in ino and '{ "KANTO", "JOHTO", "HOENN" }' in ino and 'arenaBadgeCount(region - 1)' in ino and
+   'arenaGoal(272, regionOpen(region), v)' in ino and
+   "return !region || arenaBadgeCount(region-1)==8;" in ino and "arena < 8 && regionOpen(arenaRegion)" in ino,
    "Johto consultable avec conditions propres et combats verrouilles avant Kanto")
 ok("UI_ACCENT" not in ino and
-   "const bool on = johto == (r == 1)" in ino,
-   "onglets Kanto Johto compiles avec les couleurs UI existantes")
+   "const bool on = region == r" in ino,
+   "onglets Kanto Johto Hoenn compiles avec les couleurs UI existantes")
+ok("HOENN_LEADER_DEX[8] = { 299, 297, 310, 324, 289, 334, 338, 350 }" in ino and
+   "for(int16_t dex=252;dex<=386;dex++) if(pet.isCaught(dex))" in ino and
+   'prefs.putUChar("hbadge", hoennBadges)' in pet and 'prefs.getUChar("hbadge", 0)' in pet and
+   "if (battleArenaRegion == 2) pet.awardHoennBadge" in ino and
+   all((ROOT/"assets/design"/f).exists() for f in ("hoenn-arenes.png", "champions-hoenn-integres.png", "badges-hoenn-integres.png")),
+   "huit arenes Hoenn avec badges persistants, decors et champions")
 ok('drawArenaSprite("kanto",large?"badge64":"badge32",index' in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and
    (ROOT/"kanto_badge_sprites.h").exists() and

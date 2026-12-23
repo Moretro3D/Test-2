@@ -6,7 +6,7 @@ import pack_scene_art
 
 root = Path(__file__).resolve().parents[1]
 expected = {f"backgrounds/arena_local_{i}.art" for i in range(4)}
-for region in ("kanto", "johto"):
+for region in ("kanto", "johto", "hoenn"):
     for i in range(8):
         for kind in ("", "leader_", "badge32_", "badge64_"):
             expected.add(f"backgrounds/arena_{region}_{kind}{i}.art")

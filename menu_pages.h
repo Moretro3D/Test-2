@@ -165,9 +165,9 @@ void renderCardExpedition() {
 }
 
 // ---- arenes ----
-static void renderArenaList(bool johto, uint8_t unlocked) {
+static void renderArenaList(uint8_t region, uint8_t unlocked) {
   cardHeader(nullptr, 74);
-  const char *title = johto ? johtoArenaTitle() : kantoArenaTitle();
+  const char *title = arenaTitle(region);
   const uint8_t s = cardFit(title, 250, 3);
   cardTextC(title, CX + 2, 34, s, darkMode ? cardShadow() : cardDeep(cardAccent(), 6)); cardTextC(title, CX, 32, s, UI_WHITE);
   char v[24]; snprintf(v, sizeof(v), tr6("MEDALLAS %u/8","BADGES %u/8","BADGES %u/8","ORDEN %u/8","MEDAGLIE %u/8","INSIGNIAS %u/8"), unlocked);
@@ -175,29 +175,27 @@ static void renderArenaList(bool johto, uint8_t unlocked) {
   const uint16_t ok = C565(0x40,0xa4,0x5c);
   for (uint8_t i = 0; i < 8; i++) {
     const int x = (i & 1) ? 238 : 50, y = 96 + (i / 2) * 52;
-    const bool earned = johto ? pet.hasJohtoBadge(i) : pet.hasKantoBadge(i);
-    const uint8_t level = johto ? JOHTO_REQUIRED_LEVEL[i] : KANTO_REQUIRED_LEVEL[i];
-    const uint8_t caught = johto ? JOHTO_REQUIRED_CAUGHT[i] : KANTO_REQUIRED_CAUGHT[i];
-    const bool met = (!johto || kantoBadgeCount() == 8) && pet.level() >= level && (johto ? johtoCaughtCount() : kantoCaughtCount()) >= caught;
+    const bool earned = hasArenaBadge(region, i);
+    const uint8_t level = REQUIRED_LEVEL[region][i], caught = REQUIRED_CAUGHT[region][i];
+    const bool met = regionOpen(region) && pet.level() >= level && arenaCaughtCount(region) >= caught;
     const bool open = earned || (i == unlocked && met) || testArenasAvailable(), next = !earned && i == unlocked && !met;
     cardPanel(x, y, 178, 45, earned ? ok : open ? C565(0xe8,0xa2,0x2c) : cardTrack());
     if (earned) gfx->fillRoundRect(x + 1, y + 1, 176, 43, 13, cardTint(ok));
-    if (johto) drawJohtoBadge(x + 26, y + 22, i, earned, false); else drawKantoBadge(x + 26, y + 22, i, earned, false);
-    const char *name = open || next ? (johto ? johtoLeaderName(i) : kantoLeaderName(i)) : "???";
+    drawArenaBadge(region, x + 26, y + 22, i, earned, false);
+    const char *name = open || next ? arenaLeaderName(region, i) : "???";
     cardText(name, x + 50, y + 7, cardFit(name, 122, 2), open ? uiInk() : cardSub());
     if (earned) { cardIcon(x + 50, y + 27, IC_CHECK, 1, ok); cardText(T(S_WIN), x + 66, y + 30, 1, cardSub()); }
-    else if (open) cardText(dexName(johto ? JOHTO_LEADER_DEX[i] : KANTO_LEADER_DEX[i]), x + 50, y + 30, 1, cardSub());
+    else if (open) cardText(dexName(LEADER_DEX[region][i]), x + 50, y + 30, 1, cardSub());
     else {
       cardIcon(x + 50, y + 27, IC_LOCK, 1, cardSub());
       if (next) { snprintf(v, sizeof(v), tr6("Nv.%u  %u capt.","Lv.%u  %u caught","Niv.%u  %u capt.","Lv.%u  %u Fang","Lv.%u  %u catt.","Nv.%u  %u capt."), level, caught); cardText(v, x + 66, y + 30, 1, cardSub()); }
     }
   }
-  const bool johtoOpen = kantoBadgeCount() == 8;
-  for (uint8_t r = 0; r < 2; r++) {
-    const int x = r ? 239 : 82; const bool on = johto == (r == 1);
-    if (on) gfx->fillRoundRect(x, 306, 145, 40, 13, darkMode ? cardTile() : cardDeep(cardAccent(), 1)); else cardPanel(x, 306, 145, 38, cardTrack());
-    if (on && darkMode) gfx->drawRoundRect(x, 306, 145, 40, 13, cardGlow());
-    cardTextC(r ? "JOHTO" : "KANTO", x + 72, 318, 2, on ? UI_WHITE : r && !johtoOpen ? cardSub() : uiInk());
+  for (uint8_t r = 0; r < ARENA_REGIONS; r++) {
+    const int x = 80 + r * 104; const bool on = region == r;
+    if (on) gfx->fillRoundRect(x, 306, 98, 40, 13, darkMode ? cardTile() : cardDeep(cardAccent(), 1)); else cardPanel(x, 306, 98, 38, cardTrack());
+    if (on && darkMode) gfx->drawRoundRect(x, 306, 98, 40, 13, cardGlow());
+    cardTextC(REGION_NAMES[r], x + 49, 318, 2, on ? UI_WHITE : regionOpen(r) ? uiInk() : cardSub());
   }
 }
 static void arenaGoal(int y, bool done, const char *text) {
@@ -206,19 +204,18 @@ static void arenaGoal(int y, bool done, const char *text) {
   gfx->fillCircle(84, y + 21, 13, done ? c : cardTrack()); cardIcon(78, y + 15, done ? IC_CHECK : IC_LOCK, 1, done ? UI_WHITE : c);
   cardText(text, 108, y + 13, cardFit(text, 288, 2), uiInk());
 }
-static void renderArenaGoals(bool johto, uint8_t i) {
-  const uint8_t level = johto ? JOHTO_REQUIRED_LEVEL[i] : KANTO_REQUIRED_LEVEL[i];
-  const uint8_t need = johto ? JOHTO_REQUIRED_CAUGHT[i] : KANTO_REQUIRED_CAUGHT[i], have = johto ? johtoCaughtCount() : kantoCaughtCount();
-  cardHeader(johto ? johtoLeaderName(i) : kantoLeaderName(i), 74);
-  if (johto) drawJohtoBadge(CX, 116, i, false, false); else drawKantoBadge(CX, 116, i, false, false);
+static void renderArenaGoals(uint8_t region, uint8_t i) {
+  const uint8_t level = REQUIRED_LEVEL[region][i], need = REQUIRED_CAUGHT[region][i], have = arenaCaughtCount(region);
+  cardHeader(arenaLeaderName(region, i), 74);
+  drawArenaBadge(region, CX, 116, i, false, false);
   cardTextC(tr6("COMPLETA LOS OBJETIVOS","COMPLETE THE GOALS","REMPLIS LES OBJECTIFS","ZIELE ABSCHLIESSEN","COMPLETA GLI OBIETTIVI","CUMPRE OS OBJETIVOS"), CX, 144, 2, uiInk());
   char v[40];
   snprintf(v, sizeof(v), "%s %u/%u", tr6("NIVEL","LEVEL","NIVEAU","LEVEL","LIVELLO","NIVEL"), pet.level(), level); arenaGoal(172, pet.level() >= level, v);
-  snprintf(v, sizeof(v), "%s %s %u/%u", tr6("CAPTURAS","CAUGHT","CAPTURES","FANG","CATTURE","CAPTURAS"), johto ? "JOHTO" : "KANTO", have, need); arenaGoal(222, have >= need, v);
-  if (johto && i == 0) {
-    snprintf(v, sizeof(v), "%s %u/8", tr6("INSIGNIAS KANTO","KANTO BADGES","BADGES KANTO","KANTO ORDEN","MEDAGLIE KANTO","INSIGNIAS KANTO"), kantoBadgeCount());
-    arenaGoal(272, kantoBadgeCount() == 8, v);
-  } else arenaGoal(272, i == 0 || (johto ? pet.hasJohtoBadge(i - 1) : pet.hasKantoBadge(i - 1)),
+  snprintf(v, sizeof(v), "%s %s %u/%u", tr6("CAPTURAS","CAUGHT","CAPTURES","FANG","CATTURE","CAPTURAS"), REGION_NAMES[region], have, need); arenaGoal(222, have >= need, v);
+  if (region && i == 0) {
+    snprintf(v, sizeof(v), "%s %s %u/8", tr6("INSIGNIAS","BADGES","BADGES","ORDEN","MEDAGLIE","INSIGNIAS"), REGION_NAMES[region - 1], arenaBadgeCount(region - 1));
+    arenaGoal(272, regionOpen(region), v);
+  } else arenaGoal(272, i == 0 || hasArenaBadge(region, i - 1),
                    tr6("INSIGNIA ANTERIOR","PREVIOUS BADGE","BADGE PRECEDENT","VORHERIGER ORDEN","MEDAGLIA PRIMA","INSIGNIA ANTERIOR"));
 }
 
@@ -393,20 +390,19 @@ void renderArenaPopup() {
   const char *title = displayArenaLabel(); const int tw = strlen(title) * 18 + 34;
   cardItem(CX - tw / 2 + 12, 101, IT_GYM, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, 91, 3, UI_WHITE);
 
-  static const char *const names[3] = { "KANTO", "JOHTO", "HOENN" };
   const uint16_t cols[3] = { C565(0xe0,0x50,0x3c), C565(0xe0,0x9c,0x24), C565(0x3c,0x9c,0x60) };
-  const uint8_t n[3] = { kantoBadgeCount(), johtoBadgeCount(), 0 };
   for (uint8_t i = 0; i < 3; i++) {
     const int y = arenaRowY(i);
-    const bool open = i == 0 || (i == 1 && (n[0] == 8 || testArenasAvailable()));
+    const uint8_t n = arenaBadgeCount(i);
+    const bool open = regionOpen(i) || testArenasAvailable();
     cardPanel(72, y, 322, 58, open ? cols[i] : cardTrack());
     cardBadge(80, y + 9, 40, open ? IC_GYM : IC_LOCK, open ? cols[i] : cardTrack());
-    cardText(names[i], 132, y + 10, 2, open ? uiInk() : cardSub());
-    char v[12]; snprintf(v, sizeof(v), "%u/8", n[i]);
-    if (i < 2) cardTextR(v, 380, y + 10, 2, cardSub());
-    if (open) cardGauge(132, y + 36, 248, 10, n[i], 8, cols[i]);
+    cardText(REGION_NAMES[i], 132, y + 10, 2, open ? uiInk() : cardSub());
+    char v[12]; snprintf(v, sizeof(v), "%u/8", n);
+    cardTextR(v, 380, y + 10, 2, cardSub());
+    if (open) cardGauge(132, y + 36, 248, 10, n, 8, cols[i]);
     else cardText(i == 1 ? tr6("Termina Kanto primero","Finish Kanto first","Termine Kanto d'abord","Erst Kanto abschliessen","Prima completa Kanto","Termina Kanto primeiro")
-                         : tr6("Muy pronto","Coming soon","Bientot","Kommt bald","In arrivo","Em breve"), 132, y + 36, 1, cardSub());
+                         : tr6("Termina Johto primero","Finish Johto first","Termine Johto d'abord","Erst Johto abschliessen","Prima completa Johto","Termina Johto primeiro"), 132, y + 36, 1, cardSub());
   }
   if (darkMode) { cardPanel(148, 344, 170, 38, edge); cardTextC(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), CX, 356, 2, edge); }
   else {
