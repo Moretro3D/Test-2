@@ -4,6 +4,7 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_system.h>
+#include <Preferences.h>
 #include <atomic>
 #include <cstring>
 #include "pet.h"
@@ -14,6 +15,24 @@ inline std::atomic<bool> heard{false};
 inline uint32_t lastSend=0,lastPeer=0;
 inline bool seen=false;
 inline constexpr uint8_t hello[]={0x50,0x54,0x4c,0x4b,1};
+struct HelloPacket { uint8_t prefix[5]; char name[16]; };
+inline HelloPacket announcement{{0x50,0x54,0x4c,0x4b,2},{}};
+inline char scanName[16]{}, seenName[16]{};
+inline void loadDeviceName() {
+  const uint64_t chip=ESP.getEfuseMac();
+  char name[16];
+  snprintf(name,sizeof(name),"PT-%04lX%08lX",
+           (unsigned long)((chip>>32)&0xffffu),(unsigned long)(chip&0xffffffffu));
+  Preferences settings;
+  if(settings.begin("pt-local",false)) {
+    char saved[16]{};
+    if(settings.getString("device",saved,sizeof(saved)) && strcmp(saved,name)==0)
+      memcpy(name,saved,sizeof(name));
+    else settings.putString("device",name);
+    settings.end();
+  }
+  memcpy(announcement.name,name,sizeof(name));
+}
 inline constexpr uint8_t broadcast[]={255,255,255,255,255,255};
 struct DuelPacket {
   uint32_t magic, id, target;
@@ -30,6 +49,16 @@ enum Move : uint8_t { Attack, Heal, Dodge, Miss };
 inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
 inline DuelPacket inbox{}, peerDuel{}, own{};
 inline bool pending=false, duel=false, joined=false, lost=false;
+inline uint8_t scanMac[6]{}, seenMac[6]{}, pinnedMac[6]{};
+inline bool pinned=false;
+inline bool selectSeenPeer() {
+  if(!seen || millis()-lastPeer>=3500) return false;
+  portENTER_CRITICAL(&inboxLock);
+  std::memcpy(pinnedMac,seenMac,6);
+  pinned=true; pending=false;
+  portEXIT_CRITICAL(&inboxLock);
+  return true;
+}
 inline uint16_t turn=1, myHp=0, theirHp=0;
 inline uint8_t myHeals=2,theirHeals=2;
 inline bool myDodge=false,theirDodge=false;
@@ -87,15 +116,28 @@ inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false)
   peerReceived=false;
   myHp=maxHp(level);
 }
-inline void receive(const esp_now_recv_info_t *,const uint8_t *data,int len) {
-  if(len==sizeof(hello) && std::memcmp(data,hello,sizeof(hello))==0)
+inline void receive(const esp_now_recv_info_t *info,const uint8_t *data,int len) {
+  if(!info || !info->src_addr) return;
+  bool legacy=len==sizeof(hello) && std::memcmp(data,hello,sizeof(hello))==0;
+  if(legacy || (len==sizeof(HelloPacket) && !memcmp(data,announcement.prefix,5))) {
+    portENTER_CRITICAL(&inboxLock);
+    std::memcpy(scanMac,info->src_addr,6);
+    if(legacy) snprintf(scanName,sizeof(scanName),"PT-%02X%02X",
+                        unsigned(info->src_addr[4]),unsigned(info->src_addr[5]));
+    else {
+      memcpy(scanName,data+5,sizeof(scanName)); scanName[15]=0;
+      for(unsigned i=0;scanName[i];i++)
+        if(scanName[i]<32 || scanName[i]>126) scanName[i]='?';
+    }
     heard.store(true,std::memory_order_relaxed);
+    portEXIT_CRITICAL(&inboxLock);
+  }
   if (len==sizeof(DuelPacket)) {
     DuelPacket p;
     std::memcpy(&p,data,sizeof(p));
     if(p.magic!=duelMagic || !p.id || !p.dex || p.dex>386 || !p.level || p.level>100 || p.shiny>1 || p.consent>1 || p.reserved>1 || p.receipt>1) return;
     portENTER_CRITICAL(&inboxLock);
-    inbox=p; pending=true;
+    if(!pinned || std::memcmp(pinnedMac,info->src_addr,6)==0) { inbox=p; pending=true; }
     portEXIT_CRITICAL(&inboxLock);
   }
 }
@@ -111,6 +153,7 @@ inline void start() {
   heard.store(false,std::memory_order_relaxed);
   portENTER_CRITICAL(&inboxLock);
   pending=false;
+  pinned=false;
   portEXIT_CRITICAL(&inboxLock);
   WiFi.persistent(false);
   if(!WiFi.mode(WIFI_STA) ||
@@ -133,7 +176,7 @@ inline bool tick(uint32_t now) {
   if(now-lastSend>=700) {
     lastSend=now;
     if(duel) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&own),sizeof(own));
-    else esp_now_send(broadcast,hello,sizeof(hello));
+    esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&announcement),sizeof(announcement));
   }
   if(duel) {
     DuelPacket p{};
@@ -173,11 +216,16 @@ inline bool tick(uint32_t now) {
     return changed;
   }
   bool wasSeen=seen;
-  if(heard.exchange(false,std::memory_order_relaxed)) {
+  portENTER_CRITICAL(&inboxLock);
+  bool got=heard.exchange(false,std::memory_order_relaxed);
+  bool different=got && std::memcmp(seenMac,scanMac,6)!=0;
+  if(got) { std::memcpy(seenMac,scanMac,6); std::memcpy(seenName,scanName,sizeof(seenName)); }
+  portEXIT_CRITICAL(&inboxLock);
+  if(got) {
     lastPeer=now;
     seen=true;
   } else if(seen && now-lastPeer>=3500) seen=false;
-  return wasSeen!=seen;
+  return different || wasSeen!=seen;
 }
 }
 #endif

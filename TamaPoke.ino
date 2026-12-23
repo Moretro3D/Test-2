@@ -30,6 +30,7 @@
 #include "local_link.h"
 #ifdef POKETAMA_LOCAL_PLAY
 static uint8_t localPage=0;
+static uint8_t localDestination=0;
 static PmdMon localOpponent;
 static PmdMon localOffer;
 static uint8_t exchangeStage=0;
@@ -592,6 +593,9 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(TP_INT), touchIsr, FALLING);
 
   pet.begin();
+#ifdef POKETAMA_LOCAL_PLAY
+  LocalLink::loadDeviceName();
+#endif
   sdBegin();
   pet.syncSdSave();
   Serial.printf("SAVE %s spec=%d lv=%u wins=%u losses=%u streak=%u\n",
@@ -1344,7 +1348,6 @@ void onTap(int16_t x, int16_t y) {
           exchangeSaveFailed=false;
           exchangeRetired=false;
           exchangeStage=2;
-          LocalLink::start();
           uint32_t lv=1+profile.ageMinutes/MINUTES_PER_LEVEL;
           LocalLink::setupDuel(exchangeDex,uint8_t(lv>MAX_LEVEL?MAX_LEVEL:lv),exchangeShiny,true);
           LocalLink::own.captureId=id;
@@ -1360,11 +1363,17 @@ void onTap(int16_t x, int16_t y) {
         if(y>=383 && y<431 && x>=68 && x<226) LocalLink::attack(millis(),LocalLink::Heal);
       } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
         LocalLink::own.consent=1;
+    } else if(localPage==4 && x>=106 && x<=360 && y>=236 && y<282) {
+      if(LocalLink::selectSeenPeer()) {
+        localPage=localDestination;
+        if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
+        else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
+      }
     } else if(localPage==1 && x>=106 && x<=360) {
-      if(y>=163 && y<213) { localPage=2; exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
-      else if(y>=232 && y<282) {
-        localPage=3; LocalLink::start();
-        LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
+      if((y>=163 && y<213) || (y>=232 && y<282)) {
+        localDestination=y<213?2:3;
+        localPage=4;
+        LocalLink::start();
       }
     }
     markUiDirty(); lockTouchBrief(); return;
@@ -2397,6 +2406,29 @@ void render() {
   }
   if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
+  if(localPage==4) {
+    gfx->fillScreen(C565(12,25,48));
+    gfx->fillRoundRect(76,99,314,214,16,uiPanel());
+    gfx->setTextSize(2); gfx->setTextColor(uiInk());
+    gfx->setCursor(143,123); gfx->print("RECHERCHE LOCALE");
+    gfx->setTextSize(1);
+    const char *mode=localDestination==2?"ECHANGE ESP-NOW":"COMBAT ESP-NOW";
+    gfx->setCursor(CX-int(strlen(mode))*3,156); gfx->print(mode);
+    char self[24];
+    snprintf(self,sizeof(self),"MOI : %s",LocalLink::announcement.name);
+    gfx->setCursor(CX-int(strlen(self))*3,175); gfx->print(self);
+    char label[32];
+    if(LocalLink::seen)
+      snprintf(label,sizeof(label),"%s",LocalLink::seenName);
+    else snprintf(label,sizeof(label),"%s",LocalLink::ready?"Recherche en cours...":"Radio indisponible");
+    gfx->setTextSize(2); gfx->setCursor(CX-int(strlen(label))*6,193); gfx->print(label);
+    gfx->fillRoundRect(106,236,254,46,10,LocalLink::seen?UI_BAR_OK:UI_TRACK);
+    gfx->setTextColor(uiContrastText(LocalLink::seen?UI_BAR_OK:UI_TRACK));
+    gfx->setCursor(173,252); gfx->print("CONTINUER");
+    gfx->fillRoundRect(173,398,120,36,8,uiPanel());
+    gfx->setTextColor(uiInk()); gfx->setCursor(197,408); gfx->print("RETOUR");
+    gfx->flush(); return;
+  }
   if(localPage) {
     if(localPage>=2) gfx->fillScreen(uiBg());
     gfx->fillRoundRect(89,96,288,260,16,uiPanel());
