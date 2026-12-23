@@ -59,6 +59,7 @@ static bool homeTabHit(int x,int y,int left,int top) {
 #include "battle_ground_map.h"
 #include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
+#include "battle_stage.h"
 #include <SD_MMC.h>
 #include "capture_identity.h"
 static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index) {
@@ -4191,13 +4192,13 @@ void drawPetEvent() {
 }
 
 
-// `scene` : vrai combat, ou la place permet de montrer les differences de taille.
-// Ailleurs (Boite, echange, arenes) l'image reste dans une case autour de target.
-static int battleZoom(int16_t dex, int visibleW, int visibleH, int target, bool scene) {
-  return scene ? pokemonZoom(dex,visibleW,visibleH,target*82/100,target*175/100,target*145/100)
-               : pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100);
+// Hors combat (Boite, echange, arenes) l'image reste dans une case autour de
+// target. En combat, `stage` pose le Pokemon sur sa plateforme (battle_stage.h).
+uint8_t battleGroundStyleForDex(int16_t dex);
+static int battleZoom(int16_t dex, int visibleW, int visibleH, int target) {
+  return pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100);
 }
-void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false, bool scene=false) {
+void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false, const BattleStage *stage=nullptr) {
   const PmdAct &a=m.acts[PMD_IDLE];
   if (!a.frames) return;
   // En combat, une pose fixe garantit une silhouette et une taille strictement
@@ -4216,12 +4217,17 @@ void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool
   }
   if (maxC<minC || maxR<minR) return;
   int visibleW=maxC-minC+1, visibleH=maxR-minR+1;
-  int zoom=battleZoom(dex,visibleW,visibleH,target,scene);
+  if(stage) {
+    drawOnStage(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,fr,a.w,{minC,minR,visibleW,visibleH},m.pal,dex,
+                target*82/100,*stage,battleGroundStyleForDex(dex)==1,sil,INK_K);
+    return;
+  }
+  int zoom=battleZoom(dex,visibleW,visibleH,target);
   drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,fr,a.w,{minC,minR,visibleW,visibleH},m.pal,
                  cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
 
-void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,bool playerSide,bool sil=false,bool scene=false) {
+void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,bool playerSide,bool sil=false,const BattleStage *stage=nullptr) {
   uint8_t w=b[0],h=b[1],n=b[2];
   const uint8_t *pal=b+3;
   const uint8_t *data=pal+n*2;
@@ -4231,9 +4237,14 @@ void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,
   }
   if(maxC<minC||maxR<minR) return;
   int visibleW=maxC-minC+1,visibleH=maxR-minR+1;
-  int zoom=battleZoom(dex,visibleW,visibleH,target,scene);
   uint16_t colors[256];
   memcpy(colors,pal,n*2);
+  if(stage) {
+    drawOnStage(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minC,minR,visibleW,visibleH},colors,dex,
+                target*82/100,*stage,battleGroundStyleForDex(dex)==1,sil,INK_K);
+    return;
+  }
+  int zoom=battleZoom(dex,visibleW,visibleH,target);
   drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minC,minR,visibleW,visibleH},colors,
                  cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
@@ -4584,9 +4595,9 @@ static void renderLocalDuel() {
   };
   const uint16_t cyan=C565(94,219,239);
   if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
-    drawBattlePmd(pmd,own.dex,110,302,104,true,false,true);
+    drawBattlePmd(pmd,own.dex,110,302,104,true,false,&STAGE_LOCAL_PLAYER);
   if(own.target && localOpponent.loaded)
-    drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false,true);
+    drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false,&STAGE_LOCAL_ENEMY);
   if(joined) {
     char stats[44];
     snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
@@ -4848,17 +4859,17 @@ void renderBattle() {
   bool hideEnemy = battleCatchAnimPhase==2 || battleCatchAnimPhase==3 ||
                    (battleCatchAnimPhase==1 && millis()-battleCatchAnimStart>420UL);
   if(!hideEnemy) {
-    if (wildPmd.loaded) drawBattlePmd(wildPmd, battleDex, 354, 190, 84, false, false,true);
+    if (wildPmd.loaded) drawBattlePmd(wildPmd, battleDex, 354, 190, 84, false, false, &STAGE_ENEMY);
     else {
       const uint8_t *th=thumbs.get(battleDex);
-      if (th) drawBattleThumb(th,battleDex,354,190,84,false,false,true);
+      if (th) drawBattleThumb(th,battleDex,354,190,84,false,false,&STAGE_ENEMY);
     }
   }
   drawBattleShinyEntrance(354,146);
-  if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false,true);
+  if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false, &STAGE_PLAYER);
   else {
     const uint8_t *th=thumbs.get(playerDex);
-    if (th) drawBattleThumb(th,playerDex,110,302,104,true,false,true);
+    if (th) drawBattleThumb(th,playerDex,110,302,104,true,false,&STAGE_PLAYER);
   }
   drawBattleCatchAnimation();
 

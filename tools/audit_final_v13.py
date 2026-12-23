@@ -408,10 +408,10 @@ ok("PAL[0]" not in battle_bases and "RLE[0]" not in battle_bases,
    "aucune palette de sol vide incompatible avec le compilateur")
 ok("void drawBattlePmd" in ino and "visibleW" in ino and
    "uint8_t fi=0" in ino and
-   ino.count("battleZoom(dex,visibleW,visibleH,target,scene)") == 2 and
+   ino.count("drawOnStage(gfx->getFramebuffer()") == 2 and
    "void drawBattleThumb" in ino and
-   "drawBattleThumb(th,battleDex,354,190,84,false,false,true)" in ino and
-   "drawBattleThumb(th,playerDex,110,302,104,true,false,true)" in ino and
+   "drawBattleThumb(th,battleDex,354,190,84,false,false,&STAGE_ENEMY)" in ino and
+   "drawBattleThumb(th,playerDex,110,302,104,true,false,&STAGE_PLAYER)" in ino and
    (ROOT/"tools/audit_battle_sprite_sizes.py").exists() and
    "drawBattlePmd(wildPmd, battleDex, 354, 190, 84" in ino and
    "drawBattlePmd(pmd, playerDex, 110, 302, 104" in ino,
@@ -530,7 +530,7 @@ ok("#define SPRITE_AUDIT_BUILD 0" in ino and
    "mode test 386 retire sans effacer les Pokemon obtenus")
 layout=(ROOT/"battle_sprite_layout.h").read_text(encoding="utf-8")
 ok("POKEMON_SIZE_PERCENT[386]" in layout and "drawSpriteZoom" in layout and
-   ino.count("pokemonZoom(dex,") == 6 and "pokemonSpriteScale" not in ino,
+   ino.count("pokemonZoom(dex,") == 5 and "pokemonSpriteScale" not in ino,
    "taille Pokedex unique pour les 386 Pokemon sur choix accueil fiche et combat")
 ok("dex == 144" not in layout and "dex == 144 ||" not in ino,
    "aucune exception de taille codee en dur")
