@@ -364,6 +364,21 @@ public:
   // Collection active : mémorise l'état de chaque Pokémon capturé et permet
   // de reprendre son soin depuis le Pokédex.
   bool switchToCaught(int16_t dex);
+#ifdef ARDUINO
+  uint64_t activeCaptureId=0;
+  bool switchToCapture(uint64_t id,int16_t dex,bool shiny);
+  bool readCaptureProfile(uint64_t id,int16_t dex,StoredPetProfile &profile);
+  int16_t captureSpecies(uint64_t id);
+  bool captureIdInUse(uint64_t id);
+  uint64_t chooseIncomingCaptureId(uint64_t proposed);
+  bool exportCapture(int16_t dex,uint64_t &id,bool &shiny,StoredPetProfile &profile);
+  bool importTestCapture(uint64_t source,int16_t dex,bool shiny,const StoredPetProfile &profile);
+  bool captureWasSent(uint64_t id);
+  bool legacyCaptureWasSent(int16_t dex);
+  bool retireSentCapture(uint64_t id,int16_t dex,bool shiny);
+  void applyCaptureProfile(const StoredPetProfile &profile);
+  bool saveCaptureProfile();
+#endif
   bool hasStoredProfile(int16_t dex);
   void saveActiveProfile();
   void removeStoredProfile(int16_t dex);

@@ -5,6 +5,9 @@
 #include "sdmon.h"
 #include <FS.h>
 #include <SD_MMC.h>
+#include <esp_system.h>
+#include "capture_identity.h"
+uint32_t CaptureIdentity::revision=0;
 #endif
 
 #ifdef ARDUINO
@@ -16,6 +19,36 @@ static const char *SD_SAVE_MAIN = "/save/poketama.bin";
 static const char *SD_SAVE_BACKUP = "/save/poketama.bak";
 static const char *SD_SAVE_TEMP = "/save/poketama.tmp";
 static const char *SD_PROFILE_DIR = "/save/profiles";
+
+static bool recordCaptureIdentity(uint16_t dex,bool shiny,uint64_t *result=nullptr,uint64_t fixed=0) {
+  if(!sdReady) return false;
+  SD_MMC.mkdir("/save");
+  SD_MMC.mkdir("/save/captures");
+  for(unsigned attempt=0;attempt<8;attempt++) {
+    const uint64_t id=fixed?fixed:((uint64_t(esp_random())<<32)|esp_random());
+    if(!id) continue;
+    char path[48];
+    snprintf(path,sizeof(path),"/save/captures/%08lx%08lx.bin",
+             static_cast<unsigned long>(id>>32),static_cast<unsigned long>(id&0xffffffffu));
+    if(SD_MMC.exists(path)) { if(fixed) return false; continue; }
+    File f=SD_MMC.open(path,FILE_WRITE);
+    if(!f) return false;
+    uint8_t record[CaptureIdentity::Size];
+    CaptureIdentity::encode(record,id,dex,shiny);
+    const bool written=f.write(record,sizeof(record))==sizeof(record);
+    f.flush();
+    f.close();
+    if(!written) return false;
+    f=SD_MMC.open(path,FILE_READ);
+    uint64_t storedId; uint16_t storedDex; bool storedShiny;
+    bool ok=f && f.size()==sizeof(record) && f.read(record,sizeof(record))==sizeof(record)
+      && CaptureIdentity::decode(record,storedId,storedDex,storedShiny)
+      && storedId==id && storedDex==dex && storedShiny==shiny;
+    if(ok && result) *result=id;
+    return ok;
+  }
+  return false;
+}
 
 struct SdStoredProfileV1 {
   uint32_t magic;
@@ -33,6 +66,49 @@ static uint32_t profileChecksum(const SdStoredProfileV1 &data) {
     hash *= 16777619UL;
   }
   return hash;
+}
+
+static void individualPath(uint64_t id,unsigned slot,char *path,size_t size) {
+  snprintf(path,size,"/save/captures/%08lx%08lx.%u",
+           (unsigned long)(id>>32),(unsigned long)(id&0xffffffffu),slot);
+}
+struct IndividualState {
+  uint64_t id;
+  uint32_t generation;
+  SdStoredProfileV1 data;
+};
+struct IndividualSelection { uint64_t id; int16_t dex; };
+static bool readIndividual(uint64_t id,int16_t dex,IndividualState &best,unsigned &slot) {
+  if(!sdReady || !id) return false;
+  bool found=false;
+  for(unsigned i=0;i<2;i++) {
+    char path[48]; individualPath(id,i,path,sizeof(path));
+    File f=SD_MMC.open(path,FILE_READ);
+    IndividualState s{};
+    if(!f || f.size()!=sizeof(s) || f.read(reinterpret_cast<uint8_t*>(&s),sizeof(s))!=sizeof(s)) continue;
+    if(s.id!=id || s.data.magic!=s.generation || s.data.version!=1 ||
+       s.data.dex<1 || s.data.dex>DEX_COUNT || s.data.profile.version!=1 ||
+       s.data.crc!=profileChecksum(s.data)) continue;
+    if(!found || s.generation>best.generation) { best=s; slot=i; found=true; }
+  }
+  return found && (!dex || best.data.dex==dex);
+}
+static bool writeIndividual(uint64_t id,int16_t dex,const StoredPetProfile &profile) {
+  if(!sdReady || !id) return false;
+  IndividualState s{};
+  unsigned slot=1;
+  readIndividual(id,0,s,slot);
+  ++s.generation;
+  s.id=id; s.data.magic=s.generation; s.data.version=1; s.data.dex=dex;
+  s.data.profile=profile; s.data.crc=profileChecksum(s.data);
+  char path[48]; individualPath(id,1-slot,path,sizeof(path));
+  if(SD_MMC.exists(path) && !SD_MMC.remove(path)) return false;
+  File f=SD_MMC.open(path,FILE_WRITE);
+  if(!f) return false;
+  bool written=f.write(reinterpret_cast<const uint8_t*>(&s),sizeof(s))==sizeof(s);
+  f.flush(); f.close();
+  IndividualState check{}; unsigned checkSlot=0;
+  return written && readIndividual(id,dex,check,checkSlot) && check.generation==s.generation;
 }
 
 static void sdProfilePath(int16_t dex, char *path, size_t size, const char *suffix = ".bin") {
@@ -171,6 +247,10 @@ void Pet::begin() {
 }
 
 void Pet::newEgg() {
+#ifdef ARDUINO
+  activeCaptureId=0;
+  prefs.remove("captureid");
+#endif
   ceremony = CER_NONE;
   neglectTicks = 0;
   weight = 0;
@@ -659,6 +739,14 @@ void Pet::noteShinySeen(int16_t dex) {
 
 void Pet::registerCaught(int16_t dex, bool caughtShiny) {
   if (dex < 1 || dex > DEX_COUNT) return;
+#ifdef ARDUINO
+#ifdef POKETAMA_TEST_MENU
+  if(!testSession)
+#endif
+  if(recordCaptureIdentity(dex,caughtShiny)) ++CaptureIdentity::revision;
+  else
+    Serial.printf("[SAVE SD] Identifiant capture #%d non enregistre\n",int(dex));
+#endif
   bool wasKnown = isRegistered(dex) || isCaught(dex);
   dexCaught[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
   if (caughtShiny) dexShinyReg[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
@@ -781,6 +869,9 @@ void Pet::hatch() {
 // Toutes les évolutions ont désormais un seuil de niveau fixe. La boucle
 // principale déclenche une étape à la fois, après chaque animation.
 bool Pet::canEvolveNow() const {
+#ifdef ARDUINO
+  if(activeCaptureId && !sdReady) return false;
+#endif
   if (isEgg() || sleeping || ceremony != CER_NONE) return false;
   const DexEntry &d = DEX_TBL[speciesId];
 
@@ -801,6 +892,24 @@ void Pet::evolve() {
     next = (a > df) ? 106 : (df > a) ? 107 : 237;
   }
 
+#ifdef ARDUINO
+  if(activeCaptureId) {
+    speciesId=next;
+    if(!saveCaptureProfile()) {
+      speciesId=prevSpeciesId;
+      prevSpeciesId=-1;
+      return;
+    }
+    IndividualSelection selection{};
+    selection.id=activeCaptureId; selection.dex=next;
+    prefs.putBytes("captureid",&selection,sizeof(selection));
+    registerSpecies(next);
+    sfxPlay(SFX_EVOLVE);
+    evolveUntil=millis()+EVOLVE_ANIM_MS;
+    save();
+    return;
+  }
+#endif
   // L'individu change de forme : sa place dans la boite doit etre remplacee,
   // pas dupliquee. L'ancienne forme reste connue dans le Pokedex (dexReg).
   dexCaught[(prevSpeciesId - 1) >> 3] &= ~(1 << ((prevSpeciesId - 1) & 7));
@@ -1415,6 +1524,12 @@ void Pet::saveActiveProfile() {
   if (testSession) return;
 #endif
   if (speciesId < 1 || speciesId > DEX_COUNT) return;
+#ifdef ARDUINO
+  if(activeCaptureId) {
+    if(!saveCaptureProfile()) Serial.println("[SAVE SD] Profil individuel non enregistre");
+    return;
+  }
+#endif
   if (!hasStoredProfile(speciesId) && storedProfileCount() >= STORED_PROFILE_LIMIT) {
     for (int16_t dex = 1; dex <= DEX_COUNT; dex++) {
       if (dex != speciesId && hasStoredProfile(dex)) {
@@ -1446,10 +1561,24 @@ void Pet::saveActiveProfile() {
 
 bool Pet::switchToCaught(int16_t dex) {
   if (dex < 1 || dex > DEX_COUNT || (!isCaught(dex) && !isRegistered(dex))) return false;
+#ifdef ARDUINO
+  if(legacyCaptureWasSent(dex)) return false;
+#endif
   if (ceremony != CER_NONE || isEgg()) return false;
+#ifdef ARDUINO
+  bool leavingIndividual=activeCaptureId!=0;
+  if(activeCaptureId) {
+    if(!saveCaptureProfile()) return false;
+    if(!prefs.remove("captureid")) return false;
+    activeCaptureId=0;
+  } else
+#endif
   if (dex == speciesId) return true;
 
   // Garde l'individu actuel avant le changement.
+#ifdef ARDUINO
+  if(!leavingIndividual)
+#endif
   saveActiveProfile();
 
   char key[8];
@@ -1491,6 +1620,209 @@ bool Pet::switchToCaught(int16_t dex) {
   save();
   return true;
 }
+
+#ifdef ARDUINO
+int16_t Pet::captureSpecies(uint64_t id) {
+  IndividualState s{}; unsigned slot=0;
+  return readIndividual(id,0,s,slot)?s.data.dex:0;
+}
+
+bool Pet::captureIdInUse(uint64_t id) {
+  if(!sdReady || !id) return true;
+  char path[48];
+  snprintf(path,sizeof(path),"/save/captures/%08lx%08lx.bin",
+           (unsigned long)(id>>32),(unsigned long)(id&0xffffffffu));
+  if(SD_MMC.exists(path)) return true;
+  for(unsigned i=0;i<2;i++) {
+    individualPath(id,i,path,sizeof(path));
+    if(SD_MMC.exists(path)) return true;
+  }
+  return false;
+}
+
+uint64_t Pet::chooseIncomingCaptureId(uint64_t proposed) {
+  if(!sdReady || !proposed) return 0;
+  if(!captureIdInUse(proposed)) return proposed;
+  for(unsigned attempt=0;attempt<8;attempt++) {
+    uint64_t candidate=(uint64_t(esp_random())<<32)|esp_random();
+    if(!captureIdInUse(candidate)) return candidate;
+  }
+  return 0;
+}
+
+static void sentCapturePath(uint64_t id,char *path,size_t size) {
+  snprintf(path,size,"/save/sent/%08lx%08lx.bin",
+           (unsigned long)(id>>32),(unsigned long)(id&0xffffffffu));
+}
+
+bool Pet::captureWasSent(uint64_t id) {
+  if(!sdReady || !id) return false;
+  char path[48]; sentCapturePath(id,path,sizeof(path));
+  File f=SD_MMC.open(path,FILE_READ);
+  uint8_t bytes[CaptureIdentity::Size];
+  uint64_t stored; uint16_t dex; bool shiny;
+  return f && f.size()==sizeof(bytes) && f.read(bytes,sizeof(bytes))==sizeof(bytes)
+      && CaptureIdentity::decode(bytes,stored,dex,shiny) && stored==id;
+}
+
+bool Pet::legacyCaptureWasSent(int16_t dex) {
+  if(!sdReady || dex<1 || dex>DEX_COUNT) return false;
+  char key[12]; snprintf(key,sizeof(key),"trade%03d",int(dex));
+  return captureWasSent(prefs.getULong64(key,0));
+}
+
+bool Pet::retireSentCapture(uint64_t id,int16_t dex,bool shiny) {
+  if(!sdReady || !id || id==activeCaptureId || dex<1 || dex>DEX_COUNT) return false;
+  if(captureWasSent(id)) return true;
+  SD_MMC.mkdir("/save/sent");
+  char path[48]; sentCapturePath(id,path,sizeof(path));
+  if(SD_MMC.exists(path) && !SD_MMC.remove(path)) return false;
+  uint8_t bytes[CaptureIdentity::Size];
+  CaptureIdentity::encode(bytes,id,dex,shiny);
+  File f=SD_MMC.open(path,FILE_WRITE);
+  if(!f) return false;
+  bool ok=f.write(bytes,sizeof(bytes))==sizeof(bytes);
+  f.flush(); f.close();
+  if(!ok || !captureWasSent(id)) return false;
+  ++CaptureIdentity::revision;
+  return true;
+}
+
+bool Pet::exportCapture(int16_t dex,uint64_t &id,bool &isShiny,StoredPetProfile &p) {
+  if(!sdReady || dex<1 || dex>DEX_COUNT) return false;
+  if(id) {
+    if(id==activeCaptureId || captureWasSent(id)) return false;
+    if(readCaptureProfile(id,dex,p)) { isShiny=bool(p.flags&2); return true; }
+    if(!isCaught(dex)) return false;
+    // An unraised duplicate has its own ID, not the legacy species profile.
+    p=StoredPetProfile{};
+    p.flags=isShiny?2:0;
+    return true;
+  }
+  if(!isCaught(dex) || dex==speciesId || legacyCaptureWasSent(dex)) return false;
+  if(!readSdStoredProfile(dex,p)) {
+    char profileKey[8]; petProfileKey(dex,profileKey,sizeof(profileKey));
+    if(prefs.getBytesLength(profileKey)!=sizeof(p) ||
+       prefs.getBytes(profileKey,&p,sizeof(p))!=sizeof(p) || p.version!=1) {
+      p=StoredPetProfile{}; p.flags=isShiny?2:0;
+    }
+  }
+  isShiny=bool(p.flags&2);
+  // Stable legacy ID kept on the source console, not recreated on every retry.
+  char key[12]; snprintf(key,sizeof(key),"trade%03d",int(dex));
+  id=prefs.getULong64(key,0);
+  if(id) return true;
+  id=chooseIncomingCaptureId((uint64_t(esp_random())<<32)|esp_random());
+  return id && prefs.putULong64(key,id)==sizeof(id);
+}
+
+bool Pet::importTestCapture(uint64_t source,int16_t dex,bool isShiny,const StoredPetProfile &p) {
+  if(!sdReady || !source || dex<1 || dex>DEX_COUNT || p.version!=1 ||
+     p.fullness>100 || p.joy>100 || p.energy>100 || p.hygiene>100 ||
+     (p.flags&~7) || bool(p.flags&2)!=isShiny) return false;
+  SD_MMC.mkdir("/save"); SD_MMC.mkdir("/save/captures"); SD_MMC.mkdir("/save/trades");
+  char path[48];
+  snprintf(path,sizeof(path),"/save/trades/%08lx%08lx.bin",
+           (unsigned long)(source>>32),(unsigned long)(source&0xffffffffu));
+  uint64_t id=0;
+  uint8_t bytes[CaptureIdentity::Size];
+  if(SD_MMC.exists(path)) {
+    File f=SD_MMC.open(path,FILE_READ);
+    uint16_t storedDex; bool storedShiny;
+    if(!f || f.size()!=sizeof(bytes) || f.read(bytes,sizeof(bytes))!=sizeof(bytes) ||
+       !CaptureIdentity::decode(bytes,id,storedDex,storedShiny) ||
+       storedDex!=dex || storedShiny!=isShiny) return false;
+    // A completed copy may have evolved since receipt. Never overwrite it.
+    if(captureWasSent(id)) return false;
+    if(captureSpecies(id)) {
+      char recordPath[48];
+      snprintf(recordPath,sizeof(recordPath),"/save/captures/%08lx%08lx.bin",
+               (unsigned long)(id>>32),(unsigned long)(id&0xffffffffu));
+      if(SD_MMC.exists(recordPath)) return true;
+    }
+  } else {
+    id=chooseIncomingCaptureId(source);
+    if(!id) return false;
+    CaptureIdentity::encode(bytes,id,dex,isShiny);
+    File f=SD_MMC.open(path,FILE_WRITE);
+    if(!f || f.write(bytes,sizeof(bytes))!=sizeof(bytes)) return false;
+    f.flush(); f.close();
+    f=SD_MMC.open(path,FILE_READ);
+    uint8_t check[CaptureIdentity::Size];
+    if(!f || f.read(check,sizeof(check))!=sizeof(check) || memcmp(check,bytes,sizeof(bytes))) return false;
+  }
+  StoredPetProfile clean=p; clean.nick[sizeof(clean.nick)-1]=0;
+  if(!captureSpecies(id) && !writeIndividual(id,dex,clean)) return false;
+  if(!recordCaptureIdentity(dex,isShiny,nullptr,id)) return false;
+  ++CaptureIdentity::revision;
+  // Visibility is driven by the individual profile, not by the legacy species slot.
+  return true;
+}
+
+bool Pet::readCaptureProfile(uint64_t id,int16_t dex,StoredPetProfile &profile) {
+  IndividualState s{}; unsigned slot=0;
+  if(!readIndividual(id,dex,s,slot)) return false;
+  profile=s.data.profile;
+  return true;
+}
+
+void Pet::applyCaptureProfile(const StoredPetProfile &p) {
+  fullness=p.fullness; joy=p.joy; energy=p.energy; hygiene=p.hygiene;
+  poops=p.poops; weight=p.weight;
+  geneAtk=p.geneAtk; geneDef=p.geneDef; geneSpe=p.geneSpe;
+  trAtk=p.trAtk; trDef=p.trDef; trSpe=p.trSpe;
+  berryKnown=p.flags&1; shiny=p.flags&2; sleeping=p.flags&4;
+  ageMinutes=p.ageMinutes; careMistakes=p.careMistakes; bond=p.bond;
+  medals=p.medals; lastPetInteractMinute=p.lastPetInteractMinute;
+  memcpy(nick,p.nick,sizeof(p.nick)); nick[sizeof(nick)-1]=0;
+}
+
+bool Pet::saveCaptureProfile() {
+  StoredPetProfile p{};
+  p.fullness=fullness; p.joy=joy; p.energy=energy; p.hygiene=hygiene;
+  p.poops=poops; p.weight=weight;
+  p.geneAtk=geneAtk; p.geneDef=geneDef; p.geneSpe=geneSpe;
+  p.trAtk=trAtk; p.trDef=trDef; p.trSpe=trSpe;
+  p.flags=(berryKnown?1:0)|(shiny?2:0)|(sleeping?4:0);
+  p.ageMinutes=ageMinutes; p.careMistakes=careMistakes; p.bond=bond;
+  p.medals=medals; p.lastPetInteractMinute=lastPetInteractMinute;
+  strncpy(p.nick,nick,sizeof(p.nick)-1);
+  if(!writeIndividual(activeCaptureId,speciesId,p)) return false;
+  ++CaptureIdentity::revision;
+  return true;
+}
+
+bool Pet::switchToCapture(uint64_t id,int16_t dex,bool isShiny) {
+  if(!sdReady || !id || captureWasSent(id) || (!isCaught(dex) && captureSpecies(id)!=dex) || isEgg() || ceremony!=CER_NONE) return false;
+#ifdef POKETAMA_TEST_MENU
+  if(testSession) return false;
+#endif
+  if(activeCaptureId==id) return true;
+  if(activeCaptureId) {
+    if(!saveCaptureProfile()) return false;
+  } else saveActiveProfile();
+  StoredPetProfile p{};
+  if(!readCaptureProfile(id,dex,p)) {
+    char path[48];
+    for(unsigned i=0;i<2;i++) {
+      individualPath(id,i,path,sizeof(path));
+      if(SD_MMC.exists(path)) return false; // never replace an unreadable saved profile
+    }
+    p.flags=isShiny?2:0;
+    if(!writeIndividual(id,dex,p)) return false;
+  }
+  // Persist the selected ID and its species together; no profile is overwritten.
+  IndividualSelection selection{};
+  selection.id=id; selection.dex=dex;
+  if(prefs.putBytes("captureid",&selection,sizeof(selection))!=sizeof(selection)) return false;
+  activeCaptureId=id; speciesId=dex;
+  applyCaptureProfile(p);
+  prevSpeciesId=-1; evolveUntil=0; neglectTicks=0; mistakeCooldown=0; starterPick=false;
+  registerSpecies(dex);
+  save();
+  return true;
+}
+#endif
 
 void Pet::flushCaptureSave() {
   if (!captureSavePending) return;
@@ -1818,6 +2150,17 @@ void Pet::syncSdSave() {
   if (testSession) return;
 #endif
 #ifdef ARDUINO
+  IndividualSelection selection{};
+  StoredPetProfile individual{};
+  if(prefs.getBytesLength("captureid")==sizeof(selection) &&
+     prefs.getBytes("captureid",&selection,sizeof(selection))==sizeof(selection) &&
+     selection.id && selection.dex>=1 && selection.dex<=DEX_COUNT) {
+    activeCaptureId=selection.id;
+    int16_t current=captureSpecies(selection.id);
+    speciesId=current?current:selection.dex;
+    if(readCaptureProfile(selection.id,selection.dex,individual)) applyCaptureProfile(individual);
+    return;
+  }
   if (!sdReady) return;
   // Migration transparente des profils des anciennes versions : tout profil
   // encore present dans le cache NVS est copie sur la microSD avant toute

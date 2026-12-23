@@ -1,11 +1,12 @@
 #pragma once
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_system.h>
 #include <atomic>
 #include <cstring>
+#include "pet.h"
 
 namespace LocalLink {
 inline bool open=false, ready=false;
@@ -18,8 +19,13 @@ struct DuelPacket {
   uint32_t magic, id, target;
   uint16_t dex, move;
   uint8_t level, shiny, consent, reserved;
+  uint64_t captureId;
+  StoredPetProfile profile;
+  uint8_t receipt;
 };
-inline constexpr uint32_t duelMagic=0x334C4450;
+static_assert(sizeof(DuelPacket)<=250,"ESP-NOW packet too large");
+inline constexpr uint32_t duelMagic=0x354C4450;
+inline bool peerReceived=false;
 enum Move : uint8_t { Attack, Heal, Dodge, Miss };
 inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
 inline DuelPacket inbox{}, peerDuel{}, own{};
@@ -29,6 +35,9 @@ inline uint8_t myHeals=2,theirHeals=2;
 inline bool myDodge=false,theirDodge=false;
 inline Move lastAction=Attack;
 inline uint32_t actionAt=0, duelLast=0;
+inline constexpr uint32_t exchangeCheckMs=2000, exchangePacketGapMs=1100;
+inline bool exchangeChecking=false;
+inline uint32_t exchangeCheckStart=0, exchangeCheckLast=0;
 inline uint16_t maxHp(uint8_t level) { return 45+level*2; }
 inline bool myTurn() { return joined && ((turn%2!=0)==(own.id<peerDuel.id)); }
 inline bool canAttack(uint32_t now) {
@@ -74,6 +83,8 @@ inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false)
   myHeals=theirHeals=2;
   myDodge=theirDodge=false;
   duelLast=0;
+  exchangeChecking=false;
+  peerReceived=false;
   myHp=maxHp(level);
 }
 inline void receive(const esp_now_recv_info_t *,const uint8_t *data,int len) {
@@ -82,7 +93,7 @@ inline void receive(const esp_now_recv_info_t *,const uint8_t *data,int len) {
   if (len==sizeof(DuelPacket)) {
     DuelPacket p;
     std::memcpy(&p,data,sizeof(p));
-    if(p.magic!=duelMagic || !p.id || !p.dex || p.dex>386 || !p.level || p.level>100 || p.shiny>1 || p.consent>1 || p.reserved>1) return;
+    if(p.magic!=duelMagic || !p.id || !p.dex || p.dex>386 || !p.level || p.level>100 || p.shiny>1 || p.consent>1 || p.reserved>1 || p.receipt>1) return;
     portENTER_CRITICAL(&inboxLock);
     inbox=p; pending=true;
     portEXIT_CRITICAL(&inboxLock);
@@ -130,12 +141,28 @@ inline bool tick(uint32_t now) {
     if(pending) { p=inbox; pending=false; }
     portEXIT_CRITICAL(&inboxLock);
     bool changed=false;
+    if(own.reserved && !joined && exchangeChecking &&
+       now-exchangeCheckLast>exchangePacketGapMs) {
+      exchangeChecking=false; changed=true;
+    }
     if(!lost && p.id && p.reserved==own.reserved && p.id!=own.id && (!p.target || p.target==own.id) &&
        (!own.target || own.target==p.id)) {
       if(!own.target) { own.target=p.id; peerDuel=p; changed=true; }
       duelLast=now;
+      if(joined && own.reserved && p.target==own.id && p.receipt && !peerReceived) {
+        peerReceived=true; changed=true;
+        if(own.receipt) actionAt=now;
+      }
       if(!joined && own.consent && p.consent && p.target==own.id) {
-        joined=true; theirHp=maxHp(peerDuel.level); actionAt=now; changed=true;
+        if(own.reserved) {
+          if(!exchangeChecking) {
+            exchangeChecking=true; exchangeCheckStart=now; changed=true;
+          }
+          exchangeCheckLast=now;
+        }
+        if(!own.reserved || now-exchangeCheckStart>=exchangeCheckMs) {
+          joined=true; theirHp=maxHp(peerDuel.level); actionAt=now; changed=true;
+        }
       }
       if(joined && !own.reserved && p.target==own.id && p.consent && (p.move>>2)==turn &&
          (p.move&3)<=Dodge && !myTurn() && myHp && theirHp) {

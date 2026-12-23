@@ -28,16 +28,22 @@
 #include "brand_logo.h"
 #include "battle_ball_icon.h"
 #include "local_link.h"
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
 static uint8_t localPage=0;
 static PmdMon localOpponent;
 static PmdMon localOffer;
 static uint8_t exchangeStage=0;
 static uint16_t exchangeDex=0;
+static uint64_t exchangeOfferId=0;
+static bool exchangeSaveFailed=false;
+static bool exchangeRetired=false;
+static int exchangeIndex=-1;
+static bool exchangeShinyTab=false;
 static bool exchangeShiny=false;
 static void renderLocalExchange();
 static void stepExchangeDex(int direction);
 static void renderLocalDuel();
+#include "local_duel_fallback.h"
 struct HomeTabPixel { uint8_t x,y; uint16_t color; };
 #include "home_tab_pixels.h"
 static bool homeTabHit(int x,int y,int left,int top) {
@@ -51,6 +57,7 @@ static bool homeTabHit(int x,int y,int left,int top) {
 #include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
 #include <SD_MMC.h>
+#include "capture_identity.h"
 static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index) {
   if (!sdReady) return false;
   char path[48];
@@ -156,9 +163,20 @@ char nameBuf[12] = "";
 uint8_t nameLen = 0;
 #define CARD_COUNT 9
 uint8_t cardPage = 0;         // 0 profil, 1 boite, 2 combat, 3 arenes Kanto, 4 caractere, 5 quotidien, 6 medailles, 7 progres, 8 expedition
-uint8_t boxPage = 0;
+uint16_t boxPage = 0;
 uint8_t boxSort = 0;          // 0 dex, 1 tipo, 2 criados primero
 int16_t boxSelectionDex = 0;  // popup de choix, sans quitter la Boite
+static bool boxSelectionShiny=false;
+static uint64_t boxSelectionId=0;
+struct BoxEntry {
+  int16_t dex=0;
+  bool shiny=false;
+  uint64_t id=0;
+  bool hasProfile=false;
+  bool sent=false;
+};
+static BoxEntry boxDisplayedEntryAt(uint16_t index);
+static uint16_t boxEntryCount();
 uint8_t boxFavoriteView = 0;  // 0=tous, 1=Favori 1, 2=Favori 2, 3=Shiny
 bool expeditionTrainChoiceOpen = false;
 bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
@@ -737,12 +755,29 @@ void maybeLightSleep(uint32_t now) {
 
 void loop() {
   uint32_t now = millis();
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if(LocalLink::open) {
     if(localPage<2 || screenOff) { LocalLink::stop(); localOpponent.unload(); localOffer.unload(); localPage=0; }
     else if(LocalLink::tick(now)) {
-      if(LocalLink::joined && !localOpponent.loaded)
+      if(LocalLink::own.target && !localOpponent.loaded)
         localOpponent.load(LocalLink::peerDuel.dex,LocalLink::peerDuel.shiny);
+      markUiDirty();
+    }
+    if(localPage==2 && LocalLink::joined && !LocalLink::lost &&
+       LocalLink::own.receipt && LocalLink::peerReceived && !exchangeRetired && !exchangeSaveFailed) {
+      exchangeRetired=pet.retireSentCapture(LocalLink::own.captureId,exchangeDex,exchangeShiny);
+      if(exchangeRetired) LocalLink::actionAt=now;
+      else exchangeSaveFailed=true;
+      markUiDirty();
+    }
+    if(localPage==2 && LocalLink::joined && !LocalLink::lost &&
+       !LocalLink::own.receipt && !exchangeSaveFailed) {
+      const auto &offer=LocalLink::peerDuel;
+      if(pet.importTestCapture(offer.captureId,offer.dex,offer.shiny,offer.profile)) {
+        LocalLink::own.receipt=1;
+        if(LocalLink::peerReceived) LocalLink::actionAt=now;
+      }
+      else exchangeSaveFailed=true;
       markUiDirty();
     }
   }
@@ -1154,9 +1189,7 @@ void handleTouch() {
 
 // deslizar vertical: abre/cierra la ficha del bicho
 void openClock();  // prototipo
-int16_t boxDexAt(uint16_t index);
-int16_t boxDisplayedDexAt(uint16_t index);
-uint8_t boxPageCount();
+uint16_t boxPageCount();
 uint8_t currentDayPhase();
 StrId dayPhaseTextId(uint8_t phase);
 void startCleanGame();
@@ -1166,7 +1199,7 @@ void typeTap(int16_t x, int16_t y);
 void expeditionCardTap(int16_t x, int16_t y);
 
 void onSwipeV(int dir) {
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if(localPage) return;
 #endif
   if (helpOpen) { helpOpen = false; clockOpen = true; clockDirty = true; lockTouchBrief(); sfxPlay(SFX_TAP); return; }
@@ -1193,7 +1226,7 @@ void onSwipeV(int dir) {
 
 // deslizar: dir +1 = hacia la derecha
 void onSwipe(int dir) {
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if(localPage) return;
 #endif
   if (helpOpen) {
@@ -1215,7 +1248,7 @@ void onSwipe(int dir) {
     return;
   }
   if (!galleryOpen) {
-#ifndef POKETAMA_TEST_MENU
+#ifndef POKETAMA_LOCAL_PLAY
     if (!pet.ceremony) {
       galleryOpen=true; shinyDexMode=dir>0; galleryPage=0; galleryDetail=0;
       galleryDirty=true; lockTouchBrief(); sfxPlay(SFX_MENU);
@@ -1282,7 +1315,7 @@ void startGameMenuChoice(uint8_t idx) {
 }
 
 void onTap(int16_t x, int16_t y) {
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if(localPage) {
     bool back=localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
@@ -1294,14 +1327,27 @@ void onTap(int16_t x, int16_t y) {
       localPage=localPage==1?0:1;
     } else if(localPage==2 && y>=335 && y<385) {
       if(exchangeStage==0 && x>=135 && x<=331) {
-        exchangeStage=1; exchangeDex=0; stepExchangeDex(1);
+        exchangeStage=1; exchangeDex=0; exchangeIndex=-1; exchangeShinyTab=false; stepExchangeDex(1);
       } else if(exchangeStage==1) {
         if(x>=92 && x<142) stepExchangeDex(-1);
         else if(x>=324 && x<374) stepExchangeDex(1);
         else if(x>=151 && x<=315 && exchangeDex) {
+          StoredPetProfile profile{};
+          uint64_t id=exchangeOfferId;
+          if((id && id==pet.activeCaptureId) || (!id && exchangeDex==pet.speciesId)) {
+            exchangeSaveFailed=true; markUiDirty(); lockTouchBrief(); return;
+          }
+          if(!pet.exportCapture(exchangeDex,id,exchangeShiny,profile)) {
+            exchangeSaveFailed=true; markUiDirty(); lockTouchBrief(); return;
+          }
+          exchangeSaveFailed=false;
+          exchangeRetired=false;
           exchangeStage=2;
           LocalLink::start();
-          LocalLink::setupDuel(exchangeDex,1,exchangeShiny,true);
+          uint32_t lv=1+profile.ageMinutes/MINUTES_PER_LEVEL;
+          LocalLink::setupDuel(exchangeDex,uint8_t(lv>MAX_LEVEL?MAX_LEVEL:lv),exchangeShiny,true);
+          LocalLink::own.captureId=id;
+          LocalLink::own.profile=profile;
         }
       } else if(exchangeStage==2 && x>=135 && x<=331 && LocalLink::own.target && !LocalLink::lost) {
         LocalLink::own.consent=1;
@@ -1314,7 +1360,7 @@ void onTap(int16_t x, int16_t y) {
       } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
         LocalLink::own.consent=1;
     } else if(localPage==1 && x>=106 && x<=360) {
-      if(y>=163 && y<213) { localPage=2; exchangeStage=0; exchangeDex=0; }
+      if(y>=163 && y<213) { localPage=2; exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
       else if(y>=232 && y<282) {
         localPage=3; LocalLink::start();
         LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
@@ -1424,7 +1470,7 @@ void onTap(int16_t x, int16_t y) {
   }
   if (pet.ceremony) return;  // durante la despedida no hay botones
   if (cardOpen) {
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
     if(cardPage==1 && LocalLink::open) {
       if(x>=145 && x<=321 && y>=305 && y<=351) {
         LocalLink::stop(); cardDirty=true; lockTouchBrief();
@@ -1473,6 +1519,9 @@ void onTap(int16_t x, int16_t y) {
     if (cardPage == 0 && y < 84) openKeyboard();  // tocar el nombre = renombrar
     else if (cardPage == 1) {
       if(boxSelectionDex>0) {
+        if(boxSelectionId && !(x>=82 && x<=384 && y>=302 && y<=346)) {
+          lockTouchBrief(); return;
+        }
         if(y>=254 && y<=296 && x>=82 && x<=226) {
           if(pet.toggleBoxFavorite(0,boxSelectionDex)) {
             cardDirty=true;
@@ -1490,7 +1539,8 @@ void onTap(int16_t x, int16_t y) {
           sfxPlay(SFX_TAP);
         } else if(x>=240 && x<=384 && y>=302 && y<=346) {
           int16_t dex=boxSelectionDex;
-          if(dex==pet.speciesId || pet.switchToCaught(dex)) {
+          if(boxSelectionId?pet.switchToCapture(boxSelectionId,dex,boxSelectionShiny):
+             pet.switchToCaught(dex)) {
             sdDirty=true;
             boxSelectionDex=0;
             galleryPmd.unload();
@@ -1523,7 +1573,7 @@ void onTap(int16_t x, int16_t y) {
         sfxPlay(SFX_TAP);
       } else if (x >= 296 && x <= 390 && y >= 300 && y <= 350) {
         if (boxFavoriteView == 1 || boxFavoriteView == 2) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
-        uint8_t pages = boxPageCount();
+        uint16_t pages = boxPageCount();
         if (boxPage + 1 < pages) { boxPage++; cardDirty = true; }
         sfxPlay(SFX_TAP);
       } else {
@@ -1532,11 +1582,14 @@ void onTap(int16_t x, int16_t y) {
         if (col >= 0 && col < 4 && row >= 0 && row < 2 &&
             x >= 84 + col * 78 && x <= 148 + col * 78 &&
             y >= 112 + row * 74 && y <= 176 + row * 74) {
-          int16_t dex = boxDisplayedDexAt((uint16_t)boxPage * 8 + row * 4 + col);
+          BoxEntry entry=boxDisplayedEntryAt((uint16_t)boxPage * 8 + row * 4 + col);
+          int16_t dex=entry.dex;
           if (dex > 0) {
             boxSelectionDex=dex;
+            boxSelectionId=entry.id;
+            boxSelectionShiny=entry.shiny;
             galleryPmd.unload();
-            galleryPmd.load(dex,pet.isShinyRegistered(dex));
+            galleryPmd.load(dex,entry.shiny);
             cardDirty=true;
             sfxPlay(SFX_MENU);
             lockTouchBrief();
@@ -1633,7 +1686,7 @@ void onTap(int16_t x, int16_t y) {
     battleTap(x, y);
     return;
   }
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if(!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind &&
      !gameOpen && !sackOpen && !biomeSelectOpen && !pet.ceremony) {
     if (homeTabHit(x,y,382,89)) {
@@ -2328,7 +2381,7 @@ void render() {
     else drawWildPrompt();
   }
 
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
   if (!localPage && !pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind && !pet.ceremony) {
     auto drawTab=[&](const HomeTabPixel *pixels,size_t count,int x,int y) {
       for (size_t i=0;i<count;i++) {
@@ -4333,17 +4386,24 @@ void biomeTap(int16_t x,int16_t y) {
   }
 }
 
-#ifdef POKETAMA_TEST_MENU
+#ifdef POKETAMA_LOCAL_PLAY
 static void stepExchangeDex(int direction) {
-  int dex=exchangeDex?exchangeDex:(direction>0?0:1);
-  for(int i=0;i<386;i++) {
-    dex=(dex-1+direction+386)%386+1;
-    if(!pet.isCaught(dex)) continue;
-    exchangeDex=dex;
-    exchangeShiny=dex==pet.speciesId?pet.shiny:pet.isShinyRegistered(dex);
-    localOffer.load(dex,exchangeShiny);
-    return;
+  auto old=boxFavoriteView;
+  boxFavoriteView=0; int normal=boxEntryCount();
+  boxFavoriteView=3; int total=normal+boxEntryCount();
+  exchangeDex=0; exchangeOfferId=0; exchangeSaveFailed=false;
+  for(int attempt=0;attempt<total;attempt++) {
+    exchangeIndex=(exchangeIndex+direction+total)%total;
+    exchangeShinyTab=exchangeIndex>=normal;
+    boxFavoriteView=exchangeShinyTab?3:0;
+    BoxEntry entry=boxDisplayedEntryAt(exchangeShinyTab?exchangeIndex-normal:exchangeIndex);
+    if(!entry.dex || (entry.id?entry.id==pet.activeCaptureId:entry.dex==pet.speciesId)) continue;
+    exchangeDex=entry.dex; exchangeOfferId=entry.id; exchangeShiny=entry.shiny;
+    localOffer.load(exchangeDex,exchangeShiny);
+    break;
   }
+  if(!exchangeDex) localOffer.unload();
+  boxFavoriteView=old;
 }
 static void renderLocalExchange() {
   using namespace LocalLink;
@@ -4356,16 +4416,17 @@ static void renderLocalExchange() {
     gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
   };
   if(exchangeStage==0) {
-    tile(112,302,242,27,"Apercu - sans transfert");
+    tile(112,302,242,27,"Echange local - Test 2");
     tile(135,335,196,50,"Lancer un echange");
   } else if(exchangeStage==1) {
-    tile(100,302,266,27,exchangeDex?dexName(exchangeDex):"Aucun Pokemon dans la Boite");
+    tile(100,302,266,27,exchangeSaveFailed?"Impossible de lire la microSD":
+         exchangeDex?dexName(exchangeDex):"Aucun Pokemon disponible");
     tile(92,335,50,50,"<"); tile(324,335,50,50,">");
     tile(151,335,164,50,"Choisir");
     if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147,244,72,true,false);
   } else {
     uint32_t elapsed=millis()-actionAt;
-    if(!joined || lost) elapsed=0;
+    if(!joined || !exchangeRetired) elapsed=0;
     int shrink=elapsed>650?int(min(500UL,(unsigned long)(elapsed-650))):0;
     int travel=elapsed>1150?int(min(1200UL,(unsigned long)(elapsed-1150))):0;
     int emerge=elapsed>2350?int(min(500UL,(unsigned long)(elapsed-2350))):0;
@@ -4387,16 +4448,20 @@ static void renderLocalExchange() {
         if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,147,244,size,false,false);
       }
     }
-    if(lost) tile(100,302,266,27,"Connexion perdue - aucun transfert");
+    if(exchangeSaveFailed) tile(100,302,266,27,"Echec microSD - envoi conserve");
+    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt?"Copie recue - envoi conserve":"Connexion perdue - envoi conserve");
     else if(!ready) tile(100,302,266,27,"Radio indisponible");
-    else if(joined) tile(100,302,266,27,elapsed>=2850?"Apercu termine - Boite intacte":
+    else if(joined) tile(100,302,266,27,!exchangeRetired?"Confirmation microSD...":
+      elapsed>=2850?"Echange termine":
       elapsed>=2350?"Les Pokemon ressortent...":elapsed>=1150?"Echange des Poke Balls...":
       elapsed>=650?"Retour dans les Poke Balls...":"Les deux joueurs sont prets");
     else {
       char peer[40];
       snprintf(peer,sizeof(peer),"PokeTama %04lX",static_cast<unsigned long>(own.target&0xffff));
-      tile(100,302,266,27,own.target?peer:"Recherche d'un PokeTama...");
-      if(own.target) tile(135,335,196,50,own.consent?"En attente de l'autre joueur":"OK - voir l'animation");
+      tile(100,302,266,27,exchangeChecking?"Verification radio - 2 s":
+           own.target?peer:"Recherche d'un PokeTama...");
+      if(own.target && !exchangeChecking)
+        tile(135,335,196,50,own.consent?"En attente de l'autre joueur":"OK - voir l'animation");
     }
   }
   tile(173,398,120,36,"Retour");
@@ -4406,9 +4471,17 @@ static void renderLocalDuel() {
   using namespace LocalLink;
   bool art=drawArenaArt(gfx,"local",1);
   if(!art) {
-    gfx->fillScreen(C565(12,25,48));
-    gfx->fillRoundRect(47,296,126,14,7,C565(42,72,97));
-    gfx->fillRoundRect(305,184,98,12,6,C565(42,72,97));
+    uint16_t row[466];
+    for(int y=0;y<116;y++) {
+      for(int x=0;x<116;x++) {
+        uint16_t c=pgm_read_word(&DUEL_COLORS[pgm_read_byte(&DUEL_PIXELS[y*116+x])]);
+        for(int dx=0;dx<4;dx++) row[x*4+dx]=c;
+      }
+      row[464]=row[465]=row[463];
+      for(int dy=0;dy<4;dy++) gfx->draw16bitRGBBitmap(0,y*4+dy,row,466,1);
+    }
+    gfx->draw16bitRGBBitmap(0,464,row,466,1);
+    gfx->draw16bitRGBBitmap(0,465,row,466,1);
   }
   auto panelText=[](int x,int y,int w,int h,const char *label,uint16_t edge) {
     gfx->fillRoundRect(x,y,w,h,8,C565(12,24,44));
@@ -4417,10 +4490,11 @@ static void renderLocalDuel() {
     gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
   };
   const uint16_t cyan=C565(94,219,239);
+  if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
+    drawBattlePmd(pmd,own.dex,110,302,104,true,false);
+  if(own.target && localOpponent.loaded)
+    drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false);
   if(joined) {
-    if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false);
-    if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
-      drawBattlePmd(pmd,own.dex,110,302,104,true,false);
     char stats[44];
     snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
     panelText(64,68,176,21,stats,cyan);
@@ -6142,7 +6216,8 @@ uint16_t boxBuildList(int16_t *out) {
   for (int16_t dex = 1; dex <= DEX_COUNT; dex++) out[n++] = dex;
 #else
   for (int16_t dex = 1; dex <= DEX_COUNT; dex++)
-    if (pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) out[n++] = dex;
+    if (pet.isCaught(dex) && !pet.legacyCaptureWasSent(dex) &&
+        pet.isShinyRegistered(dex)==(boxFavoriteView==3)) out[n++] = dex;
 #endif
   for (uint16_t i = 1; i < n; i++) {
     int16_t v = out[i];
@@ -6156,31 +6231,71 @@ uint16_t boxBuildList(int16_t *out) {
   return n;
 }
 
-uint8_t boxPageCount() {
-#if SPRITE_AUDIT_BUILD
-  uint16_t count = DEX_COUNT;
-#else
-  uint16_t count = pet.caughtCount();
-#endif
-  if (!SPRITE_AUDIT_BUILD || boxFavoriteView == 3) {
-    count=0;
-    for (int16_t dex=1;dex<=DEX_COUNT;dex++)
-      if (pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) count++;
+// Additional identities are kept separate from the legacy care profiles.
+static constexpr uint16_t BOX_CAPTURE_LIMIT=1024;
+static BoxEntry boxCaptures[BOX_CAPTURE_LIMIT];
+static uint16_t boxCaptureCount=0;
+static uint32_t boxCaptureRevision=UINT32_MAX;
+static bool boxCaptureSd=false;
+static void refreshBoxCaptures() {
+  if(boxCaptureRevision==CaptureIdentity::revision && boxCaptureSd==sdReady) return;
+  boxCaptureRevision=CaptureIdentity::revision;
+  boxCaptureSd=sdReady;
+  boxCaptureCount=0;
+  if(!sdReady) return;
+  File dir=SD_MMC.open("/save/captures");
+  if(!dir || !dir.isDirectory()) return;
+  while(boxCaptureCount<BOX_CAPTURE_LIMIT) {
+    File f=dir.openNextFile();
+    if(!f) break;
+    uint8_t bytes[CaptureIdentity::Size];
+    uint64_t id; uint16_t dex; bool shiny;
+    if(f.isDirectory() || f.size()!=sizeof(bytes) || f.read(bytes,sizeof(bytes))!=sizeof(bytes) ||
+       !CaptureIdentity::decode(bytes,id,dex,shiny)) continue;
+    f.close();
+    bool sent=pet.captureWasSent(id);
+    int16_t current=pet.captureSpecies(id);
+    if(current) dex=current;
+    bool duplicate=false;
+    for(uint16_t i=0;i<boxCaptureCount;i++) if(boxCaptures[i].id==id) { duplicate=true; break; }
+    if(!duplicate) boxCaptures[boxCaptureCount++]={int16_t(dex),shiny,id,current!=0,sent};
   }
-  uint8_t pages = (count + BOX_ROWS - 1) / BOX_ROWS;
-  return pages > 0 ? pages : 1;
 }
-
-int16_t boxDexAt(uint16_t index) {
+static bool boxExtra(const BoxEntry &entry,uint16_t index) {
+  if(entry.sent || entry.shiny!=(boxFavoriteView==3)) return false;
+  if(entry.hasProfile) return true;
+  if(!pet.isCaught(entry.dex)) return false;
+  if(pet.legacyCaptureWasSent(entry.dex)) return true;
+  if(entry.shiny!=pet.isShinyRegistered(entry.dex)) return true;
+  for(uint16_t i=0;i<index;i++)
+    if(boxCaptures[i].dex==entry.dex && boxCaptures[i].shiny==entry.shiny) return true;
+  return false; // first matching capture is already represented by the legacy tile
+}
+static uint16_t boxEntryCount() {
+  refreshBoxCaptures();
+  int16_t legacy[DEX_COUNT];
+  uint16_t count=boxBuildList(legacy);
+  for(uint16_t i=0;i<boxCaptureCount;i++) if(boxExtra(boxCaptures[i],i)) ++count;
+  return count;
+}
+uint16_t boxPageCount() {
+  uint16_t pages=(boxEntryCount()+BOX_ROWS-1)/BOX_ROWS;
+  return pages?pages:1;
+}
+static BoxEntry boxDisplayedEntryAt(uint16_t index) {
+  if(boxFavoriteView==1 || boxFavoriteView==2) {
+    int16_t dex=index<8?pet.boxFavoriteAt(boxFavoriteView-1,index):0;
+    if(pet.legacyCaptureWasSent(dex)) return {};
+    return {dex,dex>0&&pet.isShinyRegistered(dex),0};
+  }
+  refreshBoxCaptures();
   int16_t list[DEX_COUNT];
-  uint16_t n = boxBuildList(list);
-  return index < n ? list[index] : 0;
-}
-
-int16_t boxDisplayedDexAt(uint16_t index) {
-  if (boxFavoriteView >= 1 && boxFavoriteView <= 2)
-    return index < 8 ? pet.boxFavoriteAt(boxFavoriteView - 1, index) : 0;
-  return boxDexAt(index);
+  uint16_t n=boxBuildList(list);
+  if(index<n) return {list[index],pet.isShinyRegistered(list[index]),0};
+  index-=n;
+  for(uint16_t i=0;i<boxCaptureCount;i++)
+    if(boxExtra(boxCaptures[i],i) && index--==0) return boxCaptures[i];
+  return {};
 }
 
 const char *boxSortLabel() {
@@ -6191,7 +6306,7 @@ const char *boxSortLabel() {
 
 void renderCardBox() {
   bool favorites=boxFavoriteView==1 || boxFavoriteView==2;
-  uint8_t pages = favorites ? 1 : boxPageCount();
+  uint16_t pages = favorites ? 1 : boxPageCount();
   if (boxPage >= pages) boxPage = pages - 1;
 
   gfx->fillRoundRect(108,24,250,72,15,uiPanel());
@@ -6205,9 +6320,7 @@ void renderCardBox() {
   char caught[24];
   unsigned boxCount=pet.caughtCount();
   if (!favorites) {
-    boxCount=0;
-    for(int16_t dex=1;dex<=DEX_COUNT;dex++)
-      if(pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)) ++boxCount;
+    boxCount=boxEntryCount();
   }
   snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);
   gfx->setTextSize(2);
@@ -6232,14 +6345,15 @@ void renderCardBox() {
 
   // Grille 4x2 de mini-sprites captures, adaptee au cercle 1,75 pouce.
   for (uint8_t i = 0; i < BOX_ROWS; i++) {
-    int16_t dex = boxDisplayedDexAt((uint16_t)boxPage * BOX_ROWS + i);
+    BoxEntry entry=boxDisplayedEntryAt(boxPage*BOX_ROWS+i);
+    int16_t dex=entry.dex;
     if (dex <= 0) continue;
     const DexEntry &d = DEX_TBL[dex];
     int col = i % 4, row = i / 4;
     int x = 84 + col * 78, y = 112 + row * 74;
     gfx->fillRoundRect(x, y, 64, 64, 10, uiPanel());
     gfx->drawRoundRect(x, y, 64, 64, 10, d.accent);
-    const bool shinyEntry=pet.isShinyRegistered(dex);
+    const bool shinyEntry=entry.shiny;
     const uint8_t *thumb = (shinyEntry ? shinyThumbs : thumbs).get(dex);
     if (!thumb && shinyEntry) {
       PmdMon preview;
@@ -6248,7 +6362,7 @@ void renderCardBox() {
       preview.unload();
     }
     if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);
-    if (pet.isShinyRegistered(dex)) {
+    if (shinyEntry) {
       gfx->setTextColor(UI_BAR_WARN);
       gfx->setTextSize(1);
       gfx->setCursor(x + 51, y + 5);
@@ -6306,11 +6420,26 @@ void renderCardBox() {
     gfx->setCursor(CX-(int)strlen(name)*9,94); gfx->print(name);
     if(galleryPmd.loaded) drawBoxSelectionPmd(galleryPmd,CX,244);
     else {
-      const uint8_t *thumb=(pet.isShinyRegistered(boxSelectionDex)?shinyThumbs:thumbs).get(boxSelectionDex);
+      const uint8_t *thumb=(boxSelectionShiny?shinyThumbs:thumbs).get(boxSelectionDex);
       if (!thumb) thumb=thumbs.get(boxSelectionDex);
       if(thumb) drawBoxSelectionThumbCentered(thumb,CX,194);
     }
 
+    if(boxSelectionId) {
+      char detail[24];
+      StoredPetProfile profile{};
+      pet.readCaptureProfile(boxSelectionId,boxSelectionDex,profile);
+      unsigned level=min(uint32_t(MAX_LEVEL),1u+profile.ageMinutes/MINUTES_PER_LEVEL);
+      snprintf(detail,sizeof(detail),"Nv.%u",level);
+      gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
+      if(profile.nick[0]) { profile.nick[sizeof(profile.nick)-1]=0; gfx->setCursor(CX-int(strlen(profile.nick))*3,248); gfx->print(profile.nick); }
+      gfx->setCursor(CX-int(strlen(detail))*3,265); gfx->print(detail);
+      gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);
+      gfx->setCursor(136,318); gfx->print("RETOUR");
+      gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);
+      gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(282,318); gfx->print(T(S_CARE_ACTION));
+      return;
+    }
     uint16_t f1=pet.isBoxFavorite(0,boxSelectionDex)?UI_BAR_WARN:UI_TRACK;
     uint16_t f2=pet.isBoxFavorite(1,boxSelectionDex)?UI_BAR_WARN:UI_TRACK;
     gfx->fillRoundRect(82,254,144,40,11,f1);

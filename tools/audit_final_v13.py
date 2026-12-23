@@ -206,7 +206,8 @@ ok("HORIZON-38" not in scene and "uint16_t sea=" not in scene and
    "ancienne bande d'eau supprimee, ciel dynamique et nouveaux sols conserves")
 
 ok('snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);' in ino and
-   'pet.isCaught(dex) && pet.isShinyRegistered(dex)==(boxFavoriteView==3)' in ino and
+   'pet.isCaught(dex) && !pet.legacyCaptureWasSent(dex)' in ino and
+   'pet.isShinyRegistered(dex)==(boxFavoriteView==3)' in ino and
    '#define POKETAMA_UNLOCK_ALL_386 0' in pet_h and
    '#define SPRITE_AUDIT_BUILD 0' in ino,
    "compteur Boite reel et debloquages de test desactives")
@@ -440,7 +441,7 @@ ok("renderBoxBackgroundSettings" in ino and "boxBgPreview" in ino and
 ok("void drawBoxSelectionPmd(PmdMon &m, int cx, int groundY)" in ino and
    "int drawH=max(1,visibleH*drawW/visibleW);" in ino and
    "if(galleryPmd.loaded) drawBoxSelectionPmd(galleryPmd,CX,244);" in ino and
-   "galleryPmd.load(dex,pet.isShinyRegistered(dex));" in ino and
+   "galleryPmd.load(dex,entry.shiny);" in ino and
    "if(thumb) drawBoxSelectionThumbCentered(thumb,CX,194);" in ino and
    "if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);" in ino,
    "sprite PMD complet du popup proportionnel avec miniature de secours")
@@ -476,7 +477,7 @@ ok("int16_t boxFavorites[2][8]" in pet_h and
    'prefs.getBytes("boxfav1"' in pet and 'prefs.getBytes("boxfav2"' in pet and
    "toggleBoxFavorite" in pet and "boxFavoriteView" in ino and
    'gfx->print("FAVORI 1")' in ino and 'gfx->print("FAVORI 2")' in ino and
-   "boxDisplayedDexAt" in ino,
+   "boxDisplayedEntryAt" in ino and "pet.boxFavoriteAt(boxFavoriteView-1,index)" in ino,
    "deux equipes favorites de huit Pokemon selectionnables et persistantes")
 ok("void drawHomeGymCabin(uint8_t phase, uint8_t biome)" in ino and
    "drawHomeGymCabin(phase,b)" in ino and
