@@ -76,20 +76,44 @@ static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index
     }
     return true;
   }
-  const bool transparent=!memcmp(magic,"PTT1",4);
-  if (f.size()!=4+512+side*side || (!transparent && memcmp(magic,"PTA1",4))) return false;
+  if (f.size()!=4+512+side*side || memcmp(magic,"PTA1",4)) return false;
   uint16_t palette[256];
   uint8_t row[side];
   if (f.read(reinterpret_cast<uint8_t*>(palette),sizeof(palette))!=sizeof(palette)) return false;
   for (int y=0;y<side;y++) {
     if (f.read(row,sizeof(row))!=sizeof(row)) return false;
-    for (int x=0;x<side;x++) {
-      if(transparent && row[x]==255) continue;
-      display->fillRect(x*2,y*2,2,2,palette[row[x]]);
-    }
+    for (int x=0;x<side;x++) display->fillRect(x*2,y*2,2,2,palette[row[x]]);
   }
   return true;
 }
+#ifdef POKETAMA_LOCAL_PLAY
+// Popup Mode local : visuel PTT2 (RGB565, 1 pixel = 1 pixel ecran) garde en
+// PSRAM tant qu'il est ouvert. Taille identique dans tools/pack_arena_art.py.
+constexpr int LOCAL_POPUP_W=244, LOCAL_POPUP_H=241, LOCAL_POPUP_X=111, LOCAL_POPUP_Y=112;
+constexpr uint16_t LOCAL_POPUP_KEY=0xF81F;
+static uint16_t *localPopupPixels=nullptr;
+static void releaseLocalPopup() {
+  if(localPopupPixels) { free(localPopupPixels); localPopupPixels=nullptr; }
+}
+static bool drawLocalPopup(Arduino_GFX *display) {
+  constexpr size_t bytes=size_t(LOCAL_POPUP_W)*LOCAL_POPUP_H*2;
+  if(!localPopupPixels) {
+    if(!sdReady) return false;
+    File f=SD_MMC.open("/backgrounds/arena_local_3.art",FILE_READ);
+    uint8_t header[8];
+    if(!f || f.size()!=sizeof(header)+bytes || f.read(header,sizeof(header))!=sizeof(header) ||
+       memcmp(header,"PTT2",4) || (header[4]|(header[5]<<8))!=LOCAL_POPUP_W ||
+       (header[6]|(header[7]<<8))!=LOCAL_POPUP_H) return false;
+    localPopupPixels=static_cast<uint16_t*>(ps_malloc(bytes));
+    if(!localPopupPixels) return false;
+    if(f.read(reinterpret_cast<uint8_t*>(localPopupPixels),bytes)!=bytes) { releaseLocalPopup(); return false; }
+  }
+  const uint16_t *pixel=localPopupPixels;
+  for(int y=0;y<LOCAL_POPUP_H;y++) for(int x=0;x<LOCAL_POPUP_W;x++,pixel++)
+    if(*pixel!=LOCAL_POPUP_KEY) display->drawPixel(LOCAL_POPUP_X+x,LOCAL_POPUP_Y+y,*pixel);
+  return true;
+}
+#endif
 #include "home_gym_sprite.h"
 #include "home_habitat_sprites.h"
 #include "biome_thumbnails.h"
@@ -1332,7 +1356,7 @@ void onTap(int16_t x, int16_t y) {
     bool back=localPage==4 ? (x>=99 && x<222 && y>=305 && y<345)
              : localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
-                           : (x>=154 && x<312 && y>=329 && y<372);
+                           : (x>=160 && x<306 && y>=304 && y<348);
     if(back) {
       if(LocalLink::open) LocalLink::stop();
       localOpponent.unload();
@@ -1389,9 +1413,9 @@ void onTap(int16_t x, int16_t y) {
         if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
         else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
       }
-    } else if(localPage==1 && x>=92 && x<374) {
-      if((y>=173 && y<239) || (y>=250 && y<317)) {
-        localDestination=y<239?2:3;
+    } else if(localPage==1 && x>=122 && x<344) {
+      if(y>=186 && y<304) {
+        localDestination=y<244?2:3;
         lobbySelection[0]=0;
         localPage=4;
         LocalLink::start();
@@ -2425,19 +2449,20 @@ void render() {
     drawTab(HOME_TAB_POKEDEX,sizeof(HOME_TAB_POKEDEX)/sizeof(HomeTabPixel),382,224);
     drawTab(HOME_TAB_SHINYDEX,sizeof(HOME_TAB_SHINYDEX)/sizeof(HomeTabPixel),0,224);
   }
+  if(localPage!=1) releaseLocalPopup();
   if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
   if(localPage==1) {
-    if(!drawArenaArt(gfx,"local",3)) {
-      gfx->fillRoundRect(69,112,328,278,16,C565(12,25,48));
+    if(!drawLocalPopup(gfx)) {
+      gfx->fillRoundRect(111,140,244,213,14,C565(12,25,48));
       gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      gfx->setCursor(173,130); gfx->print("MODE LOCAL");
-      gfx->fillRoundRect(92,173,282,66,10,C565(17,128,151));
-      gfx->setCursor(191,198); gfx->print("ECHANGE");
-      gfx->fillRoundRect(92,250,282,67,10,C565(180,45,57));
-      gfx->setCursor(197,275); gfx->print("COMBAT");
-      gfx->fillRoundRect(154,329,158,43,9,C565(68,88,111));
-      gfx->setCursor(197,343); gfx->print("FERMER");
+      gfx->setCursor(173,158); gfx->print("MODE LOCAL");
+      gfx->fillRoundRect(127,190,212,50,8,C565(17,128,151));
+      gfx->setCursor(191,208); gfx->print("ECHANGE");
+      gfx->fillRoundRect(127,248,212,51,8,C565(180,45,57));
+      gfx->setCursor(197,266); gfx->print("COMBAT");
+      gfx->fillRoundRect(174,308,118,32,7,C565(68,88,111));
+      gfx->setCursor(197,317); gfx->print("FERMER");
     }
     gfx->flush(); return;
   }

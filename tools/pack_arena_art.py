@@ -73,13 +73,24 @@ with Image.open(root / "assets/design/local-lobby.png") as original:
               for r, g, b in zip(*[c.tobytes() for c in lobby.split()])]
     (out / "arena_local_2.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))
 
+# Popup : 1 pixel de l'image = 1 pixel de l'ecran. Memes dimensions que
+# LOCAL_POPUP_W/H dans TamaPoke.ino ; 0xF81F marque la transparence.
+POPUP_SIZE = (244, 241)
+POPUP_KEY = 0xF81F
 with Image.open(root / "assets/design/local-popup.png") as original:
-    popup = original.convert("RGBA").resize((233,233), Image.Resampling.BOX)
-    indexed = popup.convert("RGB").quantize(colors=255)
-    palette = indexed.getpalette()
-    palette = (palette+[0]*768)[:768]
-    colors = [(r>>3)<<11 | (g>>2)<<5 | (b>>3)
-              for r,g,b in zip(palette[::3],palette[1::3],palette[2::3])]
-    pixels = bytes(i if a>=128 else 255 for i,a in zip(indexed.tobytes(),popup.getchannel("A").tobytes()))
-    assert 255 in pixels and any(v!=255 for v in pixels)
-    (out / "arena_local_3.art").write_bytes(b"PTT1"+struct.pack("<256H",*colors)+pixels)
+    popup = original.convert("RGBA")
+    solid = popup.getchannel("A").point(lambda v: 255 if v >= 128 else 0)
+    # Retire les filaments laisses par le detourage autour du cadre.
+    solid = solid.filter(ImageFilter.MinFilter(13)).filter(ImageFilter.MaxFilter(13))
+    box = solid.getbbox()
+    flat = Image.new("RGB", popup.size, (5, 12, 35))
+    flat.paste(popup.convert("RGB"), mask=solid)
+    flat = flat.crop(box).resize(POPUP_SIZE, Image.Resampling.LANCZOS)
+    mask = solid.crop(box).resize(POPUP_SIZE, Image.Resampling.BOX)
+    pixels = []
+    for r, g, b, a in zip(*[c.tobytes() for c in flat.split()], mask.tobytes()):
+        color = (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+        pixels.append(POPUP_KEY if a < 128 else color if color != POPUP_KEY else 0xF81E)
+    assert POPUP_KEY in pixels and any(v != POPUP_KEY for v in pixels)
+    (out / "arena_local_3.art").write_bytes(
+        b"PTT2" + struct.pack(f"<HH{len(pixels)}H", *POPUP_SIZE, *pixels))

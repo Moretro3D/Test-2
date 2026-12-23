@@ -31,7 +31,8 @@ with (root / "web/sprites.pak").open("rb") as pack:
         data = pack.read(size)
         assert data == (root / "tools/sdcard" / name).read_bytes(), name
         if name=="backgrounds/arena_local_3.art":
-            assert data[:4]==b"PTT1" and size==4+512+233**2 and 255 in data[516:], name
+            assert data[:8]==b"PTT2"+struct.pack("<HH",244,241) and size==8+2*244*241, name
+            assert struct.pack("<H",0xF81F)==data[8:10], name
         elif name.startswith("backgrounds/arena_local_"):
             assert data[:4] == b"PTF1" and size == 4 + 2*466*466, name
         elif any(kind in name for kind in ("leader_", "badge32_", "badge64_")):
