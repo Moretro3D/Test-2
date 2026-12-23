@@ -72,7 +72,7 @@ else:
         if not rel:
             errors.append("manifest: part sans path")
             continue
-        require(web / rel, f"firmware {rel}", 512)
+        require(web / rel.split("?")[0], f"firmware {rel}", 512)
 
 if index_path.is_file():
     html = index_path.read_text(encoding="utf-8", errors="replace")

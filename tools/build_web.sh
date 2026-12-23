@@ -26,6 +26,12 @@ cp "$ROOT/TamaPoke.ino" "$SKETCH/TamaPoke.ino"
 cp "$ROOT"/*.cpp "$SKETCH/" 2>/dev/null || true
 cp "$ROOT"/*.h   "$SKETCH/" 2>/dev/null || true
 
+BUILD_ID="${GITHUB_SHA:-}"
+BUILD_ID="${BUILD_ID:0:7}"
+if [[ -n "$BUILD_ID" ]]; then
+  printf '#pragma once\n#define POKETAMA_BUILD "%s"\n' "$BUILD_ID" > "$SKETCH/build_id.h"
+fi
+
 echo "Compilation..."
 TEST_FLAGS=()
 if [[ "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
@@ -42,6 +48,15 @@ cp "$BUILD/TamaPoke.ino.bootloader.bin" "$ROOT/web/firmware/poketama-$VERSION-bo
 cp "$BUILD/TamaPoke.ino.partitions.bin" "$ROOT/web/firmware/poketama-$VERSION-partitions.bin"
 cp "$BUILD/boot_app0.bin" "$ROOT/web/firmware/poketama-$VERSION-boot_app0.bin"
 cp "$BUILD/TamaPoke.ino.bin" "$ROOT/web/firmware/poketama-$VERSION-app.bin"
+
+# Une adresse differente a chaque compilation : le navigateur ne peut plus
+# reinstaller un ancien firmware garde en cache.
+if [[ -n "$BUILD_ID" && "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
+  sed -i "s/\.bin\"/.bin?b=$BUILD_ID\"/" "$ROOT/web/manifest.json"
+  sed -i "s/manifest\.json?v=1\.51\.5-moretro3d-v13/&\&b=$BUILD_ID/; s|<div class=\"version\">PokeTama V13</div>|&<div class=\"version\">Build $BUILD_ID</div>|" "$ROOT/web/index.html"
+  grep -q "app.bin?b=$BUILD_ID" "$ROOT/web/manifest.json"
+  grep -q "v13&b=$BUILD_ID" "$ROOT/web/index.html"
+fi
 
 echo "Firmware OK."
 ls -lh "$ROOT/web/firmware/poketama-$VERSION-app.bin"

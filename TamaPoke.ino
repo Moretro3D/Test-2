@@ -28,6 +28,7 @@
 #include "audio.h"
 #include "battle.h"
 #include "brand_logo.h"
+#include "build_id.h"
 #include "battle_ball_icon.h"
 #include "local_link.h"
 #ifdef POKETAMA_LOCAL_PLAY
@@ -566,6 +567,10 @@ static void drawBrandPage(uint16_t *screen) {
   label("PokeTama",CX-70,284,3,UI_WHITE);
   label("Moretro3D",CX-79,326,3,C565(0xff,0x3b,0x45));
   label("V14",CX-18,366,2,C565(0x61,0xda,0xf2));
+#ifdef POKETAMA_LOCAL_PLAY
+  // Version de test : numero affiche aussi sur la page d'installation.
+  label(POKETAMA_BUILD,CX-int(strlen(POKETAMA_BUILD))*6,392,2,UI_WHITE);
+#endif
 }
 
 // Joue l'ouverture dans la foret et laisse la page de marque a l'ecran. Sans
@@ -602,7 +607,7 @@ void setup() {
   // monitor serie abierto en el host (el bufer TX del USB CDC se llena
   // y nadie lo vacia) -> con timeout 0 los mensajes se descartan
   Serial.setTxTimeoutMs(0);
-  Serial.printf("TamaPoke fw v%s\n", FW_VERSION);
+  Serial.printf("TamaPoke fw v%s build %s\n", FW_VERSION, POKETAMA_BUILD);
   loadLang();  // idioma guardado (ES por defecto)
   Wire.begin(IIC_SDA, IIC_SCL);
   // CST9217 (tactil), AXP2101 (PMU) y PCF85063 (RTC) comparten este bus I2C.
