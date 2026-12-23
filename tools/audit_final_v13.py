@@ -408,11 +408,10 @@ ok("PAL[0]" not in battle_bases and "RLE[0]" not in battle_bases,
    "aucune palette de sol vide incompatible avec le compilateur")
 ok("void drawBattlePmd" in ino and "visibleW" in ino and
    "uint8_t fi=0" in ino and
-   "visibleW*target/maxDim" in ino and "visibleH*target/maxDim" in ino and
-   "Rééchantillonnage nearest-neighbour" in ino and
+   ino.count("battleZoom(dex,visibleW,visibleH,target,scene)") == 2 and
    "void drawBattleThumb" in ino and
-   "drawBattleThumb(th,battleDex,354,190,84,false,false)" in ino and
-   "drawBattleThumb(th,playerDex,110,302,104,true,false)" in ino and
+   "drawBattleThumb(th,battleDex,354,190,84,false,false,true)" in ino and
+   "drawBattleThumb(th,playerDex,110,302,104,true,false,true)" in ino and
    (ROOT/"tools/audit_battle_sprite_sizes.py").exists() and
    "drawBattlePmd(wildPmd, battleDex, 354, 190, 84" in ino and
    "drawBattlePmd(pmd, playerDex, 110, 302, 104" in ino,
@@ -530,15 +529,11 @@ ok("#define SPRITE_AUDIT_BUILD 0" in ino and
    'gfx->print("JOUEUR")' not in ino and 'gfx->print("ADVERSAIRE")' not in ino,
    "mode test 386 retire sans effacer les Pokemon obtenus")
 layout=(ROOT/"battle_sprite_layout.h").read_text(encoding="utf-8")
-ok("BattleSpriteLayout BATTLE_SPRITE_LAYOUT[386]" in layout and
-   "uint8_t scale" in layout and "playerScale" not in layout and "enemyScale" not in layout and
-   ino.count("pokemonSpriteScale(dex)") == 4,
-   "taille individuelle unique pour 386 Pokemon sur choix accueil fiche et combat")
-ok("if (dex == 144 || dex == 145 || dex == 146 || dex == 248 || dex == 382)" in layout and
-   "BattleSpriteLayout enlarged130 = {130," in layout and
-   "if ((dex == 144 || dex == 145 || dex == 146 || dex == 248 || dex == 382) && visibleMax > 0)" in ino and
-   "drawW = max(1, a.w * targetDim / visibleMax)" in ino,
-   "cinq Pokemon dont les oiseaux legendaires a 130 pour cent sans blocage PMD")
+ok("POKEMON_SIZE_PERCENT[386]" in layout and "drawSpriteZoom" in layout and
+   ino.count("pokemonZoom(dex,") == 6 and "pokemonSpriteScale" not in ino,
+   "taille Pokedex unique pour les 386 Pokemon sur choix accueil fiche et combat")
+ok("dex == 144" not in layout and "dex == 144 ||" not in ino,
+   "aucune exception de taille codee en dur")
 ok("spriteSizePercent" not in ino and "battleAuditScalePercent" not in ino and
    "pokemonVisualScalePercent" not in ino and "pokemon_visual_scale.h" not in ino,
    "anciens coefficients et exceptions de taille entierement retires")

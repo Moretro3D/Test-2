@@ -2169,19 +2169,12 @@ void drawStarterThumbCentered(const uint8_t *b, int16_t dex, int cx, int cy, int
   int visibleW=maxX-minX+1, visibleH=maxY-minY+1;
   // La fiche starter doit respirer sur l'ecran rond : taille volontairement
   // plus sobre que l'accueil et le combat.
-  int target=145*pokemonSpriteScale(dex)/100;
-  int scale=min(maxSize, target/max(visibleW,visibleH));
-  if (scale < 2) scale=2;
-  int x0=cx-visibleW*scale/2-minX*scale;
-  int y0=cy-visibleH*scale/2-minY*scale;
-  for (uint8_t y=0; y<h; y++) {
-    for (uint8_t x=0; x<w; x++) {
-      uint8_t idx=data[(uint16_t)y*w+x];
-      if (idx==0xFF || idx>=n) continue;
-      uint16_t color=(uint16_t)pal[idx*2] | ((uint16_t)pal[idx*2+1]<<8);
-      gfx->fillRect(x0+x*scale,y0+y*scale,scale,scale,color);
-    }
-  }
+  const bool large=maxSize>2;  // apercu du starter, sinon case 64x64 de la Boite
+  int zoom=pokemonZoom(dex,visibleW,visibleH,large?150:46,large?170:58,large?150:54);
+  uint16_t colors[256];
+  memcpy(colors,pal,n*2);
+  drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minX,minY,visibleW,visibleH},colors,
+                 cx-visibleW*zoom/512,cy-visibleH*zoom/512,zoom,false,0);
 }
 
 // Grand sprite du popup de la Boîte : conserve strictement les proportions et
@@ -4198,10 +4191,15 @@ void drawPetEvent() {
 }
 
 
-void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false) {
+// `scene` : vrai combat, ou la place permet de montrer les differences de taille.
+// Ailleurs (Boite, echange, arenes) l'image reste dans une case autour de target.
+static int battleZoom(int16_t dex, int visibleW, int visibleH, int target, bool scene) {
+  return scene ? pokemonZoom(dex,visibleW,visibleH,target,target*175/100,target*145/100)
+               : pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100);
+}
+void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false, bool scene=false) {
   const PmdAct &a=m.acts[PMD_IDLE];
   if (!a.frames) return;
-  // Bounding box visuel cible ~128px sur l'écran 466px.
   // En combat, une pose fixe garantit une silhouette et une taille strictement
   // stables. Les animations PMD continuent normalement sur l'accueil.
   uint8_t fi=0;
@@ -4218,29 +4216,12 @@ void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool
   }
   if (maxC<minC || maxR<minR) return;
   int visibleW=maxC-minC+1, visibleH=maxR-minR+1;
-  target=target*pokemonSpriteScale(dex)/100;
-  cx+=battleSpriteX(dex,playerSide);
-  groundY+=battleSpriteY(dex,playerSide);
-  int maxDim=max(visibleW,visibleH);
-  int drawW=max(1,visibleW*target/maxDim);
-  int drawH=max(1,visibleH*target/maxDim);
-  int x0=cx-drawW/2;
-  int y0=groundY-drawH;
-  // Rééchantillonnage nearest-neighbour : dimensions continues, pixels nets.
-  // Cela évite que 43 px passent brutalement de x2 à x1 (cas Lokhlass).
-  for (int dy=0;dy<drawH;dy++) {
-    int r=minR+(int)((uint32_t)dy*visibleH/drawH);
-    const uint8_t *row=fr+r*a.w;
-    for (int dx=0;dx<drawW;dx++) {
-      int c=minC+(int)((uint32_t)dx*visibleW/drawW);
-      uint8_t pi=row[c];
-      if (pi==0xFF) continue;
-      gfx->drawPixel(x0+dx,y0+dy,sil?INK_K:m.pal[pi]);
-    }
-  }
+  int zoom=battleZoom(dex,visibleW,visibleH,target,scene);
+  drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,fr,a.w,{minC,minR,visibleW,visibleH},m.pal,
+                 cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
 
-void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,bool playerSide,bool sil=false) {
+void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,bool playerSide,bool sil=false,bool scene=false) {
   uint8_t w=b[0],h=b[1],n=b[2];
   const uint8_t *pal=b+3;
   const uint8_t *data=pal+n*2;
@@ -4250,22 +4231,11 @@ void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,
   }
   if(maxC<minC||maxR<minR) return;
   int visibleW=maxC-minC+1,visibleH=maxR-minR+1;
-  target=target*pokemonSpriteScale(dex)/100;
-  cx+=battleSpriteX(dex,playerSide);
-  groundY+=battleSpriteY(dex,playerSide);
-  int maxDim=max(visibleW,visibleH);
-  int drawW=max(1,visibleW*target/maxDim),drawH=max(1,visibleH*target/maxDim);
-  int x0=cx-drawW/2,y0=groundY-drawH;
-  for(int dy=0;dy<drawH;dy++) {
-    int r=minR+(int)((uint32_t)dy*visibleH/drawH);
-    for(int dx=0;dx<drawW;dx++) {
-      int c=minC+(int)((uint32_t)dx*visibleW/drawW);
-      uint8_t pi=data[r*w+c];
-      if(pi==0xFF) continue;
-      uint16_t color=sil?INK_K:(uint16_t)(pal[pi*2]|(pal[pi*2+1]<<8));
-      gfx->drawPixel(x0+dx,y0+dy,color);
-    }
-  }
+  int zoom=battleZoom(dex,visibleW,visibleH,target,scene);
+  uint16_t colors[256];
+  memcpy(colors,pal,n*2);
+  drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minC,minR,visibleW,visibleH},colors,
+                 cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
 
 void drawBattleName(const char *name, uint8_t level, int x, int y, int maxW) {
@@ -4614,9 +4584,9 @@ static void renderLocalDuel() {
   };
   const uint16_t cyan=C565(94,219,239);
   if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
-    drawBattlePmd(pmd,own.dex,110,302,104,true,false);
+    drawBattlePmd(pmd,own.dex,110,302,104,true,false,true);
   if(own.target && localOpponent.loaded)
-    drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false);
+    drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false,true);
   if(joined) {
     char stats[44];
     snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
@@ -4874,21 +4844,21 @@ void renderBattle() {
   if(pet.isCaught(battleDex) && (battleCatchAnimPhase==0 || battleCatchAnimPhase>=3)) drawBattleCaughtBall(102,137);
   drawBattleStatusBar(pet.nick[0]?pet.nick:dexName(pet.speciesId),battlePlayer.level,playerSex,220,234,220,battleRun.playerHp,battleRun.playerMaxHp,nameColor);
 
-  // Sprites standardisés dans une boîte visuelle ~82 px, quelle que soit l'espèce.
+  // Taille propre a chaque espece, bornee a la place libre sur les plateformes.
   bool hideEnemy = battleCatchAnimPhase==2 || battleCatchAnimPhase==3 ||
                    (battleCatchAnimPhase==1 && millis()-battleCatchAnimStart>420UL);
   if(!hideEnemy) {
-    if (wildPmd.loaded) drawBattlePmd(wildPmd, battleDex, 354, 190, 84, false, false);
+    if (wildPmd.loaded) drawBattlePmd(wildPmd, battleDex, 354, 190, 84, false, false,true);
     else {
       const uint8_t *th=thumbs.get(battleDex);
-      if (th) drawBattleThumb(th,battleDex,354,190,84,false,false);
+      if (th) drawBattleThumb(th,battleDex,354,190,84,false,false,true);
     }
   }
   drawBattleShinyEntrance(354,146);
-  if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false);
+  if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false,true);
   else {
     const uint8_t *th=thumbs.get(playerDex);
-    if (th) drawBattleThumb(th,playerDex,110,302,104,true,false);
+    if (th) drawBattleThumb(th,playerDex,110,302,104,true,false,true);
   }
   drawBattleCatchAnimation();
 
@@ -8113,53 +8083,18 @@ void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   }
   int visibleW=maxC>=minC ? maxC-minC+1 : idle.w;
   int visibleH=maxR>=minR ? maxR-minR+1 : idle.h;
-  // Uniformite d'accueil : l'ancienne formule ne regardait que la hauteur.
-  // Un Pokemon large comme Kaiminus paraissait donc beaucoup plus gros. On
-  // borne maintenant la plus grande dimension de la silhouette visible.
-  // La même taille propre à l'espèce est utilisée sur accueil, fiche et combat.
-  int targetDim=170*pokemonSpriteScale(dex)/100;
-  int visibleMax=max(visibleW,visibleH);
-  // Ces grands Pokémon utilisent une échelle continue : l'arrondi et maxS
-  // masquaient autrement leur agrandissement de 30 %.
-  if ((dex == 144 || dex == 145 || dex == 146 || dex == 248 || dex == 382) && visibleMax > 0) {
-    uint8_t fi = pmdFrameAt(a, t, loop);
-    const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
-    int drawW = max(1, a.w * targetDim / visibleMax);
-    int drawH = max(1, a.h * targetDim / visibleMax);
-    if (drawH > 250) {
-      drawW = max(1, drawW * 250 / drawH);
-      drawH = 250;
-    }
-    int baseY = a.base ? a.base : a.h;
-    int x0 = cx - drawW / 2;
-    int y0 = groundY - baseY * drawH / a.h;
-    for (int dy = 0; dy < drawH; dy++) {
-      const uint8_t *row = fr + (uint32_t)(dy * a.h / drawH) * a.w;
-      for (int dx = 0; dx < drawW; dx++) {
-        uint8_t idx = row[dx * a.w / drawW];
-        if (idx != 0xFF) gfx->drawPixel(x0 + dx, y0 + dy, sil ? INK_K : m.pal[idx]);
-      }
-    }
-    return;
-  }
-  uint8_t sBase = visibleMax ? targetDim / visibleMax : 5;
-  if (sBase < 2) sBase = 2;
-  if (sBase > maxS) sBase = maxS;
-  uint8_t s = sBase;
-  while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)
+  // Meme taille relative que partout ailleurs, mesuree sur la pose Idle : le
+  // zoom ne change donc jamais d'une animation a l'autre. maxS distingue les
+  // petits cadres (3 : fiche et mini-jeu), le Pokedex (6) et l'accueil.
+  int zoom=maxS<=3 ? pokemonZoom(dex,visibleW,visibleH,95,196,128) :
+           maxS>=6 ? pokemonZoom(dex,visibleW,visibleH,132,250,180) :
+                     pokemonZoom(dex,visibleW,visibleH,132,230,200);
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
   // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones
   // con padding distinto (Hurt, Eat...) quedan todas a la misma altura de suelo
-  int x0 = cx - a.w * s / 2, y0 = groundY - (a.base ? a.base : a.h) * s;
-  for (int r = 0; r < a.h; r++) {
-    const uint8_t *row = fr + r * a.w;
-    for (int c = 0; c < a.w; c++) {
-      uint8_t idx = row[c];
-      if (idx == 0xFF) continue;
-      gfx->fillRect(x0 + c * s, y0 + r * s, s, s, sil ? INK_K : m.pal[idx]);
-    }
-  }
+  drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,fr,a.w,{0,0,a.w,a.h},m.pal,
+                 cx-a.w*zoom/512,groundY-(a.base?a.base:a.h)*zoom/256,zoom,sil,INK_K);
 }
 void drawPmdAct(uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil, uint8_t maxS) {
   drawPmdActM(pmd, actId, cx, groundY, t, loop, sil, maxS, pet.speciesId);
