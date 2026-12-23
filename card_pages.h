@@ -1,0 +1,334 @@
+#pragma once
+// Habillage commun des pages de la fiche : bandeau a la couleur du Pokemon,
+// cartes avec ombre, badges d'icones et jauges. Chaque couleur a sa version
+// claire et sombre ; aucun texte d'information n'est plus petit que la taille 2
+// sauf les libelles secondaires.
+
+enum CardIcon : uint8_t { IC_STAR, IC_HEART, IC_FLAME, IC_BERRY, IC_CLOCK, IC_SWORD, IC_SHIELD, IC_BOLT,
+                          IC_BALL, IC_SMILE, IC_LOCK, IC_CHECK, IC_GIFT, IC_FIST, IC_MEDAL, IC_BRUSH, IC_GRASS };
+static const uint16_t CARD_ICONS[][12] = {
+  {0x060,0x060,0x0F0,0x0F0,0xFFF,0x7FE,0x3FC,0x1F8,0x3FC,0x39C,0x70E,0x402},  // etoile
+  {0x000,0x30C,0x79E,0xFFF,0xFFF,0xFFF,0x7FE,0x3FC,0x1F8,0x0F0,0x060,0x000},  // coeur
+  {0x040,0x060,0x070,0x0F8,0x1F8,0x3FC,0x7FC,0x7BE,0x71E,0x71C,0x398,0x1F0},  // flamme
+  {0x018,0x030,0x26C,0x1F8,0x3FC,0x7FE,0x6FE,0x6FE,0x7FE,0x3FC,0x1F8,0x0F0},  // baie
+  {0x1F8,0x30C,0x606,0x463,0xC63,0xC63,0xC7B,0xC03,0x402,0x606,0x30C,0x1F8},  // horloge
+  {0x007,0x00F,0x01E,0x03C,0x078,0x0F0,0x9E0,0xDC0,0x780,0x700,0xF80,0xCC0},  // epee
+  {0xFFF,0xFFF,0xF9F,0xF9F,0xE07,0xF9F,0xF9F,0x79E,0x7FE,0x3FC,0x1F8,0x060},  // bouclier
+  {0x03E,0x07C,0x0F8,0x1F0,0x3FE,0x7FC,0x0F8,0x1F0,0x1E0,0x380,0x300,0x400},  // eclair
+  {0x1F8,0x7FE,0x7FE,0xFFF,0xF0F,0x069,0x969,0xF0F,0x801,0x402,0x606,0x1F8},  // ball
+  {0x1F8,0x7FE,0x7FE,0xF6F,0xF6F,0xFFF,0xDFB,0xCF3,0xE07,0x7FE,0x7FE,0x1F8},  // sourire
+  {0x0F0,0x198,0x30C,0x30C,0x30C,0x7FE,0x7FE,0x79E,0x79E,0x7FE,0x7FE,0x000},  // cadenas
+  {0x000,0x003,0x007,0x00E,0x01C,0xC38,0xE70,0x7E0,0x3C0,0x180,0x000,0x000},  // coche
+  {0x198,0x264,0x3FC,0xFFF,0xF9F,0xF9F,0x000,0x79E,0x79E,0x79E,0x79E,0x79E},  // cadeau
+  {0x000,0x1B0,0x6DA,0x6DA,0x7FE,0xFFE,0xFFE,0xFFE,0x7FE,0x3FC,0x3F8,0x3F8},  // poing
+  {0xE07,0x70E,0x39C,0x1F8,0x1F8,0x3FC,0x39C,0x30C,0x39C,0x3FC,0x1F8,0x0F0},  // medaille
+  {0x003,0x007,0x00E,0x01C,0x038,0x1F0,0x3E0,0x7E0,0x7C0,0xF80,0xF00,0xC00},  // pinceau
+  {0x040,0x064,0x26C,0x36C,0x1F8,0x9F9,0xDFB,0x7FE,0x3FC,0x3FC,0x1F8,0x1F8},  // herbe
+};
+static void cardIcon(int x, int y, uint8_t icon, uint8_t s, uint16_t c) {
+  for (int r = 0; r < 12; r++) for (int b = 0; b < 12; b++)
+    if (CARD_ICONS[icon][r] >> (11 - b) & 1) gfx->fillRect(x + b * s, y + r * s, s, s, c);
+}
+
+// ---- palette ----
+// Couleur du Pokemon ravivee : les accents d'origine sont un peu ternes.
+static uint16_t cardAccent() {
+  const uint16_t a = DEX_TBL[pet.speciesId].accent;
+  const int r = (a >> 11) << 3, g = (a >> 5 & 63) << 2, b = (a & 31) << 3, m = max(r, max(g, b)), low = min(r, min(g, b));
+  // Gris et beiges : on les garde tels quels, sinon le texte blanc disparait.
+  if (m < 1 || m >= 212 || low * 10 > m * 6) return a;
+  return C565(r * 212 / m, g * 212 / m, b * 212 / m);
+}
+// Teinte de fond d'une couleur, lisible dans les deux modes.
+static uint16_t cardTint(uint16_t c) { return lerp565(c, uiPanel(), darkMode ? 16 : 15, 18); }
+// Fond derriere un Pokemon : teinte claire, ou bleu nuit neutre en sombre.
+static uint16_t cardTile() { return darkMode ? C565(0x22,0x2d,0x48) : cardTint(cardAccent()); }
+// Accent assez lumineux pour ressortir sur le bleu nuit.
+static uint16_t cardGlow() {
+  const uint16_t a = cardAccent();
+  const int lum = ((a >> 11) * 8 * 3 + (a >> 5 & 63) * 4 * 6 + (a & 31) * 8) / 10;
+  return lum < 120 ? lerp565(a, UI_WHITE, 4, 10) : lerp565(a, UI_WHITE, 1, 10);
+}
+static uint16_t cardShadow() { return darkMode ? C565(0x04,0x06,0x0c) : C565(0xd6,0xd0,0xba); }
+static uint16_t cardSub() { return darkMode ? C565(0xa9,0xb4,0xcf) : C565(0x6a,0x68,0x74); }
+static uint16_t cardTrack() { return darkMode ? C565(0x2c,0x36,0x50) : C565(0xe6,0xe1,0xd0); }
+static uint16_t cardDeep(uint16_t c, int n) { return lerp565(c, darkMode ? C565(0x05,0x07,0x10) : C565(0x18,0x18,0x28), n, 10); }
+
+static void cardText(const char *t, int x, int y, uint8_t s, uint16_t c) {
+  gfx->setTextSize(s); gfx->setTextColor(c); gfx->setCursor(x, y); gfx->print(t);
+}
+static void cardTextC(const char *t, int cx, int y, uint8_t s, uint16_t c) { cardText(t, cx - (int)strlen(t) * 3 * s, y, s, c); }
+static void cardTextR(const char *t, int rx, int y, uint8_t s, uint16_t c) { cardText(t, rx - (int)strlen(t) * 6 * s, y, s, c); }
+static uint8_t cardFit(const char *t, int w, uint8_t big) {
+  while (big > 1 && (int)strlen(t) * 6 * big > w) big--;
+  return big;
+}
+
+static void cardPanel(int x, int y, int w, int h, uint16_t edge) {
+  gfx->fillRoundRect(x, y + 4, w, h, 14, cardShadow());
+  gfx->fillRoundRect(x, y, w, h, 14, uiPanel());
+  gfx->drawRoundRect(x, y, w, h, 14, edge);
+}
+static void cardBadge(int x, int y, int size, uint8_t icon, uint16_t c) {
+  gfx->fillRoundRect(x, y, size, size, 9, c);
+  gfx->fillRoundRect(x + 3, y + 2, size - 6, 3, 1, lerp565(c, UI_WHITE, 4, 10));
+  const uint8_t s = size >= 34 ? 2 : 1;
+  cardIcon(x + (size - 12 * s) / 2, y + (size - 12 * s) / 2 + 1, icon, s, UI_WHITE);
+}
+static void cardGauge(int x, int y, int w, int h, int value, int maxValue, uint16_t c) {
+  gfx->fillRoundRect(x, y, w, h, h / 2, cardTrack());
+  int f = maxValue ? (int)((int32_t)w * (value > maxValue ? maxValue : value) / maxValue) : 0;
+  if (value > 0 && f < h) f = h;
+  if (f > 0) {
+    gfx->fillRoundRect(x, y, f, h, h / 2, c);
+    if (f > h && h >= 8) gfx->fillRoundRect(x + h / 2, y + 2, f - h, 2, 1, lerp565(c, UI_WHITE, 5, 10));
+  }
+}
+
+// Bandeau bombe a la couleur du Pokemon, avec une Ball en filigrane.
+static void cardHeader(const char *title, int depth) {
+  // Clair : bandeau colore. Sombre : bleu nuit souligne d'un trait lumineux.
+  const uint16_t top = darkMode ? uiPanel() : cardDeep(cardAccent(), 2), low = darkMode ? uiPanel2() : cardAccent();
+  const uint16_t mark = darkMode ? lerp565(uiPanel2(), cardAccent(), 5, 18) : lerp565(low, UI_WHITE, 2, 12);
+  for (int y = 0; y < depth + 16; y++) {
+    int half = 233;
+    if (y > depth) { float k = (y - depth) / 16.0f; half = (int)(233 * sqrtf(1.0f - k)); }
+    gfx->drawFastHLine(233 - half, y, half * 2, lerp565(top, low, y, depth + 16));
+  }
+  if (darkMode) for (int x = 0; x < 466; x++) {
+    const float k = (x - 233) / 233.0f;
+    gfx->drawFastVLine(x, depth + (int)(16 * (1.0f - k * k)) - 1, 3, cardGlow());
+  }
+  // Ball en filigrane, coupee au bord du bandeau.
+  for (int dy = -46; dy <= 46; dy++) for (int dx = -46; dx <= 46; dx++) {
+    const int q = dx * dx + dy * dy, y = 44 + dy;
+    const bool ring = (q <= 46 * 46 && q >= 39 * 39) || (q <= 16 * 16 && q >= 10 * 10) || (q > 16 * 16 && q < 39 * 39 && dy >= -3 && dy <= 3);
+    if (ring && y >= 0 && y < depth - 2) gfx->drawPixel(368 + dx, y, mark);
+  }
+  if (title) {
+    const uint8_t s = cardFit(title, 250, 3);
+    cardTextC(title, CX + 2, 38 + (3 - s) * 4 + 2, s, (darkMode ? cardShadow() : cardDeep(cardAccent(), 6)));
+    cardTextC(title, CX, 38 + (3 - s) * 4, s, UI_WHITE);
+  }
+}
+static void cardDots(uint8_t page, uint8_t count) {
+  int x = CX - (count - 1) * 7;
+  for (uint8_t i = 0; i < count; i++, x += 14)
+    if (i == page) gfx->fillRoundRect(x - 6, 413, 12, 7, 3, darkMode ? cardGlow() : cardAccent());
+    else gfx->fillCircle(x, 416, 2, cardSub());
+}
+static void cardNav() {
+  const uint16_t ink = uiInk();
+  cardPanel(76, 360, 52, 42, cardTrack()); cardTextC("<", 103, 371, 3, ink);
+  cardPanel(338, 360, 52, 42, cardTrack()); cardTextC(">", 365, 371, 3, ink);
+  if (darkMode) {
+    cardPanel(136, 360, 194, 42, cardGlow());
+    gfx->drawRoundRect(137, 361, 192, 40, 13, cardGlow());
+    cardTextC(T(S_LAN_BACK), CX, 374, 2, cardGlow());
+  } else {
+    gfx->fillRoundRect(136, 364, 194, 42, 14, cardDeep(cardAccent(), 5));
+    gfx->fillRoundRect(136, 360, 194, 42, 14, cardDeep(cardAccent(), 1));
+    cardTextC(T(S_LAN_BACK), CX, 374, 2, UI_WHITE);
+  }
+}
+static void cardTypeChip(int x, int y, uint8_t type) {
+  const char *t = battleTypeName(type); const int w = strlen(t) * 6 + 18;
+  gfx->fillRoundRect(x, y, w, 18, 9, UI_WHITE);
+  gfx->fillRoundRect(x + 1, y + 1, w - 2, 16, 8, battleTypeColor(type));
+  cardTextC(t, x + w / 2, y + 5, 1, uiContrastText(battleTypeColor(type)));
+}
+static void cardMini(int x, int y, int w, uint8_t icon, uint16_t c, const char *label, const char *value) {
+  cardPanel(x, y, w, 52, cardTrack());
+  cardBadge(x + 8, y + 8, 36, icon, c);
+  cardText(label, x + 52, y + 10, 1, cardSub());
+  cardText(value, x + 52, y + 25, cardFit(value, w - 58, 2), uiInk());
+}
+// Petite scene : ciel, sol et ombre sous le Pokemon.
+static void cardStage(int x, int y, int w, int h) {
+  const uint16_t a = cardAccent();
+  gfx->fillRoundRect(x, y + 4, w, h, 18, cardShadow());
+  gfx->fillRoundRect(x, y, w, h, 18, cardTile());
+  gfx->fillRoundRect(x + 4, y + h / 2, w - 8, h / 2 - 4, 14, darkMode ? C565(0x2e,0x3c,0x5e) : lerp565(a, uiPanel(), 11, 18));
+  gfx->drawRoundRect(x, y, w, h, 18, lerp565(a, uiPanel(), 6, 18));
+}
+static void cardGroundShadow(int cx, int y, int half) {
+  const uint16_t c = darkMode ? C565(0x0a,0x0e,0x1a) : cardDeep(lerp565(cardAccent(), uiPanel(), 9, 18), 4);
+  for (int r = -7; r <= 7; r++) { int k = (int)(half * sqrtf(1.0f - r * r / 64.0f)); gfx->drawFastHLine(cx - k, y + r, k * 2, c); }
+}
+
+// ---- pages ----
+void renderCardProfile() {
+  const DexEntry &d = DEX_TBL[pet.speciesId];
+  cardHeader(nullptr, 84);
+  char name[28]; snprintf(name, sizeof(name), "%s%s", pet.shiny ? "*" : "", pet.nick[0] ? pet.nick : dexName(pet.speciesId));
+  const uint8_t s = cardFit(name, 216, 3); const int y = 30 + (3 - s) * 4;
+  cardTextC(name, CX - 8 + 2, y + 2, s, (darkMode ? cardShadow() : cardDeep(cardAccent(), 6))); cardTextC(name, CX - 8, y, s, UI_WHITE);
+  cardIcon(CX - 8 + (int)strlen(name) * 3 * s + 8, 34, IC_BRUSH, 1, UI_WHITE);  // toucher le nom : renommer
+  const int w1 = strlen(battleTypeName(d.type1)) * 6 + 18;
+  const int w2 = d.type2 ? strlen(battleTypeName(d.type2)) * 6 + 18 : 0;
+  int x = CX - (w1 + (w2 ? w2 + 6 : 0)) / 2;
+  cardTypeChip(x, 64, d.type1); if (w2) cardTypeChip(x + w1 + 6, 64, d.type2);
+
+  cardStage(50, 112, 204, 172);
+  cardGroundShadow(152, 236, 46);
+  drawCollectionFrame(152, 194, 72, pet.collectionFrame);
+  if (pmd.loaded) drawPmdAct(PMD_IDLE, 152, 238, millis(), true, false, 3);
+
+  char v[24];
+  snprintf(v, sizeof(v), T(S_LVL_FMT), pet.level()); cardMini(264, 112, 152, IC_STAR, C565(0xe8,0xa2,0x2c), T(S_PROGRESS), v);
+  snprintf(v, sizeof(v), "%u/100", pet.bond);        cardMini(264, 172, 152, IC_HEART, C565(0xd8,0x4c,0x7c), T(S_VIN), v);
+  snprintf(v, sizeof(v), "%u / %u", pet.streak, pet.bestStreak); cardMini(264, 232, 152, IC_FLAME, C565(0xe6,0x5c,0x30), "SERIE / MAX", v);
+
+  const uint16_t berryC = !pet.berryKnown ? C565(0x86,0x8c,0x9c) : pet.lovesBerry(0) ? C565(0xd8,0x40,0x44) : pet.lovesBerry(1) ? C565(0x3c,0x74,0xd0) : C565(0x44,0xa0,0x58);
+  const char *berry = !pet.berryKnown ? T(S_BERRY_UNK) : pet.lovesBerry(0) ? T(S_BERRY_RED) : pet.lovesBerry(1) ? T(S_BERRY_BLUE) : T(S_BERRY_GREEN);
+  cardMini(60, 296, 184, IC_BERRY, berryC, tr6("FAVORITA","FAVOURITE","PREFEREE","LIEBLING","PREFERITA","FAVORITA"), berry);
+  snprintf(v, sizeof(v), pet.ageMinutes / 1440 == 1 ? tr6("%lu dia","%lu day","%lu jour","%lu Tag","%lu giorno","%lu dia") : tr6("%lu dias","%lu days","%lu jours","%lu Tage","%lu giorni","%lu dias"), (unsigned long)(pet.ageMinutes / 1440));
+  cardMini(252, 296, 154, IC_CLOCK, C565(0x4c,0x86,0xc4), tr6("EDAD","AGE","AGE","ALTER","ETA","IDADE"), v);
+}
+
+static void cardStatRow(int y, uint8_t icon, const char *label, uint16_t value, uint16_t c) {
+  cardPanel(52, y, 362, 41, cardTrack());
+  cardBadge(59, y + 3, 34, icon, c);
+  cardText(label, 104, y + 13, 2, uiInk());
+  cardGauge(152, y + 14, 192, 13, value, 260, c);
+  char n[8]; snprintf(n, sizeof(n), "%u", value); cardTextR(n, 402, y + 13, 2, uiInk());
+}
+static void cardButton(int y, const char *label, uint8_t icon, uint16_t c) {
+  gfx->fillRoundRect(96, y + 4, 274, 38, 13, cardDeep(c, 5));
+  gfx->fillRoundRect(96, y, 274, 38, 13, darkMode ? cardDeep(c, 2) : c);
+  const int w = strlen(label) * 12 + 34, x = CX - w / 2;
+  cardIcon(x, y + 7, icon, 2, UI_WHITE); cardText(label, x + 34, y + 12, 2, UI_WHITE);
+}
+void renderCardStats() {
+  cardHeader(T(S_BATTLE), 74);
+  cardStatRow(96, IC_FIST, T(S_STAT_ATK), pet.atkStat(), C565(0xe0,0x50,0x3c));
+  cardStatRow(143, IC_SHIELD, T(S_STAT_DEF), pet.defStat(), C565(0x40,0x82,0xcc));
+  cardStatRow(190, IC_BOLT, T(S_STAT_SPE), pet.speStat(), C565(0xe0,0x9c,0x24));
+  char v[18];
+  snprintf(v, sizeof(v), T(S_WL_FMT), pet.battleWins, pet.battleLosses); cardText(v, 58, 243, cardFit(v, 126, 2), cardSub());
+  snprintf(v, sizeof(v), T(S_BSTREAK_FMT), pet.battleStreak); cardTextC(v, CX + 14, 243, cardFit(v, 112, 2), cardSub());
+  snprintf(v, sizeof(v), T(S_BBEST_FMT), pet.bestBattleStreak); cardTextR(v, 408, 243, cardFit(v, 96, 2), cardSub());
+  cardButton(266, T(S_WILD_BATTLE), IC_GRASS, C565(0x3c,0x9c,0x60));
+  cardButton(312, T(S_TRAIN_STR), IC_FIST, C565(0xdc,0x4c,0x3a));
+}
+
+void renderCardPersonality() {
+  const PetPersonality p = pet.personality(); const uint16_t c = personalityColor(p);
+  cardHeader(T(S_PERSONALITY), 74);
+  cardPanel(50, 102, 366, 112, cardTrack());
+  gfx->fillRoundRect(58, 110, 104, 96, 12, cardTile());
+  cardGroundShadow(110, 194, 28);
+  if (pmd.loaded) drawPmdAct(PMD_IDLE, 110, 196, millis(), true, false, 2);
+  const char *n = T(personalityNameId(p)), *h = T(personalityHintId(p));
+  cardText(n, 178, 128, cardFit(n, 226, 3), darkMode ? lerp565(c, UI_WHITE, 3, 10) : cardDeep(c, 3));
+  gfx->fillRoundRect(178, 160, 40, 4, 2, c);
+  cardText(h, 178, 176, cardFit(h, 226, 2), cardSub());
+
+  cardPanel(50, 226, 366, 54, cardTrack());
+  cardText(T(S_VIN), 66, 234, 1, cardSub());
+  char v[12]; snprintf(v, sizeof(v), "%u/100", pet.bond); cardTextR(v, 402, 246, 2, uiInk());
+  for (int i = 0; i < 10; i++) cardIcon(66 + i * 25, 248, IC_HEART, 2, pet.bond > i * 10 ? C565(0xdc,0x4c,0x80) : cardTrack());
+  cardPanel(50, 290, 366, 54, cardTrack());
+  cardText(T(S_BAR_JOY), 66, 298, 1, cardSub());
+  snprintf(v, sizeof(v), "%u/100", pet.joy); cardTextR(v, 402, 310, 2, uiInk());
+  cardGauge(66, 314, 238, 14, pet.joy, 100, C565(0xe8,0xa2,0x2c));
+}
+
+static uint8_t dailyGoalIcon(uint8_t t) {
+  switch (t) {
+    case DAILY_GOAL_CARE: return IC_HEART; case DAILY_GOAL_PLAY: return IC_SMILE; case DAILY_GOAL_BATTLE: return IC_SWORD;
+    case DAILY_GOAL_CATCH: return IC_BALL; case DAILY_GOAL_FEED: return IC_BERRY; case DAILY_GOAL_CLEAN: return IC_BRUSH;
+    default: return IC_STAR;
+  }
+}
+void drawDailyGoalRow(int y, uint8_t i) {
+  const uint8_t type = pet.dailyGoalType[i], target = pet.dailyGoalTarget(type);
+  const uint8_t progress = pet.dailyGoalProgress[i] > target ? target : pet.dailyGoalProgress[i];
+  const bool done = pet.dailyGoalComplete(i);
+  const uint16_t c = dailyGoalColor(type), ok = C565(0x40,0xa4,0x5c);
+  cardPanel(48, y, 370, 58, done ? ok : cardTrack());
+  if (done) gfx->fillRoundRect(49, y + 1, 368, 56, 13, cardTint(ok));
+  cardBadge(57, y + 10, 38, dailyGoalIcon(type), c);
+  const char *label = type == DAILY_GOAL_FEED ? tr6("ALIMENTAR","FEED","NOURRIR","FUETTERN","NUTRIRE","ALIMENTAR") : T(dailyGoalLabelId(type));
+  cardText(label, 108, y + 12, 2, uiInk());
+  if (done) { gfx->fillCircle(388, y + 21, 13, ok); cardIcon(382, y + 15, IC_CHECK, 1, UI_WHITE); cardTextR(T(S_DONE), 368, y + 12, 2, darkMode ? lerp565(ok, UI_WHITE, 4, 10) : cardDeep(ok, 3)); }
+  else { char v[12]; snprintf(v, sizeof(v), "%u/%u", progress, target); cardTextR(v, 402, y + 12, 2, uiInk()); }
+  cardGauge(108, y + 38, 294, 10, progress, target, done ? ok : c);
+}
+void renderCardDaily() {
+  pet.ensureDailyGoals();
+  cardHeader(T(S_DAILY), 78);
+  cardTextC(T(dayPhaseTextId(currentDayPhase())), CX, 67, 2, UI_WHITE);
+  const uint16_t gold = C565(0xe8,0xa2,0x2c);
+  gfx->fillRoundRect(76, 99, 314, 30, 15, darkMode ? uiPanel() : cardTint(gold)); gfx->drawRoundRect(76, 99, 314, 30, 15, gold);
+  cardIcon(92, 108, IC_GIFT, 1, darkMode ? gold : cardDeep(gold, 5));
+  char v[40]; snprintf(v, sizeof(v), "%s  +1", T(dailyRewardLabelId(pet.dailyRewardItem())));
+  cardTextC(v, CX + 8, 107, 2, uiInk());
+  for (uint8_t i = 0; i < DAILY_GOAL_COUNT; i++) drawDailyGoalRow(136 + i * 69, i);
+}
+
+void renderCardMedals() {
+  int got = 0; for (int i = 0; i < MED_COUNT; i++) if (pet.hasMedal(1 << i)) got++;
+  char h[24]; snprintf(h, sizeof(h), T(S_MEDALS_FMT), got, MED_COUNT);
+  cardHeader(h, 74);
+  const uint16_t gold = C565(0xec,0xac,0x2c);
+  for (int i = 0; i < MED_COUNT; i++) {
+    const bool on = pet.hasMedal(1 << i); const int x = 40 + (i % 2) * 196, y = 102 + (i / 2) * 62;
+    cardPanel(x, y, 190, 52, on ? gold : cardTrack());
+    const int cx = x + 28, cy = y + 26;
+    if (on) {
+      gfx->fillCircle(cx, cy, 19, cardDeep(gold, 3)); gfx->fillCircle(cx, cy, 17, gold); gfx->fillCircle(cx, cy, 13, lerp565(gold, UI_WHITE, 4, 10));
+      cardIcon(cx - 6, cy - 6, IC_STAR, 1, cardDeep(gold, 4));
+    } else { gfx->fillCircle(cx, cy, 19, cardTrack()); cardIcon(cx - 6, cy - 6, IC_LOCK, 1, cardSub()); }
+    // Libelle long : coupe sur deux lignes au dernier espace qui tient.
+    char line[32]; snprintf(line, sizeof(line), "%s", medalDesc(i));
+    const uint16_t ink = on ? uiInk() : cardSub();
+    char *cut = nullptr;
+    if ((int)strlen(line) * 12 > 134) for (char *q = line; *q; q++) if (*q == ' ' && (q - line) * 12 <= 134) cut = q;
+    if (cut) { *cut = 0; cardText(line, x + 52, y + 9, 2, ink); cardText(cut + 1, x + 52, y + 28, cardFit(cut + 1, 134, 2), ink); }
+    else { const uint8_t s = cardFit(line, 134, 2); cardText(line, x + 52, y + 26 - 4 * s, s, ink); }
+  }
+}
+
+void renderCardProgress() {
+  const DexEntry &d = DEX_TBL[pet.speciesId];
+  const bool top = pet.level() >= MAX_LEVEL;
+  const uint8_t into = top ? MINUTES_PER_LEVEL : pet.ageMinutes % MINUTES_PER_LEVEL;
+  const uint16_t c = darkMode ? cardGlow() : cardAccent();
+  cardHeader(T(S_PROGRESS), 74);
+  // Anneau de niveau : il se remplit jusqu'au niveau suivant.
+  const int cx = 134, cy = 184; const int lit = 60 * into / MINUTES_PER_LEVEL;
+  gfx->fillCircle(cx, cy + 4, 76, cardShadow()); gfx->fillCircle(cx, cy, 76, uiPanel());
+  for (int i = 0; i < 60; i++) {
+    const float a = i * (float)PI / 30.0f - (float)PI / 2.0f;
+    gfx->fillCircle(cx + (int)roundf(cosf(a) * 64), cy + (int)roundf(sinf(a) * 64), i < lit ? 6 : 3, i < lit ? c : cardTrack());
+  }
+  char v[34]; cardTextC(tr6("NIVEL","LEVEL","NIVEAU","LEVEL","LIVELLO","NIVEL"), cx, cy - 34, 1, cardSub());
+  snprintf(v, sizeof(v), "%u", pet.level()); cardTextC(v, cx, cy - 18, 5, uiInk());
+  cardPanel(224, 118, 188, 60, cardTrack()); cardBadge(232, 129, 38, IC_CLOCK, C565(0x4c,0x86,0xc4));
+  cardText(tr6("SIGUIENTE NIVEL","NEXT LEVEL","NIVEAU SUIVANT","NAECHSTES LEVEL","PROSSIMO LIVELLO","PROXIMO NIVEL"), 280, 130, 1, cardSub());
+  if (top) snprintf(v, sizeof(v), "MAX"); else snprintf(v, sizeof(v), "%u min", MINUTES_PER_LEVEL - into);
+  cardText(v, 280, 148, 2, uiInk());
+  cardPanel(224, 190, 188, 60, cardTrack()); cardBadge(232, 201, 38, IC_HEART, C565(0xd8,0x4c,0x7c));
+  cardText(T(S_VIN), 280, 202, 1, cardSub()); snprintf(v, sizeof(v), "%u/100", pet.bond); cardText(v, 280, 220, 2, uiInk());
+
+  // Evolution : forme actuelle -> silhouette de la suivante.
+  cardPanel(58, 272, 350, 76, cardTrack());
+  const uint8_t *me = (pet.shiny ? shinyThumbs : thumbs).get(pet.speciesId);
+  gfx->fillRoundRect(64, 280, 58, 60, 10, cardTile()); drawMiniature(me, 93, 310, 54, 2, false);
+  if (d.evolvesTo) {
+    gfx->fillRoundRect(344, 280, 58, 60, 10, cardTile());
+    if (pet.speciesId == DEX_EEVEE) cardTextC("?", 374, 296, 4, uiInk());  // forme au choix du joueur
+    else drawMiniature(thumbs.get(d.evolvesTo), 373, 310, 54, 2, !pet.isRegistered(d.evolvesTo));
+  }
+  const int tx = d.evolvesTo ? CX : 262, tw = d.evolvesTo ? 218 : 270;
+  cardTextC(T(S_EVO_LABEL), tx, 286, 1, cardSub());
+  uint16_t ec = uiInk();
+  if (!d.evolvesTo) snprintf(v, sizeof(v), "%s", T(S_FINAL_FORM));
+  else if (pet.level() >= d.evolveLevel) { snprintf(v, sizeof(v), "%s", T(S_EVO_READY)); ec = C565(0x40,0xa4,0x5c); }
+  else snprintf(v, sizeof(v), T(S_EVO_IN_FMT), d.evolveLevel - pet.level());
+  const uint8_t es = cardFit(v, tw, 2); cardTextC(v, tx, 302 + (2 - es) * 4, es, ec);
+  if (d.evolvesTo) {
+    const int gw = 176; cardGauge(CX - gw / 2, 326, gw, 9, pet.level(), d.evolveLevel, c);
+  }
+}

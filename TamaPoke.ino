@@ -6035,64 +6035,8 @@ void drawMedalBadge(int x, int y, int i) {
 }
 
 // Page 0 : fiche principale compacte, portrait a gauche et informations a droite.
-void renderCardProfile() {
-  const DexEntry &d = DEX_TBL[pet.speciesId];
-  const char *nm = pet.nick[0] ? pet.nick : dexName(pet.speciesId);
-  int nameLen=strlen(nm);
-  int nameSize=nameLen<=12?3:2;
-  gfx->setTextColor(d.accent);
-  gfx->setTextSize(nameSize);
-  gfx->setCursor(CX-nameLen*(nameSize==3?9:6),30);
-  if(pet.shiny) gfx->print("*");
-  gfx->print(nm);
+#include "card_pages.h"
 
-  const char *speciesName=dexName(pet.speciesId);
-  gfx->setTextColor(uiSub()); gfx->setTextSize(1);
-  gfx->setCursor(CX-(int)strlen(speciesName)*3,62); gfx->print(speciesName);
-  gfx->setCursor(CX-(int)strlen(T(S_RENAME_HINT))*3,76); gfx->print(T(S_RENAME_HINT));
-
-  // Portrait isole dans une carte : le sprite ne se melange plus aux valeurs.
-  gfx->fillRoundRect(54,94,220,166,18,uiPanel());
-  gfx->drawRoundRect(54,94,220,166,18,uiLine());
-  drawCollectionFrame(164,174,72,pet.collectionFrame);
-  if(pmd.loaded) drawPmdAct(PMD_IDLE,164,232,millis(),true,false,3);
-
-  // Niveau.
-  gfx->fillRoundRect(286,94,126,48,12,lerp565(d.accent,uiPanel(),2,5));
-  gfx->setTextColor(uiContrastText(lerp565(d.accent,uiPanel(),2,5))); gfx->setTextSize(1);
-  gfx->setCursor(300,104); gfx->print(T(S_PROGRESS));
-  char levelText[16]; snprintf(levelText,sizeof(levelText),T(S_LVL_FMT),pet.level());
-  gfx->setTextSize(2); gfx->setCursor(300,120); gfx->print(levelText);
-
-  // Lien.
-  gfx->fillRoundRect(286,150,126,48,12,uiPanel());
-  gfx->drawRoundRect(286,150,126,48,12,C565(0xd4,0x52,0x7e));
-  gfx->setTextColor(uiSub()); gfx->setTextSize(1); gfx->setCursor(300,160); gfx->print(T(S_VIN));
-  char bondText[12]; snprintf(bondText,sizeof(bondText),"%u/100",pet.bond);
-  gfx->setTextColor(uiInk()); gfx->setTextSize(2); gfx->setCursor(300,176); gfx->print(bondText);
-
-  // Serie actuelle et meilleur score de combat.
-  gfx->fillRoundRect(286,206,126,54,12,uiPanel());
-  gfx->drawRoundRect(286,206,126,54,12,UI_BAR_WARN);
-  gfx->setTextColor(uiSub()); gfx->setTextSize(1); gfx->setCursor(300,216); gfx->print("SERIE / MAX");
-  char streakText[14]; snprintf(streakText,sizeof(streakText),"%u / %u",pet.streak,pet.bestStreak);
-  gfx->setTextColor(uiInk()); gfx->setTextSize(2); gfx->setCursor(300,234); gfx->print(streakText);
-
-  const char *berry = !pet.berryKnown ? T(S_BERRY_UNK)
-                      : pet.lovesBerry(0) ? T(S_BERRY_RED)
-                      : pet.lovesBerry(1) ? T(S_BERRY_BLUE)
-                                          : T(S_BERRY_GREEN);
-  gfx->fillRoundRect(82,274,302,58,14,uiPanel());
-  gfx->drawRoundRect(82,274,302,58,14,uiLine());
-  static const char *const berryLabel[LANG_COUNT]={"BAYA","BERRY","BAIE","BEERE","BACCA","BAGA"};
-  gfx->setTextColor(uiSub()); gfx->setTextSize(1);
-  gfx->setCursor(98,286); gfx->print(berryLabel[gLang<LANG_COUNT?gLang:LANG_EN]);
-  gfx->setTextColor(uiInk()); gfx->setTextSize(2);
-  gfx->setCursor(98,304); gfx->print(berry);
-  char ageText[24]; snprintf(ageText,sizeof(ageText),T(S_AGE_DAYS_FMT),(unsigned long)(pet.ageMinutes/1440));
-  gfx->setTextColor(uiSub()); gfx->setTextSize(1);
-  gfx->setCursor(278,286); gfx->print(ageText);
-}
 
 StrId personalityNameId(PetPersonality p) {
   switch (p) {
@@ -6301,13 +6245,6 @@ void drawPersonalityRecord(int x,int y,const char *label,uint16_t val,uint16_t c
 }
 
 // Page Caractere : uniquement la personnalite et ses deux indicateurs.
-void renderCardPersonality() {
-  PetPersonality pers=pet.personality(); const char *title=T(S_PERSONALITY); const char *name=T(personalityNameId(pers)); const char *hint=T(personalityHintId(pers)); uint16_t col=personalityColor(pers);
-  gfx->setTextColor(uiInk()); gfx->setTextSize(3); gfx->setCursor(CX-strlen(title)*9,38); gfx->print(title);
-  gfx->fillRoundRect(62,78,342,70,16,col); gfx->setTextColor(uiContrastText(col)); int nts=(strlen(name)<=10)?3:2; gfx->setTextSize(nts); gfx->setCursor(CX-strlen(name)*(nts==3?9:6),nts==3?96:103); gfx->print(name); gfx->setTextSize(2); gfx->setCursor(CX-strlen(hint)*6,128); gfx->print(hint);
-  drawCardStat(180,T(S_VIN),pet.bond,100,C565(0xd4,0x52,0x7e));
-  drawCardStat(226,T(S_BAR_JOY),pet.joy,100,UI_BAR_WARN);
-}
 
 // Page dediee aux records : six cases larges dans la zone sure du cercle.
 void renderCardRecords() {
@@ -6364,59 +6301,8 @@ StrId dailyRewardLabelId(ExpeditionItem item) {
   }
 }
 
-void drawDailyGoalRow(int y, uint8_t idx) {
-  uint8_t type = pet.dailyGoalType[idx];
-  uint8_t target = pet.dailyGoalTarget(type);
-  uint8_t progress = pet.dailyGoalProgress[idx] > target ? target : pet.dailyGoalProgress[idx];
-  bool done = pet.dailyGoalComplete(idx);
-  uint16_t col = dailyGoalColor(type);
-  gfx->fillRoundRect(48, y, 370, 58, 14, done ? col : uiPanel());
-  gfx->drawRoundRect(48, y, 370, 58, 14, col);
-  gfx->setTextSize(2);
-  gfx->setTextColor(dailyTextColor());
-  gfx->setCursor(68, y + 11);
-  gfx->print(T(dailyGoalLabelId(type)));
-
-  char prog[12];
-  snprintf(prog, sizeof(prog), "%u/%u", progress, target);
-  const char *rightText = done ? T(S_DONE) : prog;
-  gfx->setCursor(397 - strlen(rightText) * 12, y + 11);
-  gfx->print(rightText);
-  gfx->fillRoundRect(68, y + 38, 326, 7, 3, uiLine());
-  int fill = target ? (326 * progress) / target : 0;
-  if (fill > 0) gfx->fillRoundRect(68, y + 38, fill, 7, 3, col);
-}
 
 // pagina 2: objetivos diarios
-void renderCardDaily() {
-  pet.ensureDailyGoals();
-  gfx->setTextColor(dailyTextColor());
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(T(S_DAILY)) * 9, 32);
-  gfx->print(T(S_DAILY));
-  const char *phase = T(dayPhaseTextId(currentDayPhase()));
-  gfx->setTextColor(dailyTextColor());
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(phase) * 6, 61);
-  gfx->print(phase);
-
-  ExpeditionItem reward = pet.dailyRewardItem();
-  gfx->fillRoundRect(48, 82, 370, 40, 12, uiPanel());
-  gfx->drawRoundRect(48, 82, 370, 40, 12, UI_BAR_WARN);
-  gfx->setTextColor(UI_BAR_WARN);
-  gfx->setTextSize(2);
-  gfx->setCursor(68, 94);
-  gfx->print(T(S_REWARD));
-  gfx->setTextColor(dailyTextColor());
-  gfx->setCursor(174, 94);
-  gfx->print(T(dailyRewardLabelId(reward)));
-  gfx->setCursor(372, 94);
-  gfx->print("+1");
-
-  for (uint8_t i = 0; i < DAILY_GOAL_COUNT; i++) {
-    drawDailyGoalRow(136 + i * 66, i);
-  }
-}
 
 #define BOX_ROWS 8
 
@@ -6687,122 +6573,11 @@ void renderCardBox() {
 }
 
 // pagina 3: combate (4 barras + botones)
-void renderCardStats() {
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(T(S_BATTLE)) * 9, 48);
-  gfx->print(T(S_BATTLE));
-
-  drawCardStat(102, T(S_STAT_ATK), pet.atkStat(), 260, UI_BAR_BAD);
-  drawCardStat(142, T(S_STAT_DEF), pet.defStat(), 260, 0x4C98);
-  drawCardStat(182, T(S_STAT_SPE), pet.speStat(), 260, UI_BAR_WARN);
-
-  char wl[20], bs[18], bb[16];
-  snprintf(wl, sizeof(wl), T(S_WL_FMT), pet.battleWins, pet.battleLosses);
-  snprintf(bs, sizeof(bs), T(S_BSTREAK_FMT), pet.battleStreak);
-  snprintf(bb, sizeof(bb), T(S_BBEST_FMT), pet.bestBattleStreak);
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(2);
-  gfx->setCursor(74, 226);
-  gfx->print(wl);
-  gfx->setCursor(210, 226);
-  gfx->print(bs);
-  gfx->setCursor(334, 226);
-  gfx->print(bb);
-
-  gfx->fillRoundRect(96, 264, 274, 40, 11, 0x4C98);
-  gfx->setTextColor(uiContrastText(0x4C98));
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(T(S_WILD_BATTLE)) * 6, 277);
-  gfx->print(T(S_WILD_BATTLE));
-
-  // boton: saco de entrenamiento de fuerza
-  gfx->fillRoundRect(96, 312, 274, 40, 11, UI_BAR_BAD);
-  gfx->setTextColor(uiContrastText(UI_BAR_BAD));
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(T(S_TRAIN_STR)) * 6, 325);
-  gfx->print(T(S_TRAIN_STR));
-}
 
 // pagina 2: medallas con etiqueta descriptiva
-void renderCardMedals() {
-  int got = 0;
-  for (int i = 0; i < MED_COUNT; i++)
-    if (pet.hasMedal(1 << i)) got++;
-  char head[20];
-  snprintf(head, sizeof(head), T(S_MEDALS_FMT), got, MED_COUNT);
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(head) * 9, 48);
-  gfx->print(head);
-
-  for (int i = 0; i < MED_COUNT; i++) {
-    int x = 42 + (i % 2) * 196, y = 104 + (i / 2) * 54;
-    bool g = pet.hasMedal(1 << i);
-    gfx->fillRoundRect(x, y, 186, 44, 10, g ? UI_BAR_OK : UI_TRACK);
-    gfx->setTextColor(g ? UI_BG_DAY : 0x8410);
-    gfx->setTextSize(2);
-    const char *desc = medalDesc(i);
-    gfx->setCursor(x + (186 - (int)strlen(desc) * 12) / 2, y + 14);
-    gfx->print(desc);
-  }
-}
 
 // pagina 3: progreso (nivel, evolucion, descuidos) — saca a la luz mecanicas
 // que antes eran invisibles (cuanto falta para subir/evolucionar y por que)
-void renderCardProgress() {
-  const DexEntry &d = DEX_TBL[pet.speciesId];
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(T(S_PROGRESS)) * 9, 44);
-  gfx->print(T(S_PROGRESS));
-
-  // nivel grande
-  char lv[10];
-  snprintf(lv, sizeof(lv), T(S_LVL_FMT), pet.level());
-  gfx->setTextSize(5);
-  gfx->setCursor(CX - strlen(lv) * 15, 86);
-  gfx->print(lv);
-
-  // barra de progreso al siguiente nivel (1 nivel = 60 min de juego)
-  bool maxLevel = pet.level() >= MAX_LEVEL;
-  uint8_t into = maxLevel ? MINUTES_PER_LEVEL : pet.ageMinutes % MINUTES_PER_LEVEL;
-  int bx = 93, bw = 280, by = 158, bh = 22;
-  gfx->fillRoundRect(bx, by, bw, bh, 6, UI_TRACK);
-  int fw = (bw - 4) * into / MINUTES_PER_LEVEL;
-  if (fw > 0) gfx->fillRoundRect(bx + 2, by + 2, fw, bh - 4, 5, UI_BAR_OK);
-  char nx[26];
-  if (maxLevel) snprintf(nx, sizeof(nx), "MAX");
-  else snprintf(nx, sizeof(nx), T(S_NEXT_LVL_FMT), MINUTES_PER_LEVEL - into, pet.level() + 1);
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(nx) * 6, by + 32);
-  gfx->print(nx);
-
-  // estado de evolucion
-  gfx->setTextColor(uiSub());
-  gfx->setCursor(CX - strlen(T(S_EVO_LABEL)) * 6, 230);
-  gfx->print(T(S_EVO_LABEL));
-  char evoBuf[28];
-  const char *evo;
-  uint16_t evoCol = darkMode ? UI_WHITE : UI_INK;
-  if (d.evolvesTo == 0) {
-    evo = T(S_FINAL_FORM);
-  } else {
-    int needed = d.evolveLevel;
-    if (pet.level() >= needed) {
-      evo = T(S_EVO_READY);
-      evoCol = UI_BAR_OK;
-    } else {
-      snprintf(evoBuf, sizeof(evoBuf), T(S_EVO_IN_FMT), needed - pet.level());
-      evo = evoBuf;
-    }
-  }
-  gfx->setTextColor(evoCol);
-  gfx->setCursor(CX - strlen(evo) * 6, 256);
-  gfx->print(evo);
-
-}
 
 StrId expeditionItemText(ExpeditionItem item) {
   switch (item) {
@@ -7372,28 +7147,8 @@ void renderCard() {
   else renderCardExpedition();
 
   // Pages remontées + vrai bouton RETOUR.
-  int navY = 360;
-  uint16_t navInk = cardPage == 5 ? dailyTextColor() : uiInk();
-  uint16_t navSub = cardPage == 5 ? dailyTextColor() : uiSub();
-  uint16_t prevCol = navInk;
-  uint16_t nextCol = navInk;
-  gfx->fillRoundRect(76, navY, 56, 42, 12, uiPanel());
-  gfx->drawRoundRect(76, navY, 56, 42, 12, prevCol);
-  gfx->fillRoundRect(334, navY, 56, 42, 12, uiPanel());
-  gfx->drawRoundRect(334, navY, 56, 42, 12, nextCol);
-  gfx->setTextSize(3);
-  gfx->setTextColor(prevCol);
-  gfx->setCursor(96, navY + 11); gfx->print("<");
-  gfx->setTextColor(nextCol);
-  gfx->setCursor(354, navY + 11); gfx->print(">");
-
-  gfx->fillRoundRect(136, navY, 194, 42, 12, uiPanel());
-  gfx->drawRoundRect(136, navY, 194, 42, 12, uiLine());
-  gfx->setTextColor(navInk);
-  gfx->setTextSize(2);
-  const char *cardBack=T(S_LAN_BACK);
-  gfx->setCursor(CX-(int)strlen(cardBack)*6,navY + 14);
-  gfx->print(cardBack);
+  cardNav();
+  cardDots(cardPage, CARD_COUNT);
   gfx->flush();
 }
 

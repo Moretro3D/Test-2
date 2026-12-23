@@ -3,7 +3,8 @@ from pathlib import Path
 import re, subprocess, sys, csv, wave, shutil, ast
 
 ROOT=Path(__file__).resolve().parents[1]
-ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")
+# Les pages de la fiche vivent dans card_pages.h, incluses dans le .ino.
+ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")+(ROOT/"card_pages.h").read_text(encoding="utf-8")
 dex=(ROOT/"dex.h").read_text(encoding="utf-8")
 battle=(ROOT/"battle.cpp").read_text(encoding="utf-8")
 battle_bases=(ROOT/"battle_bases.h").read_text(encoding="utf-8")
@@ -59,10 +60,10 @@ ok(all(goal in pet_h for goal in ("DAILY_GOAL_FEED", "DAILY_GOAL_CLEAN")) and
 ok("itemCounts[reward]++" in pet_cpp and
    "joy = clamp100((int)joy + 12)" in pet_cpp and
    "addBond(3)" in pet_cpp and
-   "gfx->print(T(dailyRewardLabelId(reward)))" in ino,
+   "T(dailyRewardLabelId(pet.dailyRewardItem()))" in ino,
    "lot quotidien visible avec objet, joie, energie et lien")
-ok("drawDailyGoalRow(136 + i * 66, i)" in ino and
-   "gfx->fillRoundRect(68, y + 38, 326, 7" in ino and
+ok("drawDailyGoalRow(136 + i * 69, i)" in ino and
+   "cardGauge(108, y + 38, 294, 10, progress, target" in ino and
    "gfx->print(idx + 1)" not in ino,
    "page Quotidien corrigee sans numeros de cases et progression elargie")
 ok("if (gameOpen && gameMode == 5) return 58;" in ino and
@@ -276,14 +277,14 @@ ok("light sleep" not in ino and "Sans erase garde save" not in ino and
    "ancienne aide technique et formulations incorrectes supprimees")
 
 # Fiche
-ok('const char *cardBack=T(S_LAN_BACK)' in ino, "bouton RETOUR fiche traduit")
+ok('cardTextC(T(S_LAN_BACK), CX, 374, 2' in ino and 'cardNav();' in ino, "bouton RETOUR fiche traduit")
 ok("#define CARD_COUNT 9" in ino and "renderCardKantoGyms" in ino and
    "else if (cardPage == 8) renderCardRecords()" not in ino and
    "KANTO_LEADER_DEX[8] = { 95, 121, 26, 45, 110, 65, 59, 112 }" in ino,
    "page Records retiree et huit arenes conservees")
-ok("gfx->fillRoundRect(54,94,220,166,18,uiPanel())" in ino and
-   "drawCollectionFrame(164,174,72,pet.collectionFrame)" in ino and
-   "SERIE / MAX" in ino and "berryLabel[LANG_COUNT]" in ino,
+ok("cardStage(50, 112, 204, 172)" in ino and
+   "drawCollectionFrame(152, 194, 72, pet.collectionFrame)" in ino and
+   "SERIE / MAX" in ino and "T(S_BERRY_UNK)" in ino,
    "fiche Pokemon reorganisee avec portrait et informations separees")
 ok("const char *title=johto?johtoArenaTitle():kantoArenaTitle()" in ino and
    ino.index("const char *title=johto?johtoArenaTitle():kantoArenaTitle()") > ino.index("if (kantoArenaDetail >= 0)") and
@@ -364,10 +365,10 @@ ok('drawArenaSprite("kanto","leader",index' in ino and
    (ROOT/"assets/design/champions-kanto-recolores-hd.png").exists() and
    (ROOT/"tools/prepare_kanto_leaders_hd.py").exists(),
    "huit sprites recolores des champions integres sans fond")
-ok('gfx->setCursor(96, navY + 11); gfx->print("<")' in ino and
-   'gfx->setCursor(354, navY + 11); gfx->print(">")' in ino and
-   'dotsX' not in ino,
-   "pagination fiche remplacee par deux fleches")
+ok('cardTextC("<", 103, 371, 3, ink)' in ino and
+   'cardTextC(">", 365, 371, 3, ink)' in ino and
+   'cardDots(cardPage, CARD_COUNT)' in ino,
+   "deux fleches et position de la page dans la fiche")
 ok('y >= cardNavY && y <= cardNavY + 58' in ino, "zone tactile RETOUR fiche")
 ok("cardPage == 0 && y >= 366 && y <= 398" not in ino, "ancienne zone cachée de cadre supprimée")
 
@@ -461,7 +462,7 @@ ok("x = 81 + col * 78, y = 109 + row * 74" in ino and
    "gfx->fillRect(0,350,466,116" not in ino,
    "grille Boite reduite et pagination sur le decor")
 ok("gfx->fillRect(0,350,466,116" not in ino and "gfx->fillRect(0,355,466,111,uiBg())" in ino and "gfx->fillRect(0,350,466,5,UI_INK)" in ino and
-   "int navY = 360" in ino,
+   "cardPanel(76, 360, 52, 42" in ino,
    "ligne fine et zone navigation sur fond clair/sombre du theme")
 ok("gfx->fillRoundRect(x, y, 70, 70, 10" in ino and
    "gfx->fillRoundRect(108,24,250,72,15" in ino and
@@ -627,7 +628,7 @@ ok("drawBattleHpInfo" in ino, "PV courant/max affichés")
 pet_h=(ROOT/"pet.h").read_text(encoding="utf-8")
 ok("#define MAX_LEVEL 100" in pet_h and
    "calculated > MAX_LEVEL ? MAX_LEVEL" in pet_h and
-   "if (maxLevel) snprintf(nx, sizeof(nx), \"MAX\")" in ino,
+   "if (top) snprintf(v, sizeof(v), \"MAX\")" in ino,
    "niveau reel plafonne a 100 et page Progres adaptee")
 ok("gfx->fillRect(0, 320, 466, 146" in ino and
    "gfx->fillRect(0,318,466,9,UI_INK)" in ino and
