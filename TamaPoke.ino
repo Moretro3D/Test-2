@@ -30,6 +30,14 @@
 #include "local_link.h"
 #ifdef POKETAMA_TEST_MENU
 static uint8_t localPage=0;
+static PmdMon localOpponent;
+static PmdMon localOffer;
+static uint8_t exchangeStage=0;
+static uint16_t exchangeDex=0;
+static bool exchangeShiny=false;
+static void renderLocalExchange();
+static void stepExchangeDex(int direction);
+static void renderLocalDuel();
 struct HomeTabPixel { uint8_t x,y; uint16_t color; };
 #include "home_tab_pixels.h"
 static bool homeTabHit(int x,int y,int left,int top) {
@@ -731,8 +739,12 @@ void loop() {
   uint32_t now = millis();
 #ifdef POKETAMA_TEST_MENU
   if(LocalLink::open) {
-    if(localPage<2 || screenOff) { LocalLink::stop(); localPage=0; }
-    else LocalLink::tick(now);
+    if(localPage<2 || screenOff) { LocalLink::stop(); localOpponent.unload(); localOffer.unload(); localPage=0; }
+    else if(LocalLink::tick(now)) {
+      if(LocalLink::joined && !localOpponent.loaded)
+        localOpponent.load(LocalLink::peerDuel.dex,LocalLink::peerDuel.shiny);
+      markUiDirty();
+    }
   }
 #endif
   uint32_t loopStart = now;
@@ -1272,14 +1284,36 @@ void startGameMenuChoice(uint8_t idx) {
 void onTap(int16_t x, int16_t y) {
 #ifdef POKETAMA_TEST_MENU
   if(localPage) {
-    bool back=localPage==2 ? (x>=173 && x<293 && y>=398 && y<434)
+    bool back=localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
                            : (x>=145 && x<=321 && y>=305 && y<=351);
     if(back) {
       if(LocalLink::open) LocalLink::stop();
+      localOpponent.unload();
+      localOffer.unload();
       localPage=localPage==1?0:1;
+    } else if(localPage==2 && y>=335 && y<385) {
+      if(exchangeStage==0 && x>=135 && x<=331) {
+        exchangeStage=1; exchangeDex=0; stepExchangeDex(1);
+      } else if(exchangeStage==1) {
+        if(x>=92 && x<142) stepExchangeDex(-1);
+        else if(x>=324 && x<374) stepExchangeDex(1);
+        else if(x>=151 && x<=315 && exchangeDex) {
+          exchangeStage=2;
+          LocalLink::start();
+          LocalLink::setupDuel(exchangeDex,1,exchangeShiny,true);
+        }
+      } else if(exchangeStage==2 && x>=135 && x<=331 && LocalLink::own.target && !LocalLink::lost) {
+        LocalLink::own.consent=1;
+      }
+    } else if(localPage==3 && x>=135 && x<=331 && y>=343 && y<389) {
+      if(LocalLink::joined) LocalLink::attack(millis());
+      else if(LocalLink::own.target && !LocalLink::lost) LocalLink::own.consent=1;
     } else if(localPage==1 && x>=106 && x<=360) {
-      if(y>=163 && y<213) { localPage=2; LocalLink::start(); }
-      else if(y>=232 && y<282) { localPage=3; LocalLink::start(); }
+      if(y>=163 && y<213) { localPage=2; exchangeStage=0; exchangeDex=0; }
+      else if(y>=232 && y<282) {
+        localPage=3; LocalLink::start();
+        LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
+      }
     }
     markUiDirty(); lockTouchBrief(); return;
   }
@@ -2302,24 +2336,8 @@ void render() {
     drawTab(HOME_TAB_POKEDEX,sizeof(HOME_TAB_POKEDEX)/sizeof(HomeTabPixel),382,224);
     drawTab(HOME_TAB_SHINYDEX,sizeof(HOME_TAB_SHINYDEX)/sizeof(HomeTabPixel),0,224);
   }
-  if(localPage==2) {
-    if (!drawArenaArt(gfx,"local",0)) {
-      gfx->fillScreen(C565(10,27,48));
-      gfx->setTextSize(2); gfx->setTextColor(C565(153,246,255));
-      gfx->setCursor(CX-78,48); gfx->print("ECHANGE LOCAL");
-    }
-    const char *status=!LocalLink::ready?"Radio indisponible":
-                       LocalLink::seen?"PokeTama detecte":"Recherche d'un PokeTama...";
-    gfx->fillRoundRect(100,332,266,46,9,C565(10,27,48));
-    gfx->drawRoundRect(100,332,266,46,9,C565(65,223,248));
-    gfx->setTextSize(1); gfx->setTextColor(C565(153,246,255));
-    gfx->setCursor(CX-strlen(status)*3,351); gfx->print(status);
-    gfx->fillRoundRect(173,398,120,36,8,C565(44,52,71));
-    gfx->drawRoundRect(173,398,120,36,8,C565(239,244,255));
-    gfx->setTextSize(2); gfx->setTextColor(C565(255,255,255));
-    gfx->setCursor(CX-36,408); gfx->print("Retour");
-    gfx->flush(); return;
-  }
+  if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
+  if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
   if(localPage) {
     if(localPage>=2) gfx->fillScreen(uiBg());
     gfx->fillRoundRect(89,96,288,260,16,uiPanel());
@@ -4309,6 +4327,97 @@ void biomeTap(int16_t x,int16_t y) {
     lockTouchBrief(); sfxPlay(SFX_MENU); return;
   }
 }
+
+#ifdef POKETAMA_TEST_MENU
+static void stepExchangeDex(int direction) {
+  int dex=exchangeDex?exchangeDex:(direction>0?0:1);
+  for(int i=0;i<386;i++) {
+    dex=(dex-1+direction+386)%386+1;
+    if(!pet.isCaught(dex)) continue;
+    exchangeDex=dex;
+    exchangeShiny=dex==pet.speciesId?pet.shiny:pet.isShinyRegistered(dex);
+    localOffer.load(dex,exchangeShiny);
+    return;
+  }
+}
+static void renderLocalExchange() {
+  using namespace LocalLink;
+  if(!drawArenaArt(gfx,"local",0)) gfx->fillScreen(C565(12,25,48));
+  const uint16_t cyan=C565(94,219,239);
+  auto tile=[&](int x,int y,int w,int h,const char *label) {
+    gfx->fillRoundRect(x,y,w,h,7,C565(12,24,44));
+    gfx->drawRoundRect(x,y,w,h,7,cyan);
+    gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
+    gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
+  };
+  if(exchangeStage==0) {
+    tile(112,302,242,27,"Apercu - sans transfert");
+    tile(135,335,196,50,"Lancer un echange");
+  } else if(exchangeStage==1) {
+    tile(100,302,266,27,exchangeDex?dexName(exchangeDex):"Aucun Pokemon dans la Boite");
+    tile(92,335,50,50,"<"); tile(324,335,50,50,">");
+    tile(151,335,164,50,"Choisir");
+    if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147,244,72,true,false);
+  } else {
+    uint32_t elapsed=millis()-actionAt;
+    unsigned progress=joined && !lost && elapsed>900?min(100UL,(unsigned long)(elapsed-900)/12):0;
+    int lift=progress<=50?int(progress):100-int(progress);
+    if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147+int(progress)*172/100,244-lift,72,true,false);
+    if(joined && localOpponent.loaded)
+      drawBattlePmd(localOpponent,peerDuel.dex,319-int(progress)*172/100,244-lift,72,false,false);
+    if(lost) tile(100,302,266,27,"Connexion perdue - aucun transfert");
+    else if(!ready) tile(100,302,266,27,"Radio indisponible");
+    else if(joined) tile(100,302,266,27,progress==100?"Apercu termine - Boite intacte":
+      progress?"Transition en cours...":"Les deux joueurs sont prets");
+    else {
+      char peer[40];
+      snprintf(peer,sizeof(peer),"PokeTama %04lX",static_cast<unsigned long>(own.target&0xffff));
+      tile(100,302,266,27,own.target?peer:"Recherche d'un PokeTama...");
+      if(own.target) tile(135,335,196,50,own.consent?"En attente de l'autre joueur":"OK - voir l'animation");
+    }
+  }
+  tile(173,398,120,36,"Retour");
+}
+
+static void renderLocalDuel() {
+  using namespace LocalLink;
+  bool art=drawArenaArt(gfx,"local",1);
+  if(!art) {
+    gfx->fillScreen(C565(12,25,48));
+    gfx->fillRoundRect(47,296,126,14,7,C565(42,72,97));
+    gfx->fillRoundRect(305,184,98,12,6,C565(42,72,97));
+  }
+  auto panelText=[](int x,int y,int w,int h,const char *label,uint16_t edge) {
+    gfx->fillRoundRect(x,y,w,h,8,C565(12,24,44));
+    gfx->drawRoundRect(x,y,w,h,8,edge);
+    gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
+    gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
+  };
+  const uint16_t cyan=C565(94,219,239);
+  if(joined) {
+    if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false);
+    if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
+      drawBattlePmd(pmd,own.dex,110,302,104,true,false);
+    char stats[44];
+    snprintf(stats,sizeof(stats),"%.14s  %u/%u PV",dexName(peerDuel.dex),unsigned(theirHp),unsigned(maxHp(peerDuel.level)));
+    panelText(72,73,170,28,stats,cyan);
+    snprintf(stats,sizeof(stats),"%.14s  %u/%u PV",dexName(own.dex),unsigned(myHp),unsigned(maxHp(own.level)));
+    panelText(224,248,172,28,stats,cyan);
+  }
+  bool active=joined && myHp && theirHp && !lost;
+  bool anim=active && turn>1 && millis()-actionAt<1050;
+  const char *status=!ready?"Radio indisponible":lost?"Connexion perdue":
+    !joined?(own.target?(own.consent?"En attente de l'autre joueur":"Adversaire detecte"):"Recherche d'un PokeTama..."):
+    !myHp?"Defaite":!theirHp?"Victoire":
+    anim?(myTurn()?"Attaque ennemie en cours...":"Ton attaque est en cours..."):
+    myTurn()?"A toi de jouer":"Tour de l'adversaire";
+  panelText(99,308,268,30,status,cyan);
+  if(active || (ready && !joined && own.target && !lost))
+    panelText(135,343,196,46,joined?"Attaquer":"Pret",
+              (joined?canAttack(millis()):!own.consent)?cyan:C565(79,98,120));
+  panelText(173,398,120,36,"Retour",C565(176,192,209));
+}
+#endif
 
 uint8_t battleGroundStyleFor(uint8_t type1,uint8_t type2) {
   // Priorité stable pour les doubles types : l'élément du Pokémon garde son

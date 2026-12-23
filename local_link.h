@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include <esp_system.h>
 #include <atomic>
 #include <cstring>
 
@@ -13,19 +14,70 @@ inline uint32_t lastSend=0,lastPeer=0;
 inline bool seen=false;
 inline constexpr uint8_t hello[]={0x50,0x54,0x4c,0x4b,1};
 inline constexpr uint8_t broadcast[]={255,255,255,255,255,255};
+struct DuelPacket {
+  uint32_t magic, id, target;
+  uint16_t dex, move;
+  uint8_t level, shiny, consent, reserved;
+};
+inline constexpr uint32_t duelMagic=0x324C4450;
+inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
+inline DuelPacket inbox{}, peerDuel{}, own{};
+inline bool pending=false, duel=false, joined=false, lost=false;
+inline uint16_t turn=1, myHp=0, theirHp=0;
+inline uint32_t actionAt=0, duelLast=0;
+inline uint16_t maxHp(uint8_t level) { return 45+level*2; }
+inline bool myTurn() { return joined && ((turn%2!=0)==(own.id<peerDuel.id)); }
+inline bool canAttack(uint32_t now) {
+  return myTurn() && !lost && myHp && theirHp && now-actionAt>=1050;
+}
+inline void applyMove(bool mine,uint32_t now) {
+  uint8_t level=mine?own.level:peerDuel.level;
+  uint16_t &hp=mine?theirHp:myHp;
+  unsigned damage=12+level/4;
+  hp=hp>damage?hp-damage:0;
+  ++turn;
+  actionAt=now;
+}
+inline void attack(uint32_t now) {
+  if (!canAttack(now)) return;
+  own.move=turn;
+  applyMove(true,now);
+}
+inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false) {
+  uint32_t id=esp_random();
+  own={duelMagic,id?id:1,0,dex,0,level,uint8_t(shiny),0,uint8_t(exchange)};
+  peerDuel={};
+  joined=lost=false;
+  duel=true;
+  turn=1;
+  duelLast=0;
+  myHp=maxHp(level);
+}
 inline void receive(const esp_now_recv_info_t *,const uint8_t *data,int len) {
   if(len==sizeof(hello) && std::memcmp(data,hello,sizeof(hello))==0)
     heard.store(true,std::memory_order_relaxed);
+  if (len==sizeof(DuelPacket)) {
+    DuelPacket p;
+    std::memcpy(&p,data,sizeof(p));
+    if(p.magic!=duelMagic || !p.id || !p.dex || p.dex>386 || !p.level || p.level>100 || p.shiny>1 || p.consent>1 || p.reserved>1) return;
+    portENTER_CRITICAL(&inboxLock);
+    inbox=p; pending=true;
+    portEXIT_CRITICAL(&inboxLock);
+  }
 }
 inline void stop() {
   if(ready) esp_now_deinit();
   WiFi.mode(WIFI_OFF);
   open=ready=seen=false;
+  duel=joined=lost=false;
 }
 inline void start() {
   open=true;
   seen=false;
   heard.store(false,std::memory_order_relaxed);
+  portENTER_CRITICAL(&inboxLock);
+  pending=false;
+  portEXIT_CRITICAL(&inboxLock);
   WiFi.persistent(false);
   if(!WiFi.mode(WIFI_STA) ||
      esp_wifi_set_channel(6,WIFI_SECOND_CHAN_NONE)!=ESP_OK ||
@@ -46,7 +98,28 @@ inline bool tick(uint32_t now) {
   if(!ready) return false;
   if(now-lastSend>=700) {
     lastSend=now;
-    esp_now_send(broadcast,hello,sizeof(hello));
+    if(duel) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&own),sizeof(own));
+    else esp_now_send(broadcast,hello,sizeof(hello));
+  }
+  if(duel) {
+    DuelPacket p{};
+    portENTER_CRITICAL(&inboxLock);
+    if(pending) { p=inbox; pending=false; }
+    portEXIT_CRITICAL(&inboxLock);
+    bool changed=false;
+    if(!lost && p.id && p.reserved==own.reserved && p.id!=own.id && (!p.target || p.target==own.id) &&
+       (!own.target || own.target==p.id)) {
+      if(!own.target) { own.target=p.id; peerDuel=p; changed=true; }
+      duelLast=now;
+      if(!joined && own.consent && p.consent && p.target==own.id) {
+        joined=true; theirHp=maxHp(peerDuel.level); actionAt=now; changed=true;
+      }
+      if(joined && p.target==own.id && p.consent && p.move==turn && !myTurn() && myHp && theirHp) {
+        applyMove(false,now); changed=true;
+      }
+    }
+    if(!lost && own.target && now-duelLast>=4500) { lost=true; changed=true; }
+    return changed;
   }
   bool wasSeen=seen;
   if(heard.exchange(false,std::memory_order_relaxed)) {
