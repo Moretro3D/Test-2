@@ -6552,11 +6552,11 @@ void renderCardBox() {
     const char *name=dexName(boxSelectionDex);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
     gfx->setCursor(CX-(int)strlen(name)*9,94); gfx->print(name);
-    if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,244,0,true,false,3,boxSelectionDex);
+    if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,247,0,true,false,3,boxSelectionDex);
     else {
       const uint8_t *thumb=(boxSelectionShiny?shinyThumbs:thumbs).get(boxSelectionDex);
       if (!thumb) thumb=thumbs.get(boxSelectionDex);
-      if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,244);
+      if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,247);
     }
 
     if(boxSelectionId) {

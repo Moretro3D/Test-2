@@ -437,10 +437,10 @@ ok("renderBoxBackgroundSettings" in ino and "boxBgPreview" in ino and
    "setBoxBackground(boxBgPreview)" in ino and
    "drawBoxBackgroundAsset(pet.boxBackground,-67,-20,4)" in ino,
    "selection, apercu, validation et affichage du fond de Boite")
-ok("if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,244,0,true,false,3,boxSelectionDex);" in ino and
+ok("if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,247,0,true,false,3,boxSelectionDex);" in ino and
    ino.count("pokemonCardZoom(dex,visibleW,visibleH)") == 2 and
    "galleryPmd.load(dex,entry.shiny);" in ino and
-   "if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,244);" in ino and
+   "if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,247);" in ino and
    "if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);" in ino,
    "sprite PMD complet du popup proportionnel avec miniature de secours")
 ok("gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);" in ino and
