@@ -62,7 +62,11 @@ def main():
     rows = "".join("  " + ",".join(map(str, values[i:i + 20])) + ",\n" for i in range(0, 386, 20))
     head, rest = text.split(begin)
     tail = rest.split(end)[1]
-    path.write_text(head + begin + "static const uint8_t POKEMON_SIZE_PERCENT[386] = {\n" + rows + "};\n" + end + tail,
+    sides = [max(silhouette(dex)[:2]) for dex in range(1, 387)]
+    rows2 = "".join("  " + ",".join(map(str, sides[i:i + 20])) + ",\n" for i in range(0, 386, 20))
+    path.write_text(head + begin + "static const uint8_t POKEMON_SIZE_PERCENT[386] = {\n" + rows + "};\n"
+                    "// Plus grand cote de la vue de face : les autres vues gardent le meme zoom.\n"
+                    "static const uint8_t POKEMON_FRONT_SIDE[386] = {\n" + rows2 + "};\n" + end + tail,
                     encoding="utf-8")
     print(f"Tailles 386 : {min(values)} a {max(values)} %")
 

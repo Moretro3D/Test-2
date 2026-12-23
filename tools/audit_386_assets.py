@@ -49,6 +49,13 @@ def main():
                 missing.append(p.name)
                 continue
             check_tpk2(p, dex, shiny)
+            view = MONS / f"b{'s' if shiny else ''}{dex:03d}.bin"
+            if not view.exists():
+                missing.append(view.name)
+                continue
+            check_tpk2(view, dex, shiny)
+            if view.read_bytes()[4] != 2:
+                raise RuntimeError(f"{view.name}: deux vues attendues")
             if not shiny:
                 h = hashlib.sha256(p.read_bytes()).hexdigest()
                 hashes_normal.setdefault(h, []).append(dex)

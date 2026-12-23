@@ -27,6 +27,29 @@ static const uint8_t POKEMON_SIZE_PERCENT[386] = {
   96,140,102,125,137,87,141,143,114,96,101,117,151,108,137,159,143,148,148,163,
   189,218,183,218,58,134,
 };
+// Plus grand cote de la vue de face : les autres vues gardent le meme zoom.
+static const uint8_t POKEMON_FRONT_SIDE[386] = {
+  21,22,25,22,22,27,18,22,26,19,21,24,19,21,24,17,22,24,22,20,
+  17,26,26,30,25,29,19,25,21,19,25,23,24,32,20,26,20,26,18,23,
+  25,29,20,26,27,18,24,21,23,22,31,20,25,24,28,24,27,23,30,23,
+  27,31,21,30,31,20,25,31,18,25,28,23,23,26,24,24,24,32,22,26,
+  19,25,21,23,29,25,25,22,23,20,25,28,24,25,47,25,25,18,28,16,
+  19,23,27,21,24,29,25,26,23,32,23,29,24,25,30,21,28,19,24,21,
+  21,24,26,26,27,27,25,27,22,55,43,20,19,28,25,24,21,20,23,18,
+  24,30,28,63,45,79,24,31,32,28,27,21,30,29,17,19,25,20,24,30,
+  32,24,19,26,35,31,23,29,32,22,27,22,19,16,18,23,18,24,23,22,
+  22,22,23,25,24,24,22,22,24,25,19,24,23,23,24,26,26,22,27,23,
+  18,23,28,19,24,22,29,45,23,24,17,29,22,27,26,19,28,20,24,17,
+  23,19,20,26,24,56,31,21,30,25,17,31,22,30,24,24,25,20,28,23,
+  25,26,31,31,31,22,25,28,54,59,23,21,26,25,22,26,29,18,21,24,
+  21,25,22,27,21,23,31,22,28,19,24,26,21,30,32,16,20,30,31,20,
+  21,23,23,31,20,26,31,24,25,17,31,23,21,24,27,24,29,22,23,25,
+  25,23,24,18,24,32,23,26,23,26,21,21,24,22,28,20,24,25,29,27,
+  60,19,26,21,25,24,26,17,24,32,29,31,29,26,26,29,21,27,22,24,
+  25,31,25,24,22,24,24,24,22,43,17,23,18,22,25,32,31,19,30,21,
+  22,28,18,24,27,23,32,25,26,20,23,24,52,21,31,35,32,31,31,42,
+  51,63,40,63,22,32,
+};
 // </TAILLES>
 
 static inline uint8_t pokemonSpriteScale(int16_t dex) {
@@ -35,8 +58,10 @@ static inline uint8_t pokemonSpriteScale(int16_t dex) {
 
 // Zoom en 1/256 : applique la taille de l'espece a la reference de l'ecran, puis
 // reduit si la silhouette visible depasse la place disponible.
-static inline int pokemonZoom(int16_t dex, int visibleW, int visibleH, int reference, int maxW, int maxH) {
+static inline int pokemonZoom(int16_t dex, int visibleW, int visibleH, int reference, int maxW, int maxH,
+                              bool otherView=false) {
   int longest=visibleW>visibleH?visibleW:visibleH;
+  if(otherView && dex>=1 && dex<=386) longest=POKEMON_FRONT_SIDE[dex-1];
   if(longest<1) return 256;
   int zoom=reference*pokemonSpriteScale(dex)*256/100/longest;
   if(visibleW*zoom>maxW*256) zoom=maxW*256/visibleW;

@@ -408,7 +408,7 @@ ok("PAL[0]" not in battle_bases and "RLE[0]" not in battle_bases,
    "aucune palette de sol vide incompatible avec le compilateur")
 ok("void drawBattlePmd" in ino and "visibleW" in ino and
    "uint8_t fi=0" in ino and
-   ino.count("drawOnStage(gfx->getFramebuffer()") == 2 and
+   ino.count("drawOnStage(gfx->getFramebuffer()") == 3 and
    "void drawBattleThumb" in ino and
    "drawBattleThumb(th,battleDex,354,190,84,false,false,&STAGE_ENEMY)" in ino and
    "drawBattleThumb(th,playerDex,110,302,104,true,false,&STAGE_PLAYER)" in ino and

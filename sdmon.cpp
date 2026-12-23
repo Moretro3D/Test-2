@@ -20,7 +20,21 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
     f = SD_MMC.open(path, FILE_READ);
   }
   if (!f) return false;
+  return parse(&f, path);
+}
 
+bool PmdMon::loadBattle(uint16_t dexNum, bool shiny) {
+  unload();
+  if (!sdReady || dexNum < 1 || dexNum > 386) return false;
+  char path[28];
+  snprintf(path, sizeof(path), "/mons/b%s%03u.bin", shiny ? "s" : "", dexNum);
+  File f = SD_MMC.open(path, FILE_READ);
+  if (!f) return false;  // microSD pas encore a jour : la vue de face reste utilisee
+  return parse(&f, path) && acts[0].frames && acts[1].frames;
+}
+
+bool PmdMon::parse(void *file, const char *path) {
+  File &f = *static_cast<File *>(file);
   uint32_t size = f.size();
   if (size < 7 || size > 3UL * 1024 * 1024) { f.close(); return false; }
   blob = (uint8_t *)ps_malloc(size);
@@ -126,7 +140,9 @@ static String sdBaseName(const String &path) {
 
 static bool validMonName(const String &name) {
   if (name == "thumbs.bin" || name == "thumbs_shiny.bin") return true;
-  int digit = name.startsWith("ps") ? 2 : (name.startsWith("p") ? 1 : -1);
+  // p = vue d'accueil, b = vues de combat ; suffixe s = Shiny.
+  int digit = name.startsWith("ps") || name.startsWith("bs") ? 2 :
+              (name.startsWith("p") || name.startsWith("b") ? 1 : -1);
   int expectedLen = digit == 2 ? 9 : 8;
   if (digit < 0 || name.length() != expectedLen || !name.endsWith(".bin")) return false;
   for (int i=0;i<3;i++) if (!isDigit(name[digit+i])) return false;

@@ -49,9 +49,17 @@ static inline void stageEllipse(uint16_t *fb, int fbW, int fbH, int cx, int cy, 
 
 static inline void drawOnStage(uint16_t *fb, int fbW, int fbH, const uint8_t *frame, int stride,
                                SpritePart part, const uint16_t *pal, int16_t dex, int reference,
-                               const BattleStage &stage, bool water, bool silhouette, uint16_t ink) {
+                               const BattleStage &stage, bool water, bool silhouette, uint16_t ink,
+                               const uint8_t *current=nullptr, int frameH=0) {
+  // `frame` et `part` (premiere image) fixent taille et position ; `current` est
+  // l'image animee a montrer, dessinee entiere pour garder son mouvement.
+  auto draw=[&](int x, int y, int h, int zoom) {
+    if(!current) { drawSpriteZoom(fb,fbW,fbH,frame,stride,{part.x,part.y,part.w,h},pal,x,y,zoom,silhouette,ink); return; }
+    const int rows=h<part.h?part.y+h:frameH;
+    drawSpriteZoom(fb,fbW,fbH,current,stride,{0,0,stride,rows},pal,x-part.x*zoom/256,y-part.y*zoom/256,zoom,silhouette,ink);
+  };
   if(!fb || part.w<1 || part.h<1) return;
-  const int zoom=pokemonZoom(dex,part.w,part.h,reference,stage.maxW,stage.maxH);
+  const int zoom=pokemonZoom(dex,part.w,part.h,reference,stage.maxW,stage.maxH,current!=nullptr);
   const int drawW=part.w*zoom/256, drawH=part.h*zoom/256;
   BattlePose pose=battlePose(dex);
   if(pose==PoseSwim && !(water && stage.terrain)) pose=PoseStand;
@@ -72,16 +80,15 @@ static inline void drawOnStage(uint16_t *fb, int fbW, int fbH, const uint8_t *fr
   if(pose==PoseHover) {
     const int rx=drawW*30/100+4;
     stageEllipse(fb,fbW,fbH,stage.cx,stage.cy+4,rx,rx/4+2,0x0000,11,false);
-    drawSpriteZoom(fb,fbW,fbH,frame,stride,part,pal,x0,stage.cy-8-drawH/12-drawH,zoom,silhouette,ink);
+    draw(x0,stage.cy-8-drawH/12-drawH,part.h,zoom);
     return;
   }
   const int centerX=x0+footX;
   if(pose==PoseSwim) {
-    SpritePart above=part;
-    above.h-=part.h/8;                       // bas du corps sous l'eau
+    const int above=part.h-part.h/8-1;       // bas du corps sous l'eau
     const int line=stage.cy+6+drawW/20, wide=drawW*46/100+6;
     stageEllipse(fb,fbW,fbH,x0+drawW/2,line-2,wide,wide/5+3,0x0210,12,false);
-    drawSpriteZoom(fb,fbW,fbH,frame,stride,above,pal,x0,line-above.h*zoom/256,zoom,silhouette,ink);
+    draw(x0,line-above*zoom/256,above,zoom);
     stageEllipse(fb,fbW,fbH,x0+drawW/2,line-2,wide,wide/5+3,0xDFFF,20,true,true);
     return;
   }
@@ -89,5 +96,5 @@ static inline void drawOnStage(uint16_t *fb, int fbW, int fbH, const uint8_t *fr
   const int ground=stage.cy+4+(footW>110?110:footW)/9;
   const int rx=footW*58/100+5>78?78:footW*58/100+5;
   stageEllipse(fb,fbW,fbH,centerX,ground-2,rx,rx/6+3,0x0000,14,false);
-  drawSpriteZoom(fb,fbW,fbH,frame,stride,part,pal,x0,ground-drawH,zoom,silhouette,ink);
+  draw(x0,ground-drawH,part.h,zoom);
 }

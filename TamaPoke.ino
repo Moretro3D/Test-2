@@ -21,6 +21,7 @@
 #define SPRITE_AUDIT_BUILD 0
 #include "pet.h"
 #include "sdmon.h"
+#include "battle_stage.h"
 #include "rtcbat.h"
 #include "i18n.h"
 #include "audio.h"
@@ -59,7 +60,6 @@ static bool homeTabHit(int x,int y,int left,int top) {
 #include "battle_ground_map.h"
 #include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
-#include "battle_stage.h"
 #include <SD_MMC.h>
 #include "capture_identity.h"
 static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index) {
@@ -853,6 +853,19 @@ void loop() {
   // Le combat est statique entre deux actions. Seules l'entree Shiny et la
   // capture demandent quelques images espacees, afin d'eviter les flashs noirs
   // provoques par des transferts plein ecran continus.
+  // La respiration des sprites ne redessine que lorsqu'une image change, au plus
+  // cinq fois par seconde.
+  static uint32_t lastBattleBreath = 0;
+  if(battleOpen) {
+    if(!battleResolved && now-lastBattleBreath>=200UL && battleViewsMoved(now)) {
+      lastBattleBreath=now; battleDirty=true;
+    }
+  }
+#ifdef POKETAMA_LOCAL_PLAY
+  else if(localPage!=3) releaseBattleViews();
+#else
+  else releaseBattleViews();
+#endif
   static uint32_t lastBattleVisualFrame = 0;
   bool battleVisualAnim = battleOpen &&
     ((battleShinyFxUntil && now < battleShinyFxUntil) ||
@@ -4227,6 +4240,38 @@ void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool
                  cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
 
+// Vues de combat : le joueur de dos, l'adversaire tourne vers lui. Chargees au
+// premier affichage, liberees des la fin du combat.
+static PmdMon battleViews[2];
+static int16_t battleViewKey[2]={0,0};      // espece, negative si Shiny
+static uint8_t battleViewFrame[2]={0,0};
+static void releaseBattleViews() {
+  for(int i=0;i<2;i++) if(battleViewKey[i]) { battleViews[i].unload(); battleViewKey[i]=0; }
+}
+static bool battleViewsMoved(uint32_t now) {
+  for(int i=0;i<2;i++) if(battleViews[i].loaded &&
+    pmdFrameAt(battleViews[i].acts[i],now,true)!=battleViewFrame[i]) return true;
+  return false;
+}
+static bool drawBattleView(int16_t dex, bool shiny, bool enemy, const BattleStage &stage) {
+  const int side=enemy?1:0;
+  const int16_t key=shiny?-dex:dex;
+  PmdMon &view=battleViews[side];
+  if(battleViewKey[side]!=key) { battleViewKey[side]=key; view.loadBattle(dex,shiny); }
+  if(!view.loaded) return false;
+  const PmdAct &a=view.acts[side];
+  int minC=a.w, maxC=-1, minR=a.h, maxR=-1;
+  for(int r=0;r<a.h;r++) for(int c=0;c<a.w;c++) if(a.data[r*a.w+c]!=0xFF) {
+    minC=min(minC,c); maxC=max(maxC,c); minR=min(minR,r); maxR=max(maxR,r);
+  }
+  if(maxC<minC) return false;
+  battleViewFrame[side]=pmdFrameAt(a,millis(),true);
+  drawOnStage(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,a.data,a.w,{minC,minR,maxC-minC+1,maxR-minR+1},view.pal,
+              dex,enemy?68:85,stage,battleGroundStyleForDex(dex)==1,false,INK_K,
+              a.data+uint32_t(battleViewFrame[side])*a.w*a.h,a.h);
+  return true;
+}
+
 void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,bool playerSide,bool sil=false,const BattleStage *stage=nullptr) {
   uint8_t w=b[0],h=b[1],n=b[2];
   const uint8_t *pal=b+3;
@@ -4594,9 +4639,10 @@ static void renderLocalDuel() {
     gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
   };
   const uint16_t cyan=C565(94,219,239);
-  if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
+  if(!drawBattleView(own.dex,own.shiny,false,STAGE_LOCAL_PLAYER) &&
+     pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
     drawBattlePmd(pmd,own.dex,110,302,104,true,false,&STAGE_LOCAL_PLAYER);
-  if(own.target && localOpponent.loaded)
+  if(own.target && !drawBattleView(peerDuel.dex,peerDuel.shiny,true,STAGE_LOCAL_ENEMY) && localOpponent.loaded)
     drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false,&STAGE_LOCAL_ENEMY);
   if(joined) {
     char stats[44];
@@ -4858,7 +4904,7 @@ void renderBattle() {
   // Taille propre a chaque espece, bornee a la place libre sur les plateformes.
   bool hideEnemy = battleCatchAnimPhase==2 || battleCatchAnimPhase==3 ||
                    (battleCatchAnimPhase==1 && millis()-battleCatchAnimStart>420UL);
-  if(!hideEnemy) {
+  if(!hideEnemy && !drawBattleView(battleDex,battleEnemyShiny,true,STAGE_ENEMY)) {
     if (wildPmd.loaded) drawBattlePmd(wildPmd, battleDex, 354, 190, 84, false, false, &STAGE_ENEMY);
     else {
       const uint8_t *th=thumbs.get(battleDex);
@@ -4866,7 +4912,8 @@ void renderBattle() {
     }
   }
   drawBattleShinyEntrance(354,146);
-  if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false, &STAGE_PLAYER);
+  if (drawBattleView(playerDex,pet.shiny,false,STAGE_PLAYER)) {}
+  else if (pmd.loaded) drawBattlePmd(pmd, playerDex, 110, 302, 104, true, false, &STAGE_PLAYER);
   else {
     const uint8_t *th=thumbs.get(playerDex);
     if (th) drawBattleThumb(th,playerDex,110,302,104,true,false,&STAGE_PLAYER);

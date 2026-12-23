@@ -38,7 +38,13 @@ struct PmdMon {
   uint8_t *blob = nullptr;
   PmdAct acts[PMD_NACTS];
 
+private:
+  bool parse(void *file, const char *path);
+
+public:
+
   bool load(uint16_t dexNum, bool shiny = false);
+  bool loadBattle(uint16_t dexNum, bool shiny);  // action 0 = de dos, 1 = trois quarts face
   void unload();
   bool has(uint8_t a) const { return loaded && a < PMD_NACTS && acts[a].frames > 0; }
 };
