@@ -185,6 +185,8 @@ bool shinyDexMode = false;  // Pokédex normal à gauche, Shinydex à droite
 bool galleryInfoOpen = false;
 
 bool screenOff = false;       // pulsacion corta del boton PWR
+bool screenAutoOff = false;   // eteint par inactivite : un simple appui rallume
+constexpr uint32_t SCREEN_AUTO_OFF_MS = 10UL * 60UL * 1000UL;
 bool cardOpen = false;        // ficha del bicho (deslizar vertical)
 bool kbOpen = false;          // teclado para renombrar al bicho
 char nameBuf[12] = "";
@@ -390,6 +392,16 @@ void setPowerSave(bool on) {
 }
 
 #define C565(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+// Texte dans la langue choisie, dans l'ordre de l'enum Lang.
+static inline const char *tr6(const char *es,const char *en,const char *fr,const char *de,const char *it,const char *pt) {
+  const char *const words[LANG_COUNT]={es,en,fr,de,it,pt};
+  return words[gLang<LANG_COUNT?gLang:LANG_EN];
+}
+static void printCentered(const char *text,int cx,int y,uint8_t size) {
+  gfx->setTextSize(size);
+  gfx->setCursor(cx-int(strlen(text))*3*size,y);
+  gfx->print(text);
+}
 void loadDarkMode() {
   Preferences p;
   p.begin("tamapoke", true);
@@ -655,7 +667,6 @@ void setup() {
   pet.begin();
 #ifdef POKETAMA_LOCAL_PLAY
   LocalLink::loadDeviceName();
-  LocalLink::startBleBeacon();
 #endif
   sdBegin();
   pet.syncSdSave();
@@ -933,6 +944,7 @@ void loop() {
     if (pwrShortPressed()) {
       bool wasOff = screenOff;
       screenOff = !screenOff;
+      screenAutoOff = false;
       if (!screenOff) {
         lastInteract = now;
         if (wasOff) {
@@ -1014,7 +1026,13 @@ void updateBrightness(uint32_t now) {
   if (pet.evolving() || pet.ceremony || pet.eating() || pet.showHeart()) {
     lastInteract = now;
   }
-  uint32_t idle = now - lastInteract;
+  // lastInteract peut etre plus recent que `now`, lu en debut de boucle.
+  uint32_t idle = int32_t(now - lastInteract) > 0 ? now - lastInteract : 0;
+  bool busy = battleOpen || gameOpen || sackOpen || biomeSelectOpen || pet.awaitingStarter();
+#ifdef POKETAMA_LOCAL_PLAY
+  busy = busy || LocalLink::open;
+#endif
+  if (!screenOff && !busy && idle >= SCREEN_AUTO_OFF_MS) screenOff = screenAutoOff = true;
   dimStage = (idle > 300000) ? 2 : (idle > 90000) ? 1 : 0;
   // Luminosite stable : l'etat USB du PMU peut osciller une fraction de
   // seconde pendant la charge. Le suivre ici provoquait des sauts visibles
@@ -1037,6 +1055,7 @@ void handleSerial() {
   String line = Serial.readStringUntil('\n');
   line.trim();
   if (line.length() == 0) return;
+  lastInteract = millis();  // installation USB en cours : ecran allume
   if (sdSerialCommand(line)) return;
 
   if (line == "PERF") {
@@ -1187,9 +1206,10 @@ void handleTouch() {
     } else if (pressed) {
       tXl = x;
       tYl = y;
-      if (!holdFired && now - tStart >= 700UL &&
+      if (!holdFired && (screenAutoOff || now - tStart >= 700UL) &&
           abs(tXl - tX0) < 42 && abs(tYl - tY0) < 42) {
         screenOff = false;
+        screenAutoOff = false;
         dimStage = 0;
         lastInteract = now;
         holdFired = true;
@@ -2463,13 +2483,24 @@ void render() {
     if(!drawLocalPopup(gfx)) {
       gfx->fillRoundRect(111,140,244,213,14,C565(12,25,48));
       gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      gfx->setCursor(173,158); gfx->print("MODE LOCAL");
+      printCentered(tr6("MODO LOCAL","LOCAL MODE","MODE LOCAL","LOKALMODUS","LOCALE","MODO LOCAL"),233,158,2);
       gfx->fillRoundRect(127,190,212,50,8,C565(17,128,151));
-      gfx->setCursor(191,208); gfx->print("ECHANGE");
+      printCentered(tr6("INTERCAMBIO","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA"),233,208,2);
       gfx->fillRoundRect(127,248,212,51,8,C565(180,45,57));
-      gfx->setCursor(197,266); gfx->print("COMBAT");
+      printCentered(tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"),233,266,2);
       gfx->fillRoundRect(174,308,118,32,7,C565(68,88,111));
-      gfx->setCursor(197,317); gfx->print("FERMER");
+      printCentered(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"),233,317,2);
+    }
+    else if(gLang!=LANG_FR) {
+      // Le texte francais fait partie de l'image : on le recouvre.
+      auto cover=[](int x,int y,int w,int h,uint16_t color,const char *label) {
+        gfx->fillRect(x,y,w,h,color); gfx->setTextColor(UI_WHITE);
+        printCentered(label,x+w/2,y+h/2-8,int(strlen(label))*12<=w?2:1);
+      };
+      cover(152,151,162,20,C565(12,38,78),tr6("MODO LOCAL","LOCAL MODE","MODE LOCAL","LOKALMODUS","LOCALE","MODO LOCAL"));
+      cover(203,196,130,36,C565(0,172,200),tr6("CAMBIAR","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA"));
+      cover(203,256,130,34,C565(243,50,56),tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"));
+      cover(182,312,102,22,C565(61,89,126),tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"));
     }
     gfx->flush(); return;
   }
@@ -2480,7 +2511,11 @@ void render() {
       gfx->fillScreen(C565(245,231,200));
       gfx->fillRoundRect(67,130,332,228,16,navy);
       gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      gfx->setCursor(CX-66,143); gfx->print("SALON LOCAL");
+      
+    }
+    if(!art || gLang!=LANG_FR) {
+      if(art) gfx->fillRect(124,129,218,25,C565(8,36,74));
+      gfx->setTextColor(UI_WHITE); printCentered(tr6("SALA LOCAL","LOCAL LOBBY","SALON LOCAL","LOKALE LOBBY","SALA LOCALE","SALA LOCAL"),CX,134,2);
     }
     const char *first=LocalLink::seen?LocalLink::seenName:
                       LocalLink::haveBlePeer?LocalLink::blePeerName:"";
@@ -2495,7 +2530,7 @@ void render() {
       gfx->setCursor(CX-int(strlen(name))*6,y+14); gfx->print(name);
       return chosen;
     };
-    bool chosen=row(181,*first?first:"Recherche...");
+    bool chosen=row(181,*first?first:tr6("Buscando...","Searching...","Recherche...","Suche...","Ricerca...","Procurando..."));
     chosen=row(235,second?LocalLink::blePeerName:"")||chosen;
     auto key=[&](int x,int w,const char *label,uint16_t color) {
       gfx->fillRoundRect(x,305,w,39,6,color);
@@ -2503,27 +2538,8 @@ void render() {
       gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
       gfx->setCursor(x+(w-int(strlen(label))*12)/2,317); gfx->print(label);
     };
-    key(98,124,"Retour",C565(62,81,101));
-    key(244,125,"Confirmer",chosen?C565(211,43,52):C565(62,81,101));
-    gfx->flush(); return;
-  }
-  if(localPage) {
-    if(localPage>=2) gfx->fillScreen(uiBg());
-    gfx->fillRoundRect(89,96,288,260,16,uiPanel());
-    gfx->setTextColor(uiInk()); gfx->setTextSize(2);
-    const char *title=localPage==1?"MODE LOCAL":localPage==2?"ECHANGE LOCAL":"COMBAT LOCAL";
-    gfx->setCursor(CX-strlen(title)*6,117); gfx->print(title);
-    if(localPage==1) {
-      gfx->drawRoundRect(106,163,254,50,10,uiInk()); gfx->setCursor(191,181); gfx->print("ECHANGE");
-      gfx->drawRoundRect(106,232,254,50,10,uiInk()); gfx->setCursor(197,250); gfx->print("COMBAT");
-    } else {
-      const char *status=!LocalLink::ready?"RADIO INDISPONIBLE":LocalLink::seen?"POKETAMA DETECTE":"RECHERCHE EN COURS";
-      gfx->setCursor(CX-strlen(status)*6,180); gfx->print(status);
-      gfx->setTextSize(1); gfx->setCursor(158,240); gfx->print("TEST RADIO UNIQUEMENT");
-    }
-    gfx->setTextSize(2);
-    gfx->drawRoundRect(145,305,176,46,10,uiInk()); gfx->setCursor(197,320);
-    gfx->print(localPage==1?"FERMER":"RETOUR");
+    key(98,124,tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"),C565(62,81,101));
+    key(244,125,tr6("Aceptar","Confirm","Confirmer","Okay","Conferma","Confirmar"),chosen?C565(211,43,52):C565(62,81,101));
     gfx->flush(); return;
   }
 #endif
@@ -4562,13 +4578,13 @@ static void renderLocalExchange() {
     gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
   };
   if(exchangeStage==0) {
-    tile(112,302,242,27,"Echange local - Test 2");
-    tile(135,335,196,50,"Lancer un echange");
+    tile(112,302,242,27,tr6("Intercambio local","Local trade","Echange local","Lokaler Tausch","Scambio locale","Troca local"));
+    tile(135,335,196,50,tr6("Iniciar intercambio","Start a trade","Lancer un echange","Tausch starten","Avvia uno scambio","Iniciar uma troca"));
   } else if(exchangeStage==1) {
-    tile(100,302,266,27,exchangeSaveFailed?"Impossible de lire la microSD":
-         exchangeDex?dexName(exchangeDex):"Aucun Pokemon disponible");
+    tile(100,302,266,27,exchangeSaveFailed?tr6("No se puede leer la microSD","Cannot read the microSD","Impossible de lire la microSD","microSD nicht lesbar","Impossibile leggere la microSD","Erro ao ler o microSD"):
+         exchangeDex?dexName(exchangeDex):tr6("Ningun Pokemon disponible","No Pokemon available","Aucun Pokemon disponible","Kein Pokemon verfuegbar","Nessun Pokemon disponibile","Nenhum Pokemon disponivel"));
     tile(92,335,50,50,"<"); tile(324,335,50,50,">");
-    tile(151,335,164,50,"Choisir");
+    tile(151,335,164,50,tr6("Elegir","Choose","Choisir","Waehlen","Scegli","Escolher"));
     if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147,244,72,true,false);
   } else {
     uint32_t elapsed=millis()-actionAt;
@@ -4594,23 +4610,23 @@ static void renderLocalExchange() {
         if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,147,244,size,false,false);
       }
     }
-    if(exchangeSaveFailed) tile(100,302,266,27,"Echec microSD - envoi conserve");
-    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt>=Stored?"Copie recue - envoi conserve":"Echange annule - rien n'a change");
-    else if(!ready) tile(100,302,266,27,"Radio indisponible");
-    else if(joined) tile(100,302,266,27,!exchangeRetired?(own.receipt?"Echange en cours - ne pas eteindre":"Verification des Pokemon..."):
-      elapsed>=2850?"Echange termine":
-      elapsed>=2350?"Les Pokemon ressortent...":elapsed>=1150?"Echange des Poke Balls...":
-      elapsed>=650?"Retour dans les Poke Balls...":"Les deux joueurs sont prets");
+    if(exchangeSaveFailed) tile(100,302,266,27,tr6("Error microSD - Pokemon conservado","microSD error - Pokemon kept","Echec microSD - envoi conserve","microSD-Fehler - Pokemon behalten","Errore microSD - Pokemon conservato","Erro microSD - Pokemon mantido"));
+    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt>=Stored?tr6("Copia recibida - Pokemon conservado","Copy received - Pokemon kept","Copie recue - envoi conserve","Kopie erhalten - Pokemon behalten","Copia ricevuta - Pokemon conservato","Copia recebida - Pokemon mantido"):tr6("Intercambio anulado - sin cambios","Trade cancelled - nothing changed","Echange annule - rien n'a change","Tausch abgebrochen - nichts geaendert","Scambio annullato - nulla e cambiato","Troca cancelada - nada mudou"));
+    else if(!ready) tile(100,302,266,27,tr6("Radio no disponible","Radio unavailable","Radio indisponible","Funk nicht verfuegbar","Radio non disponibile","Radio indisponivel"));
+    else if(joined) tile(100,302,266,27,!exchangeRetired?(own.receipt?tr6("Intercambiando - no apagar","Trading - do not turn off","Echange en cours - ne pas eteindre","Tausch laeuft - nicht ausschalten","Scambio in corso - non spegnere","Trocando - nao desligar"):tr6("Comprobando los Pokemon...","Checking the Pokemon...","Verification des Pokemon...","Pokemon werden geprueft...","Controllo dei Pokemon...","Verificando os Pokemon...")):
+      elapsed>=2850?tr6("Intercambio terminado","Trade complete","Echange termine","Tausch abgeschlossen","Scambio completato","Troca concluida"):
+      elapsed>=2350?tr6("Los Pokemon salen...","The Pokemon come out...","Les Pokemon ressortent...","Die Pokemon kommen heraus...","I Pokemon escono...","Os Pokemon saem..."):elapsed>=1150?tr6("Intercambiando Poke Balls...","Swapping Poke Balls...","Echange des Poke Balls...","Pokebaelle werden getauscht...","Scambio delle Poke Ball...","Trocando as Poke Balls..."):
+      elapsed>=650?tr6("Vuelven a las Poke Balls...","Back into the Poke Balls...","Retour dans les Poke Balls...","Zurueck in die Pokebaelle...","Rientro nelle Poke Ball...","De volta as Poke Balls..."):tr6("Los dos jugadores estan listos","Both players are ready","Les deux joueurs sont prets","Beide Spieler sind bereit","I due giocatori sono pronti","Os dois jogadores prontos"));
     else {
       char peer[40];
-      snprintf(peer,sizeof(peer),"Avec %s",selectedPeerName());
-      tile(100,302,266,27,exchangeChecking?"Verification radio - 2 s":
-           own.target?peer:"Recherche d'un PokeTama...");
+      snprintf(peer,sizeof(peer),tr6("Con %s","With %s","Avec %s","Mit %s","Con %s","Com %s"),selectedPeerName());
+      tile(100,302,266,27,exchangeChecking?tr6("Prueba de radio - 2 s","Radio check - 2 s","Verification radio - 2 s","Funktest - 2 s","Controllo radio - 2 s","Teste de radio - 2 s"):
+           own.target?peer:tr6("Buscando un PokeTama...","Looking for a PokeTama...","Recherche d'un PokeTama...","Suche ein PokeTama...","Ricerca di un PokeTama...","Procurando um PokeTama..."));
       if(own.target && !exchangeChecking)
-        tile(135,335,196,50,own.consent?"En attente de son accord":"Confirmer l'echange");
+        tile(135,335,196,50,own.consent?tr6("Esperando su respuesta","Waiting for their answer","En attente de son accord","Warte auf Zustimmung","In attesa di risposta","Aguardando resposta"):tr6("Confirmar intercambio","Confirm the trade","Confirmer l'echange","Tausch bestaetigen","Conferma lo scambio","Confirmar a troca"));
     }
   }
-  tile(173,398,120,36,exchangeSaveFailed || canLeave(millis())?"Retour":"Patiente...");
+  tile(173,398,120,36,exchangeSaveFailed || canLeave(millis())?tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"):tr6("Espera...","Wait...","Patiente...","Warten...","Attendi...","Aguarde..."));
 }
 
 static void renderLocalDuel() {
@@ -4646,12 +4662,12 @@ static void renderLocalDuel() {
   }
   bool active=joined && myHp && theirHp && !lost;
   bool anim=active && turn>1 && millis()-actionAt<1050;
-  const char *status=!ready?"Radio indisponible":lost?"Connexion perdue":
-    !joined?(own.target?(own.consent?"En attente de son accord":selectedPeerName()):"Connexion au partenaire..."):
-    !myHp?"Defaite":!theirHp?"Victoire":
-    anim?(lastAction==Heal?"Soin en cours...":lastAction==Dodge?"Esquive preparee":
-           lastAction==Miss?"Attaque esquivee":myTurn()?"Attaque ennemie en cours...":"Ton attaque est en cours..."):
-    myTurn()?"A toi de jouer":"Tour de l'adversaire";
+  const char *status=!ready?tr6("Radio no disponible","Radio unavailable","Radio indisponible","Funk nicht verfuegbar","Radio non disponibile","Radio indisponivel"):lost?tr6("Conexion perdida","Connection lost","Connexion perdue","Verbindung verloren","Connessione persa","Conexao perdida"):
+    !joined?(own.target?(own.consent?tr6("Esperando su respuesta","Waiting for their answer","En attente de son accord","Warte auf Zustimmung","In attesa di risposta","Aguardando resposta"):selectedPeerName()):tr6("Conectando...","Connecting...","Connexion au partenaire...","Verbinde...","Connessione...","Conectando...")):
+    !myHp?tr6("Derrota","Defeat","Defaite","Niederlage","Sconfitta","Derrota"):!theirHp?tr6("Victoria","Victory","Victoire","Sieg","Vittoria","Vitoria"):
+    anim?(lastAction==Heal?tr6("Curando...","Healing...","Soin en cours...","Heilung...","Cura in corso...","Curando..."):lastAction==Dodge?tr6("Esquiva preparada","Dodge ready","Esquive preparee","Ausweichen bereit","Schivata pronta","Esquiva pronta"):
+           lastAction==Miss?tr6("Ataque esquivado","Attack dodged","Attaque esquivee","Angriff ausgewichen","Attacco schivato","Ataque esquivado"):myTurn()?tr6("Ataque enemigo...","Enemy attack...","Attaque ennemie en cours...","Gegner greift an...","Attacco nemico...","Ataque inimigo..."):tr6("Tu ataque...","Your attack...","Ton attaque est en cours...","Dein Angriff...","Il tuo attacco...","Seu ataque...")):
+    myTurn()?tr6("Tu turno","Your turn","A toi de jouer","Du bist dran","Tocca a te","Sua vez"):tr6("Turno del rival","Opponent's turn","Tour de l'adversaire","Gegner ist dran","Turno dell'avversario","Vez do rival");
   panelText(99,joined?302:308,268,26,status,cyan);
   if(joined) {
     bool enabled=active && canAttack(millis());
@@ -4661,15 +4677,15 @@ static void renderLocalDuel() {
       drawBattleButtonLabel(x,y+16,158,label);
     };
     char heal[18];
-    snprintf(heal,sizeof(heal),"SOIN %u",unsigned(myHeals));
-    key(68,330,"ATTAQUE",UI_BAR_BAD,enabled);
-    key(240,330,"ESQUIVE",C565(45,115,185),enabled&&!myDodge);
+    snprintf(heal,sizeof(heal),tr6("CURA %u","HEAL %u","SOIN %u","HEILEN %u","CURA %u","CURA %u"),unsigned(myHeals));
+    key(68,330,tr6("ATAQUE","ATTACK","ATTAQUE","ANGRIFF","ATTACCO","ATAQUE"),UI_BAR_BAD,enabled);
+    key(240,330,tr6("ESQUIVA","DODGE","ESQUIVE","AUSWEICHEN","SCHIVATA","ESQUIVA"),C565(45,115,185),enabled&&!myDodge);
     key(68,383,heal,UI_BAR_WARN,enabled&&myHeals&&myHp<maxHp(own.level));
-    key(240,383,"RETOUR",UI_WHITE,true);
+    key(240,383,tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),UI_WHITE,true);
   } else {
     if(ready && own.target && !lost)
-      panelText(135,343,196,46,own.consent?"Confirme":"Confirmer le combat",!own.consent?cyan:C565(79,98,120));
-    panelText(173,398,120,36,"Retour",C565(176,192,209));
+      panelText(135,343,196,46,own.consent?tr6("Confirmado","Confirmed","Confirme","Bestaetigt","Confermato","Confirmado"):tr6("Confirmar combate","Confirm the battle","Confirmer le combat","Kampf bestaetigen","Conferma la lotta","Confirmar a batalha"),!own.consent?cyan:C565(79,98,120));
+    panelText(173,398,120,36,tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"),C565(176,192,209));
   }
 }
 #endif
@@ -4844,10 +4860,10 @@ void renderBattle() {
     battleDirty=false;
     gfx->fillScreen(uiBg());
     gfx->setTextSize(2); gfx->setTextColor(uiInk());
-    gfx->setCursor(155,87); gfx->print(battleMasterConfirm?"MASTER BALL":"BALL DE CAPTURE");
+    printCentered(battleMasterConfirm?"MASTER BALL":tr6("ELIGE UNA BALL","CHOOSE A BALL","BALL DE CAPTURE","BALL WAEHLEN","SCEGLI LA BALL","ESCOLHA A BALL"),CX,87,2);
     if (battleMasterConfirm) {
       drawBonusBall(233,182,3,34,36);
-      gfx->setCursor(143,240); gfx->print("100%  -  UTILISER ?");
+      printCentered(tr6("100%  -  USAR ?","100%  -  USE IT ?","100%  -  UTILISER ?","100%  -  NUTZEN ?","100%  -  USARE ?","100%  -  USAR ?"),CX,240,2);
     } else for(uint8_t i=0;i<4;i++) {
       int y=131+i*48;
       gfx->fillRoundRect(94,y,278,44,10,uiPanel());
@@ -4859,10 +4875,10 @@ void renderBattle() {
       gfx->setTextSize(1); gfx->setCursor(140,y+29); gfx->print(detail); gfx->setTextSize(2);
     }
     gfx->fillRoundRect(101,342,129,46,9,uiPanel());
-    gfx->setCursor(125,358); gfx->print("RETOUR");
+    printCentered(tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),165,358,2);
     if(battleMasterConfirm) {
       gfx->fillRoundRect(236,342,129,46,9,UI_BAR_OK);
-      gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(262,358); gfx->print("LANCER");
+      gfx->setTextColor(uiContrastText(UI_BAR_OK)); printCentered(tr6("LANZAR","THROW","LANCER","WERFEN","LANCIA","LANCAR"),300,358,2);
     }
     gfx->flush();
     return;
@@ -6523,9 +6539,9 @@ void renderCardBox() {
   const uint16_t shinyBg=boxFavoriteView==3?UI_BAR_WARN:uiPanel();
   gfx->fillRoundRect(290,258,94,40,11,shinyBg);
   gfx->drawRoundRect(290,258,94,40,11,uiLine());
-  char fav1[16],fav2[16];
-  snprintf(fav1,sizeof(fav1),"FAVORI 1 %u/8",pet.boxFavoriteCount(0));
-  snprintf(fav2,sizeof(fav2),"FAVORI 2 %u/8",pet.boxFavoriteCount(1));
+  char fav1[20],fav2[20];
+  snprintf(fav1,sizeof(fav1),tr6("EQUIPO 1 %u/8","TEAM 1 %u/8","FAVORI 1 %u/8","TEAM 1 %u/8","TEAM 1 %u/8","EQUIPE 1 %u/8"),pet.boxFavoriteCount(0));
+  snprintf(fav2,sizeof(fav2),tr6("EQUIPO 2 %u/8","TEAM 2 %u/8","FAVORI 2 %u/8","TEAM 2 %u/8","TEAM 2 %u/8","EQUIPE 2 %u/8"),pet.boxFavoriteCount(1));
   gfx->setTextSize(1);
   gfx->setTextColor(uiContrastText(fav1Bg));
   gfx->setCursor(129-(int)strlen(fav1)*3,274); gfx->print(fav1);
@@ -6546,8 +6562,8 @@ void renderCardBox() {
   gfx->setTextColor(uiContrastText(nextBg));
   gfx->setCursor(331, 315);
   gfx->print(">");
-  char pg[12];
-  if (favorites) snprintf(pg,sizeof(pg),"FAVORI %u",boxFavoriteView);
+  char pg[16];
+  if (favorites) snprintf(pg,sizeof(pg),tr6("EQUIPO %u","TEAM %u","FAVORI %u","TEAM %u","TEAM %u","EQUIPE %u"),boxFavoriteView);
   else snprintf(pg, sizeof(pg), T(S_PAGE_FMT), boxPage + 1, pages);
   gfx->setTextColor(uiSub());
   gfx->setTextSize(2);
@@ -6577,7 +6593,7 @@ void renderCardBox() {
       if(profile.nick[0]) { profile.nick[sizeof(profile.nick)-1]=0; gfx->setCursor(CX-int(strlen(profile.nick))*3,248); gfx->print(profile.nick); }
       gfx->setCursor(CX-int(strlen(detail))*3,265); gfx->print(detail);
       gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);
-      gfx->setCursor(136,318); gfx->print("RETOUR");
+      printCentered(tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),154,318,1);
       gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);
       gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(282,318); gfx->print(T(S_CARE_ACTION));
       return;
@@ -6588,9 +6604,9 @@ void renderCardBox() {
     gfx->fillRoundRect(240,254,144,40,11,f2);
     gfx->setTextSize(1);
     gfx->setTextColor(uiContrastText(f1));
-    gfx->setCursor(154-8*3,270); gfx->print("FAVORI 1");
+    printCentered(tr6("EQUIPO 1","TEAM 1","FAVORI 1","TEAM 1","TEAM 1","EQUIPE 1"),154,270,1);
     gfx->setTextColor(uiContrastText(f2));
-    gfx->setCursor(312-8*3,270); gfx->print("FAVORI 2");
+    printCentered(tr6("EQUIPO 2","TEAM 2","FAVORI 2","TEAM 2","TEAM 2","EQUIPE 2"),312,270,1);
 
     gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);
     gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);
@@ -7211,7 +7227,7 @@ void renderCardKantoGyms() {
     uint8_t leaderLevel=johto?JOHTO_LEADER_LEVEL[i]:KANTO_LEADER_LEVEL[i];
     const char *mon=dexName(leaderDex);
     gfx->setCursor(334-(int)strlen(mon)*6,88); gfx->print(mon);
-    char lv[12]; snprintf(lv,sizeof(lv),"NIV. %u",leaderLevel);
+    char lv[12]; snprintf(lv,sizeof(lv),tr6("NV. %u","LV. %u","NIV. %u","LV. %u","LV. %u","NV. %u"),leaderLevel);
     gfx->setCursor(334-(int)strlen(lv)*6,112); gfx->print(lv);
     if(galleryPmd.loaded) {
       drawBattlePmd(galleryPmd,leaderDex,johto?388:371,ARENA_FEET_Y,92,false,false);
@@ -7237,7 +7253,7 @@ void renderCardKantoGyms() {
   gfx->setTextSize(3);
   const char *title=johto?johtoArenaTitle():kantoArenaTitle();
   gfx->setCursor(CX-(int)strlen(title)*9,38); gfx->print(title);
-  char count[18]; snprintf(count,sizeof(count),"BADGES %u/8",unlocked);
+  char count[18]; snprintf(count,sizeof(count),tr6("MEDALLAS %u/8","BADGES %u/8","BADGES %u/8","ORDEN %u/8","MEDAGLIE %u/8","INSIGNIAS %u/8"),unlocked);
   gfx->setTextColor(uiSub()); gfx->setTextSize(2);
   gfx->setCursor(CX-(int)strlen(count)*6,64); gfx->print(count);
   for(uint8_t i=0;i<8;i++) {
@@ -7254,7 +7270,7 @@ void renderCardKantoGyms() {
     gfx->drawRoundRect(x,y,170,46,11,earned?UI_BAR_OK:(available?uiInk():uiSub()));
     if(johto) drawJohtoBadge(x+27,y+23,i,earned,false); else drawKantoBadge(x+27,y+23,i,earned,false);
     gfx->setTextColor(available?uiContrastText(bg):uiSub()); gfx->setTextSize(1);
-    const char *name=(available||nextLocked)?(johto?johtoLeaderName(i):kantoLeaderName(i)):"VERROUILLE";
+    const char *name=(available||nextLocked)?(johto?johtoLeaderName(i):kantoLeaderName(i)):tr6("BLOQUEADO","LOCKED","VERROUILLE","GESPERRT","BLOCCATO","BLOQUEADO");
     gfx->setCursor(x+52,y+11); gfx->print(name);
     char requirement[22];
     snprintf(requirement,sizeof(requirement),"N%u CAP%u",requiredLevel,requiredCaught);
@@ -7577,7 +7593,7 @@ void renderGallery() {
       gfx->setCursor(216, 402);
       gfx->print("SHINY");
       gfx->setCursor(340, 402);
-      gfx->print("COMBAT");
+      gfx->print(tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"));
     }
 #else
     if(known && !galleryInfoOpen) {

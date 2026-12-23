@@ -53,7 +53,7 @@ cp "$BUILD/TamaPoke.ino.bin" "$ROOT/web/firmware/poketama-$VERSION-app.bin"
 # reinstaller un ancien firmware garde en cache.
 if [[ -n "$BUILD_ID" && "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
   sed -i "s/\.bin\"/.bin?b=$BUILD_ID\"/" "$ROOT/web/manifest.json"
-  sed -i "s/manifest\.json?v=1\.51\.5-moretro3d-v13/&\&b=$BUILD_ID/; s|<div class=\"version\">PokeTama V13</div>|&<div class=\"version\">Build $BUILD_ID</div>|" "$ROOT/web/index.html"
+  sed -i "s/manifest\.json?v=1\.51\.5-moretro3d-v13/&\&b=$BUILD_ID/; s|<div class=\"version\">PokeTama V14</div>|&<div class=\"version\">Build $BUILD_ID</div>|" "$ROOT/web/index.html"
   grep -q "app.bin?b=$BUILD_ID" "$ROOT/web/manifest.json"
   grep -q "v13&b=$BUILD_ID" "$ROOT/web/index.html"
 fi

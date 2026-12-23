@@ -4,6 +4,7 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_system.h>
+#include <esp_heap_caps.h>
 #include <Preferences.h>
 #include <BLEDevice.h>
 #include <BLEAdvertising.h>
@@ -100,8 +101,17 @@ class LocalBleWrites : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) override { ingestBle(c->getValue()); }
 };
 inline LocalBleWrites bleWrites;
+// Le Bluetooth ne tourne que dans le mode local : prepare a la premiere
+// ouverture, il cesse d'emettre et d'ecouter des qu'on en sort.
 inline void startBleBeacon() {
   if(bleStarted || !announcement.name[0]) return;
+  if(bleChannel) { bleStarted=BLEDevice::getAdvertising()->start(); return; }
+  static bool attempted=false;
+  if(attempted) return;
+  // Memoire interne trop juste : ESP-NOW suffit, on reessaiera plus tard.
+  if(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)<110000 ||
+     heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)<32000) return;
+  attempted=true;
   BLEDevice::init(announcement.name);
   BLEDevice::setMTU(185);
   bleServer=BLEDevice::createServer();
@@ -340,7 +350,11 @@ inline void stop() {
     bleChannel->setValue(&empty,1);
   }
   transport=Transport::None;
-  if(bleStarted && BLEDevice::getScan()->isScanning()) BLEDevice::getScan()->stop();
+  if(bleStarted) {
+    if(BLEDevice::getScan()->isScanning()) BLEDevice::getScan()->stop();
+    BLEDevice::getAdvertising()->stop();
+    bleStarted=false;
+  }
   if(espReady) esp_now_deinit();
   espReady=false;
   WiFi.mode(WIFI_OFF);
@@ -352,6 +366,7 @@ inline void start() {
   seen=false;
   haveBlePeer=false;
   scanStartedAt=millis()-1600;
+  startBleBeacon();
   ready=bleStarted;
   lastSend=millis()-700;
   heard.store(false,std::memory_order_relaxed);

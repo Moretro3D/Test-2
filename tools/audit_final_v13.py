@@ -30,10 +30,10 @@ ok("1.51.5-moretro3d-v13" in workflow and "1.51.4-moretro3d-v13" not in workflow
    "cries-installer.js?v=1.51.5" in workflow and "cries-installer.js?v=1.51.4" not in workflow,
    "workflow GitHub synchronise sur 1.51.5")
 ok('label("V14",CX-18,366' in ino and
-   '<div class="version">PokeTama V13</div>' in (ROOT/"web/index.html").read_text(encoding="utf-8") and
-   '<div class="version">PokeTama V13</div>' in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
-   '"name": "PokeTama V13"' in (ROOT/"web/manifest.json").read_text(encoding="utf-8"),
-   "nom public limite a PokeTama V13 sur appareil, Test-2 et Shopify")
+   '<div class="version">PokeTama V14</div>' in (ROOT/"web/index.html").read_text(encoding="utf-8") and
+   '<div class="version">PokeTama V14</div>' in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
+   '"name": "PokeTama V14"' in (ROOT/"web/manifest.json").read_text(encoding="utf-8"),
+   "nom public PokeTama V14 sur appareil, Test-2 et Shopify")
 ok("<footer>" not in (ROOT/"web/index.html").read_text(encoding="utf-8") and
    "<footer>" not in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
    "footer1" not in (ROOT/"web/index.html").read_text(encoding="utf-8") and
@@ -474,7 +474,7 @@ ok("int16_t boxFavorites[2][8]" in pet_h and
    'prefs.putBytes("boxfav1"' in pet and 'prefs.putBytes("boxfav2"' in pet and
    'prefs.getBytes("boxfav1"' in pet and 'prefs.getBytes("boxfav2"' in pet and
    "toggleBoxFavorite" in pet and "boxFavoriteView" in ino and
-   'gfx->print("FAVORI 1")' in ino and 'gfx->print("FAVORI 2")' in ino and
+   '"FAVORI 1",' in ino and '"FAVORI 2",' in ino and
    "boxDisplayedEntryAt" in ino and "pet.boxFavoriteAt(boxFavoriteView-1,index)" in ino,
    "deux equipes favorites de huit Pokemon selectionnables et persistantes")
 ok("void drawHomeGymCabin(uint8_t phase, uint8_t biome)" in ino and
@@ -526,6 +526,9 @@ ok("#define SPRITE_AUDIT_BUILD 0" in ino and
    'gfx->print("JOUEUR")' not in ino and 'gfx->print("ADVERSAIRE")' not in ino,
    "mode test 386 retire sans effacer les Pokemon obtenus")
 layout=(ROOT/"battle_sprite_layout.h").read_text(encoding="utf-8")
+ok("startBleBeacon();\n  ready=bleStarted;" in (ROOT/"local_link.h").read_text(encoding="utf-8") and
+   "LocalLink::startBleBeacon" not in ino and "SCREEN_AUTO_OFF_MS" in ino and "Test 2\"" not in ino,
+   "Bluetooth limite au mode local et extinction automatique de l'ecran")
 ok("POKEMON_SIZE_PERCENT[386]" in layout and "drawSpriteZoom" in layout and
    ino.count("pokemonZoom(dex,") == 1 and ino.count("pokemonPixelZoom(dex,") == 1 and "pokemonSpriteScale" not in ino,
    "taille Pokedex unique pour les 386 Pokemon sur choix accueil fiche et combat")
