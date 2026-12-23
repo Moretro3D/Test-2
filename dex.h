@@ -4,7 +4,9 @@
 // GENERADO por tools/gen_dex.py desde tools/dex_data.py - no editar
 
 #define DEX_COUNT 386
-#define DEX_EEVEE 133  // rama al azar: 134/135/136
+#define DEX_EEVEE 133
+// Les cinq formes proposees au joueur quand Evoli atteint son niveau.
+static const int16_t EEVEE_FORMS[5] = { 134, 135, 136, 196, 197 };
 
 #define DEX_LANG_COUNT 6
 

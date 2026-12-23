@@ -418,7 +418,6 @@ bool Pet::lineHasUnregistered(int16_t base) const {
   for (int guard = 0; cur >= 1 && cur <= DEX_COUNT && guard < 6; guard++) {
     if (!isRegistered(cur)) return true;
     if (cur == DEX_EEVEE) {
-      static const int16_t EEVEE_FORMS[] = { 134, 135, 136, 196, 197 };
       for (uint8_t i = 0; i < sizeof(EEVEE_FORMS) / sizeof(EEVEE_FORMS[0]); i++)
         if (!isRegistered(EEVEE_FORMS[i])) return true;
       return false;
@@ -879,11 +878,15 @@ bool Pet::canEvolveNow() const {
   return level() >= d.evolveLevel;
 }
 
-void Pet::evolve() {
+void Pet::evolve(int16_t chosen) {
   if (!canEvolveNow()) return;
   const DexEntry &d = DEX_TBL[speciesId];
   prevSpeciesId = speciesId;
   int16_t next = d.evolvesTo;
+
+  // Evoli : le joueur choisit parmi les cinq formes, rien d'autre n'est accepte.
+  if (speciesId == DEX_EEVEE)
+    for (int16_t form : EEVEE_FORMS) if (form == chosen) next = form;
 
   // V8.5 : seules les branches réellement liées au niveau restent ici.
   // Tyrogue évolue au niveau 20 selon Attaque / Défense.

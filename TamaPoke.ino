@@ -514,7 +514,8 @@ uint8_t dimStage = 0;        // 0 despierto, 1 atenuado (90s), 2 casi apagado (5
 bool swallowGesture = false; // el toque que despierta no acciona nada
 uint32_t ignoreTouchUntil = 0;
 uint32_t holdStart = 0;     // pulsacion larga sobre el bicho
-uint8_t choiceKind = 0;     // dialogue de decision : 0 aucun, 1 evolution
+uint8_t choiceKind = 0;     // dialogue de decision : 0 aucun, 1 evolution, 2 forme d'Evoli
+uint8_t eeveePick = 0;      // forme selectionnee dans EEVEE_FORMS
 uint32_t choiceUntil = 0;   // se cierra solo a este millis
 int16_t tX0, tY0, tXl, tYl; // gesto en curso (inicio y ultima posicion)
 uint32_t tStart = 0;
@@ -1841,6 +1842,19 @@ void onTap(int16_t x, int16_t y) {
     }
     return;
   }
+  if (choiceKind == 2) {     // Evoli : toucher une forme, puis confirmer
+    if (y >= 148 && y < 226 && x >= 53 && x < 413) {
+      eeveePick = (uint8_t)((x - 53) / 72);
+      choiceUntil = millis() + 30000;
+      sfxPlay(SFX_TAP);
+    } else if (y >= 288 && y < 340 && x >= 63 && x < 403) {
+      if (x < 233) { pet.evolve(EEVEE_FORMS[eeveePick]); evoPmd.load(DEX_EEVEE, pet.shiny); }
+      else pet.declineEvolve();
+      choiceKind = 0;
+      lockTouchBrief();
+    }
+    return;
+  }
   if (choiceKind) {          // dialogo de decision: boton accion (arriba) / mantener (abajo)
     bool b1 = (x >= 93 && x <= 373 && y >= 206 && y <= 258);  // accion
     bool b2 = (x >= 93 && x <= 373 && y >= 268 && y <= 320);  // mantener / quedaros
@@ -1881,6 +1895,14 @@ void onTap(int16_t x, int16_t y) {
   if (pet.wantEvolveButton() && x >= EVO_BTN_X && x <= EVO_BTN_X + EVO_BTN_W &&
       y >= EVO_BTN_Y && y <= EVO_BTN_Y + EVO_BTN_H) {
     choiceKind = 1; choiceUntil = millis() + 12000;
+    if (pet.speciesId == DEX_EEVEE) {
+      choiceKind = 2; choiceUntil = millis() + 30000;
+      eeveePick = 0;
+      // Preselectionne la premiere forme qui manque encore a la Boite.
+      while (eeveePick < 4 && pet.isCaught(EEVEE_FORMS[eeveePick])) eeveePick++;
+      if (pet.isCaught(EEVEE_FORMS[eeveePick])) eeveePick = 0;
+      lockTouchBrief();
+    }
     return;
   }
   for (int i = 0; i < 5; i++) {
@@ -2560,6 +2582,7 @@ void render() {
   // dialogo de decision (evolucionar/mantener, despedirse/quedaros)
   if (choiceKind) {
     if (millis() > choiceUntil) choiceKind = 0;
+    else if (choiceKind == 2) drawEeveeChoice();
     else drawChoiceDialog();
   }
 
@@ -7576,7 +7599,8 @@ void drawPokedexInfoPopup(int16_t dex) {
   gfx->setCursor(92,240); gfx->print(line);
   snprintf(line,sizeof(line),"DEF %u  VIT %u",d.bDef,d.bSpe);
   gfx->setCursor(92,266); gfx->print(line);
-  if(d.evolvesTo) snprintf(line,sizeof(line),"EVOL: %s N.%u",dexName(d.evolvesTo),d.evolveLevel);
+  if(dex==DEX_EEVEE) snprintf(line,sizeof(line),tr6("EVOL: 5 FORMAS N.%u","EVOL: 5 FORMS N.%u","EVOL: 5 FORMES N.%u","EVOL: 5 FORMEN N.%u","EVOL: 5 FORME N.%u","EVOL: 5 FORMAS N.%u"),d.evolveLevel);
+  else if(d.evolvesTo) snprintf(line,sizeof(line),"EVOL: %s N.%u",dexName(d.evolvesTo),d.evolveLevel);
   else snprintf(line,sizeof(line),"EVOL: --");
   gfx->setCursor(92,292); gfx->print(line);
   gfx->fillRoundRect(136,320,194,38,11,UI_BAR_BAD);
@@ -7986,6 +8010,40 @@ void drawChoiceDialog() {
   gfx->setTextColor(t2);
   gfx->setCursor(CX - (int)strlen(o2) * 6, 286);
   gfx->print(o2);
+}
+
+// Evoli : cinq formes cote a cote. Une petite Ball signale celles deja en Boite.
+void drawEeveeChoice() {
+  gfx->fillRoundRect(43, 108, 380, 246, 18, uiPanel());
+  gfx->drawRoundRect(43, 108, 380, 246, 18, uiInk());
+  gfx->setTextColor(uiInk());
+  printCentered(tr6("ELIGE SU FORMA","CHOOSE ITS FORM","CHOISIS SA FORME","WAEHLE DIE FORM","SCEGLI LA FORMA","ESCOLHE A FORMA"), CX, 122, 2);
+  for (uint8_t i = 0; i < 5; i++) {
+    const int16_t dex = EEVEE_FORMS[i];
+    const int x = 53 + i * 72;
+    if (i == eeveePick) {
+      gfx->fillRoundRect(x + 1, 148, 70, 78, 10, UI_TRACK);
+      for (uint8_t k = 0; k < 3; k++) gfx->drawRoundRect(x + 1 + k, 148 + k, 70 - 2 * k, 78 - 2 * k, 10 - k, DEX_TBL[dex].accent);
+    }
+    const uint8_t *t = (pet.shiny ? shinyThumbs : thumbs).get(dex);
+    if (t) drawThumb(t, x, 151, 2, false);
+    else printCentered(dexName(dex), x + 36, 183, 1);
+    if (pet.isCaught(dex)) drawBattleCaughtBall(x + 59, 160, 14, 15);
+  }
+  const DexEntry &d = DEX_TBL[EEVEE_FORMS[eeveePick]];
+  char line[40];
+  snprintf(line, sizeof(line), "%s - %s", dexName(EEVEE_FORMS[eeveePick]), battleTypeName(d.type1));
+  gfx->setTextColor(uiInk());
+  printCentered(line, CX, 238, 2);
+  snprintf(line, sizeof(line), "%s %u  ATK %u  DEF %u  VIT %u", T(S_HP), d.bHp, d.bAtk, d.bDef, d.bSpe);
+  gfx->setTextColor(uiSub());
+  printCentered(line, CX, 264, 1);
+  gfx->fillRoundRect(63, 288, 164, 52, 12, UI_BAR_BAD);
+  gfx->setTextColor(UI_WHITE);
+  printCentered(T(S_EVO_TAP), 145, 306, 2);
+  gfx->fillRoundRect(239, 288, 164, 52, 12, UI_TRACK);
+  gfx->setTextColor(UI_INK);
+  printCentered(tr6("MAS TARDE","LATER","PLUS TARD","SPAETER","PIU TARDI","DEPOIS"), 321, 306, 2);
 }
 
 // boton-CTA rojo y grande para evolucionar (pulsa para llamar la atencion)

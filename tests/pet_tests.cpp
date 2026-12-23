@@ -118,6 +118,29 @@ static void testEvolutionAlwaysReplacesTheBoxForm() {
   EXPECT_EQ(pet.caughtCount(), 1);
 }
 
+static void testEeveeEvolvesIntoTheChosenForm() {
+  for (int16_t form : EEVEE_FORMS) {
+    Pet pet = hatchedPet(DEX_EEVEE);
+    pet.ageMinutes = 28 * MINUTES_PER_LEVEL;
+    pet.evolve(form);
+    EXPECT_EQ(pet.speciesId, DEX_EEVEE);  // niveau 29 : trop tot
+    pet.ageMinutes = 29 * MINUTES_PER_LEVEL;
+    pet.evolve(form);
+    EXPECT_EQ(pet.speciesId, form);
+    EXPECT_TRUE(!pet.isCaught(DEX_EEVEE));
+    EXPECT_TRUE(pet.isCaught(form));
+    EXPECT_EQ(pet.caughtCount(), 1);
+  }
+  Pet pet = hatchedPet(DEX_EEVEE);
+  pet.ageMinutes = 29 * MINUTES_PER_LEVEL;
+  pet.evolve(150);                        // forme refusee
+  EXPECT_EQ(pet.speciesId, 134);
+  Pet other = hatchedPet(4);
+  other.ageMinutes = 15 * MINUTES_PER_LEVEL;
+  other.evolve(197);                      // le choix ne vaut que pour Evoli
+  EXPECT_EQ(other.speciesId, 5);
+}
+
 static void testStoredCharizardReturnsWhenNoLongerActive() {
   Pet pet = hatchedPet(4);
   pet.ageMinutes = 16 * MINUTES_PER_LEVEL;
@@ -903,6 +926,7 @@ int main() {
   testBattleStatsUseBaseGenesLevelAndTraining();
   testEvolutionRequiresOnlyFixedLevel();
   testEvolutionAlwaysReplacesTheBoxForm();
+  testEeveeEvolvesIntoTheChosenForm();
   testStoredCharizardReturnsWhenNoLongerActive();
   testIndependentEarlierFormsSurviveRepair();
   testRepairRestoresProfilesWithoutShrinkingBox();
