@@ -3,7 +3,7 @@ import struct
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-expected = {f"backgrounds/arena_local_{i}.art" for i in range(2)}
+expected = {f"backgrounds/arena_local_{i}.art" for i in range(3)}
 for region in ("kanto", "johto"):
     for i in range(8):
         for kind in ("", "leader_", "badge32_", "badge64_"):

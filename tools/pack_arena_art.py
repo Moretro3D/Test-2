@@ -65,3 +65,10 @@ with Image.open(root / "assets/design/local-battle-aligned.png") as original:
     samples = room.get_flattened_data() if hasattr(room,"get_flattened_data") else room.getdata()
     colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3) for r, g, b in samples]
     (out / "arena_local_1.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))
+
+with Image.open(root / "assets/design/local-lobby.png") as original:
+    lobby = original.convert("RGB").crop((29, 26, 771, 768))
+    lobby = lobby.resize((466, 466), Image.Resampling.LANCZOS)
+    colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+              for r, g, b in zip(*[c.tobytes() for c in lobby.split()])]
+    (out / "arena_local_2.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))

@@ -31,6 +31,7 @@
 #ifdef POKETAMA_LOCAL_PLAY
 static uint8_t localPage=0;
 static uint8_t localDestination=0;
+static char lobbySelection[16]{};
 static PmdMon localOpponent;
 static PmdMon localOffer;
 static uint8_t exchangeStage=0;
@@ -1324,7 +1325,8 @@ void startGameMenuChoice(uint8_t idx) {
 void onTap(int16_t x, int16_t y) {
 #ifdef POKETAMA_LOCAL_PLAY
   if(localPage) {
-    bool back=localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
+    bool back=localPage==4 ? (x>=99 && x<222 && y>=305 && y<345)
+             : localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
                            : (x>=145 && x<=321 && y>=305 && y<=351);
     if(back) {
@@ -1365,9 +1367,20 @@ void onTap(int16_t x, int16_t y) {
         if(y>=383 && y<431 && x>=68 && x<226) LocalLink::attack(millis(),LocalLink::Heal);
       } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
         LocalLink::own.consent=1;
-    } else if(localPage==4 && x>=106 && x<=360 &&
-              ((y>=236 && y<282) || (y>=289 && y<335))) {
-      if(LocalLink::selectSeenPeer(y>=289)) {
+    } else if(localPage==4) {
+      bool second=LocalLink::seen && LocalLink::haveBlePeer &&
+                  strcmp(LocalLink::seenName,LocalLink::blePeerName)!=0;
+      const char *first=LocalLink::seen?LocalLink::seenName:
+                        LocalLink::haveBlePeer?LocalLink::blePeerName:"";
+      if(x>=89 && x<378 && y>=181 && y<227) {
+        snprintf(lobbySelection,sizeof(lobbySelection),"%s",first);
+      } else if(x>=89 && x<378 && y>=236 && y<279 && second) {
+        snprintf(lobbySelection,sizeof(lobbySelection),"%s",LocalLink::blePeerName);
+      }
+      bool firstSelected=*first && strcmp(lobbySelection,first)==0;
+      bool secondSelected=second && strcmp(lobbySelection,LocalLink::blePeerName)==0;
+      if(x>=244 && x<368 && y>=305 && y<345 && (firstSelected||secondSelected) &&
+         LocalLink::selectSeenPeer(secondSelected)) {
         localPage=localDestination;
         if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
         else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
@@ -1375,6 +1388,7 @@ void onTap(int16_t x, int16_t y) {
     } else if(localPage==1 && x>=106 && x<=360) {
       if((y>=163 && y<213) || (y>=232 && y<282)) {
         localDestination=y<213?2:3;
+        lobbySelection[0]=0;
         localPage=4;
         LocalLink::start();
       }
@@ -2410,34 +2424,37 @@ void render() {
   if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
   if(localPage==4) {
-    gfx->fillScreen(C565(12,25,48));
-    gfx->fillRoundRect(76,99,314,244,16,uiPanel());
-    gfx->setTextSize(2); gfx->setTextColor(uiInk());
-    gfx->setCursor(143,123); gfx->print("RECHERCHE LOCALE");
-    gfx->setTextSize(1);
-    const char *mode=LocalLink::bleStarted?"ESP-NOW / BLUETOOTH LE":"ESP-NOW / BLE INDISPONIBLE";
-    gfx->setCursor(CX-int(strlen(mode))*3,156); gfx->print(mode);
-    char self[24];
-    snprintf(self,sizeof(self),"MOI : %s",LocalLink::announcement.name);
-    gfx->setCursor(CX-int(strlen(self))*3,175); gfx->print(self);
-    char label[32];
-    if(LocalLink::seen)
-      snprintf(label,sizeof(label),"%s",LocalLink::seenName);
-    else if(LocalLink::haveBlePeer)
-      snprintf(label,sizeof(label),"%s",LocalLink::blePeerName);
-    else snprintf(label,sizeof(label),"%s",LocalLink::ready?"Recherche en cours...":"Radio indisponible");
-    gfx->setTextSize(2); gfx->setCursor(CX-int(strlen(label))*6,193); gfx->print(label);
-    bool found=LocalLink::seen || LocalLink::haveBlePeer;
-    gfx->fillRoundRect(106,236,254,46,10,found?UI_BAR_OK:UI_TRACK);
-    gfx->setTextColor(uiContrastText(found?UI_BAR_OK:UI_TRACK));
-    gfx->setCursor(137,252); gfx->print(LocalLink::seen?"AUTO : ESP-NOW":"AUTO : BLE");
-    if(LocalLink::haveBlePeer) {
-      gfx->fillRoundRect(106,289,254,46,10,UI_TRACK);
-      gfx->setTextColor(uiContrastText(UI_TRACK)); gfx->setTextSize(1);
-      gfx->setCursor(126,308); gfx->print("BLE : "); gfx->print(LocalLink::blePeerName);
+    bool art=drawArenaArt(gfx,"local",2);
+    uint16_t navy=C565(22,39,65), teal=C565(25,159,182), gold=C565(255,215,95);
+    if(!art) {
+      gfx->fillScreen(C565(245,231,200));
+      gfx->fillRoundRect(67,130,332,228,16,navy);
+      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
+      gfx->setCursor(CX-66,143); gfx->print("SALON LOCAL");
     }
-    gfx->fillRoundRect(173,398,120,36,8,uiPanel());
-    gfx->setTextColor(uiInk()); gfx->setCursor(197,408); gfx->print("RETOUR");
+    const char *first=LocalLink::seen?LocalLink::seenName:
+                      LocalLink::haveBlePeer?LocalLink::blePeerName:"";
+    bool second=LocalLink::seen && LocalLink::haveBlePeer &&
+                strcmp(LocalLink::seenName,LocalLink::blePeerName)!=0;
+    auto row=[&](int y,const char *name) {
+      bool chosen=*name && strcmp(lobbySelection,name)==0;
+      gfx->fillRoundRect(88,y,290,45,6,chosen?teal:navy);
+      gfx->drawRoundRect(88,y,290,45,6,chosen?gold:UI_WHITE);
+      if(chosen) gfx->fillTriangle(101,y+12,101,y+32,115,y+22,gold);
+      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
+      gfx->setCursor(CX-int(strlen(name))*6,y+14); gfx->print(name);
+      return chosen;
+    };
+    bool chosen=row(181,*first?first:"Recherche...");
+    chosen=row(235,second?LocalLink::blePeerName:"")||chosen;
+    auto key=[&](int x,int w,const char *label,uint16_t color) {
+      gfx->fillRoundRect(x,305,w,39,6,color);
+      gfx->drawRoundRect(x,305,w,39,6,UI_WHITE);
+      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
+      gfx->setCursor(x+(w-int(strlen(label))*12)/2,317); gfx->print(label);
+    };
+    key(98,124,"Retour",C565(62,81,101));
+    key(244,125,"Confirmer",chosen?C565(211,43,52):C565(62,81,101));
     gfx->flush(); return;
   }
   if(localPage) {
@@ -4501,11 +4518,11 @@ static void renderLocalExchange() {
       elapsed>=650?"Retour dans les Poke Balls...":"Les deux joueurs sont prets");
     else {
       char peer[40];
-      snprintf(peer,sizeof(peer),"PokeTama %04lX",static_cast<unsigned long>(own.target&0xffff));
+      snprintf(peer,sizeof(peer),"Avec %s",selectedPeerName());
       tile(100,302,266,27,exchangeChecking?"Verification radio - 2 s":
            own.target?peer:"Recherche d'un PokeTama...");
       if(own.target && !exchangeChecking)
-        tile(135,335,196,50,own.consent?"En attente de l'autre joueur":"OK - voir l'animation");
+        tile(135,335,196,50,own.consent?"En attente de son accord":"Confirmer l'echange");
     }
   }
   tile(173,398,120,36,"Retour");
@@ -4552,7 +4569,7 @@ static void renderLocalDuel() {
   bool active=joined && myHp && theirHp && !lost;
   bool anim=active && turn>1 && millis()-actionAt<1050;
   const char *status=!ready?"Radio indisponible":lost?"Connexion perdue":
-    !joined?(own.target?(own.consent?"En attente de l'autre joueur":"Adversaire detecte"):"Recherche d'un PokeTama..."):
+    !joined?(own.target?(own.consent?"En attente de son accord":selectedPeerName()):"Connexion au partenaire..."):
     !myHp?"Defaite":!theirHp?"Victoire":
     anim?(lastAction==Heal?"Soin en cours...":lastAction==Dodge?"Esquive preparee":
            lastAction==Miss?"Attaque esquivee":myTurn()?"Attaque ennemie en cours...":"Ton attaque est en cours..."):
@@ -4573,7 +4590,7 @@ static void renderLocalDuel() {
     key(240,383,"RETOUR",UI_WHITE,true);
   } else {
     if(ready && own.target && !lost)
-      panelText(135,343,196,46,"Pret",!own.consent?cyan:C565(79,98,120));
+      panelText(135,343,196,46,own.consent?"Confirme":"Confirmer le combat",!own.consent?cyan:C565(79,98,120));
     panelText(173,398,120,36,"Retour",C565(176,192,209));
   }
 }

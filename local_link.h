@@ -186,6 +186,9 @@ inline bool selectSeenPeer(bool forceBle=false) {
   portEXIT_CRITICAL(&inboxLock);
   return true;
 }
+inline const char *selectedPeerName() {
+  return transport.load()==Transport::Ble?blePeerName:seenName;
+}
 inline uint16_t turn=1, myHp=0, theirHp=0;
 inline uint8_t myHeals=2,theirHeals=2;
 inline bool myDodge=false,theirDodge=false;
