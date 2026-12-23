@@ -69,11 +69,47 @@ static inline int pokemonZoom(int16_t dex, int visibleW, int visibleH, int refer
   return zoom<64?64:zoom;
 }
 
-// Agrandissement a zoom libre. Les pixels restent nets ; seuls ceux a cheval sur
-// deux couleurs sont melanges, donc plus de colonnes de largeurs inegales.
+// Zoom entier (x2, x3...) borne entre `low` et `high` : hors combat, tous les
+// pixels gardent presque la meme taille et les proportions d'origine du dessin.
+static inline int pokemonPixelZoom(int16_t dex, int visibleW, int visibleH, int reference,
+                                   int maxW, int maxH, int low, int high) {
+  const int longest=visibleW>visibleH?visibleW:visibleH;
+  if(longest<1) return low*256;
+  int factor=(reference*pokemonSpriteScale(dex)/longest+50)/100;
+  if(factor<low) factor=low;
+  if(factor>high) factor=high;
+  while(factor>1 && (visibleW*factor>maxW || visibleH*factor>maxH)) factor--;
+  return factor*256;
+}
+
+// Agrandissement au plus proche voisin : aucune couleur n'est melangee.
 // `part` est la zone lue dans l'image, (x0,y0) sa position a l'ecran.
 struct SpritePart { int x, y, w, h; };
 static inline void drawSpriteZoom(uint16_t *fb, int fbW, int fbH, const uint8_t *frame, int stride,
+                                  SpritePart part, const uint16_t *pal, int x0, int y0, int zoom,
+                                  bool silhouette, uint16_t ink) {
+  if(!fb || zoom<1) return;
+  const int drawW=part.w*zoom/256, drawH=part.h*zoom/256;
+  // Une seule division par colonne, partagee par toutes les lignes.
+  static int16_t column[512];
+  const int first=x0<0?-x0:0;
+  int last=x0+drawW>fbW?fbW-x0:drawW;
+  if(last-first>512) last=first+512;
+  for(int dx=first;dx<last;dx++) column[dx-first]=int16_t(part.x+dx*256/zoom);
+  for(int dy=0;dy<drawH;dy++) {
+    const int y=y0+dy;
+    if(y<0 || y>=fbH) continue;
+    const uint8_t *row=frame+(part.y+dy*256/zoom)*stride;
+    uint16_t *out=fb+y*fbW+x0;
+    for(int dx=first;dx<last;dx++) {
+      const uint8_t index=row[column[dx-first]];
+      if(index!=0xFF) out[dx]=silhouette?ink:pal[index];
+    }
+  }
+}
+
+// Combat : zoom libre, seuls les pixels a cheval sur deux couleurs sont melanges.
+static inline void drawSpriteSmooth(uint16_t *fb, int fbW, int fbH, const uint8_t *frame, int stride,
                                   SpritePart part, const uint16_t *pal, int x0, int y0, int zoom,
                                   bool silhouette, uint16_t ink) {
   if(!fb || zoom<1) return;

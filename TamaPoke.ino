@@ -2190,7 +2190,9 @@ void drawStarterThumbCentered(const uint8_t *b, int16_t dex, int cx, int cy, int
   // La fiche starter doit respirer sur l'ecran rond : taille volontairement
   // plus sobre que l'accueil et le combat.
   const bool large=maxSize>2;  // apercu du starter, sinon case 64x64 de la Boite
-  int zoom=pokemonZoom(dex,visibleW,visibleH,large?150:46,large?170:58,large?150:54);
+  // Boite : zoom x2 net pour tous, reduit seulement si l'image deborde de la case.
+  const int side=max(visibleW,visibleH);
+  int zoom=large?pokemonPixelZoom(dex,visibleW,visibleH,150,170,150,3,6):side<=31?512:384;
   uint16_t colors[256];
   memcpy(colors,pal,n*2);
   drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minX,minY,visibleW,visibleH},colors,
@@ -4215,7 +4217,8 @@ void drawPetEvent() {
 // target. En combat, `stage` pose le Pokemon sur sa plateforme (battle_stage.h).
 uint8_t battleGroundStyleForDex(int16_t dex);
 static int battleZoom(int16_t dex, int visibleW, int visibleH, int target) {
-  return pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100);
+  // Demi-pas de zoom : pixels nets et reguliers.
+  return max(256,(pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100)+32)/128*128);
 }
 void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false, const BattleStage *stage=nullptr) {
   const PmdAct &a=m.acts[PMD_IDLE];
@@ -8159,9 +8162,9 @@ void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   // Meme taille relative que partout ailleurs, mesuree sur la pose Idle : le
   // zoom ne change donc jamais d'une animation a l'autre. maxS distingue les
   // petits cadres (3 : fiche et mini-jeu), le Pokedex (6) et l'accueil.
-  int zoom=maxS<=3 ? pokemonZoom(dex,visibleW,visibleH,78,196,128) :
-           maxS>=6 ? pokemonZoom(dex,visibleW,visibleH,106,250,180) :
-                     pokemonZoom(dex,visibleW,visibleH,106,245,215);
+  int zoom=maxS<=3 ? pokemonPixelZoom(dex,visibleW,visibleH,80,196,132,2,3) :
+           maxS>=6 ? pokemonPixelZoom(dex,visibleW,visibleH,106,250,190,3,5) :
+                     pokemonPixelZoom(dex,visibleW,visibleH,106,245,220,3,4);
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
   // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones

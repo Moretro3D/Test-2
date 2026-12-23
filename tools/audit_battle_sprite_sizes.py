@@ -18,12 +18,20 @@ if table != sizes.table():
     raise SystemExit("FAIL TAILLES: battle_sprite_layout.h perime, relancer tools/make_sprite_sizes.py")
 
 # Memes references et limites que TamaPoke.ino : (reference, largeur, hauteur, minimum lisible).
-SCREENS = {"accueil": (106, 245, 215, 56), "fiche": (78, 196, 128, 40), "pokedex": (106, 250, 180, 56),
-           "adversaire": (68, 147, 121, 34), "joueur": (85, 182, 150, 42)}
+# Hors combat, le zoom est entier et borne : les pixels restent nets.
+PIXEL = {"accueil": (106, 245, 220, 3, 4, 48), "fiche": (80, 196, 132, 2, 3, 28), "pokedex": (106, 250, 190, 3, 5, 48)}
+SCREENS = {"adversaire": (68, 147, 121, 34), "joueur": (85, 182, 150, 42)}
 rows = []
 for dex, scale in enumerate(table, 1):
     w, h, _ = sizes.silhouette(dex)
     row = [dex, w, h, scale]
+    for name, (reference, max_w, max_h, low, high, smallest) in PIXEL.items():
+        factor = min(high, max(low, (reference * scale // max(w, h) + 50) // 100))
+        while factor > 1 and (w * factor > max_w or h * factor > max_h):
+            factor -= 1
+        if max(w, h) * factor < smallest or factor < 2:
+            raise SystemExit(f"FAIL TAILLES: #{dex:03d} {name} x{factor}")
+        row += [w * factor, h * factor]
     for name, (reference, max_w, max_h, smallest) in SCREENS.items():
         zoom = min(reference * scale * 256 // 100 // max(w, h), max_w * 256 // w, max_h * 256 // h)
         dw, dh = w * zoom // 256, h * zoom // 256
@@ -35,7 +43,7 @@ for dex, scale in enumerate(table, 1):
 with (ROOT / "assets/battle-sprite-size-audit.csv").open("w", newline="", encoding="utf-8-sig") as fh:
     writer = csv.writer(fh, delimiter=";")
     writer.writerow(["dex", "source_largeur", "source_hauteur", "taille_pourcent"] +
-                    [f"{n}_{c}" for n in SCREENS for c in ("largeur", "hauteur")])
+                    [f"{n}_{c}" for n in (*PIXEL, *SCREENS) for c in ("largeur", "hauteur")])
     writer.writerows(rows)
 
 # Ordres de grandeur attendus : (petit, grand).
@@ -43,4 +51,4 @@ area = {r[0]: r[4] * r[5] for r in rows}
 for small, large in ((172, 25), (25, 26), (25, 6), (129, 130), (50, 248), (74, 95), (320, 321), (246, 248), (333, 384), (151, 150)):
     if area[small] >= area[large]:
         raise SystemExit(f"FAIL TAILLES: #{small:03d} n'est pas plus petit que #{large:03d}")
-print(f"AUDIT TAILLES OK : 386 Pokemon, {min(table)} a {max(table)} %, {len(SCREENS)} ecrans")
+print(f"AUDIT TAILLES OK : 386 Pokemon, {min(table)} a {max(table)} %, {len(PIXEL) + len(SCREENS)} ecrans")

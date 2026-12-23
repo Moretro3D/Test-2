@@ -528,7 +528,7 @@ ok("#define SPRITE_AUDIT_BUILD 0" in ino and
    "mode test 386 retire sans effacer les Pokemon obtenus")
 layout=(ROOT/"battle_sprite_layout.h").read_text(encoding="utf-8")
 ok("POKEMON_SIZE_PERCENT[386]" in layout and "drawSpriteZoom" in layout and
-   ino.count("pokemonZoom(dex,") == 5 and "pokemonSpriteScale" not in ino,
+   ino.count("pokemonZoom(dex,") == 1 and ino.count("pokemonPixelZoom(dex,") == 4 and "pokemonSpriteScale" not in ino,
    "taille Pokedex unique pour les 386 Pokemon sur choix accueil fiche et combat")
 ok("dex == 144" not in layout and "dex == 144 ||" not in ino,
    "aucune exception de taille codee en dur")

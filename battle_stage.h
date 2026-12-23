@@ -54,9 +54,9 @@ static inline void drawOnStage(uint16_t *fb, int fbW, int fbH, const uint8_t *fr
   // `frame` et `part` (premiere image) fixent taille et position ; `current` est
   // l'image animee a montrer, dessinee entiere pour garder son mouvement.
   auto draw=[&](int x, int y, int h, int zoom) {
-    if(!current) { drawSpriteZoom(fb,fbW,fbH,frame,stride,{part.x,part.y,part.w,h},pal,x,y,zoom,silhouette,ink); return; }
+    if(!current) { drawSpriteSmooth(fb,fbW,fbH,frame,stride,{part.x,part.y,part.w,h},pal,x,y,zoom,silhouette,ink); return; }
     const int rows=h<part.h?part.y+h:frameH;
-    drawSpriteZoom(fb,fbW,fbH,current,stride,{0,0,stride,rows},pal,x-part.x*zoom/256,y-part.y*zoom/256,zoom,silhouette,ink);
+    drawSpriteSmooth(fb,fbW,fbH,current,stride,{0,0,stride,rows},pal,x-part.x*zoom/256,y-part.y*zoom/256,zoom,silhouette,ink);
   };
   if(!fb || part.w<1 || part.h<1) return;
   const int zoom=pokemonZoom(dex,part.w,part.h,reference,stage.maxW,stage.maxH,current!=nullptr);
