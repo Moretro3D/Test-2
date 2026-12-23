@@ -79,7 +79,7 @@
       const AudioCtor=window.AudioContext||window.webkitAudioContext;
       if(!AudioCtor) throw new Error('conversion audio indisponible : utilise Chrome ou Edge');
       ctx=new AudioCtor();
-      let completed=Math.max(0,Math.min(386,Number(localStorage.getItem(PROGRESS_KEY)||0)));
+      let completed=options.scanAll?0:Math.max(0,Math.min(386,Number(localStorage.getItem(PROGRESS_KEY)||0)));
       if(completed>=386){ completed=0; localStorage.setItem(PROGRESS_KEY,'0'); }
       if(completed) cryLog('Reprise automatique à partir du cri '+(completed+1)+'/386.');
       else cryLog('Téléchargement, conversion et copie des 386 cris fidèles…');

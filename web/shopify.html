@@ -142,6 +142,7 @@ if (!supported) { document.getElementById('unsupported').style.display='block';
   document.getElementById('connect').disabled = true; }
 
 let port, reader, writer, lineBuf = '', lastDeviceError = '';
+let pendingRead, incrementalSd=false, keptAssets=0, sentAssets=0;
 
 async function readLine(timeoutMs = 6000) {
   const deadline = Date.now() + timeoutMs;
@@ -149,7 +150,14 @@ async function readLine(timeoutMs = 6000) {
     const nl = lineBuf.indexOf('\n');
     if (nl >= 0) { const l = lineBuf.slice(0, nl).trim(); lineBuf = lineBuf.slice(nl + 1); return l; }
     if (Date.now() > deadline) return null;
-    const { value, done } = await reader.read();
+    pendingRead ??= reader.read();
+    let timer;
+    const chunk=await Promise.race([pendingRead,new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(null),Math.max(0,deadline-Date.now()));
+    })]).finally(()=>clearTimeout(timer));
+    if(!chunk) return null;
+    pendingRead=null;
+    const { value, done } = chunk;
     if (done) return null;
     lineBuf += new TextDecoder().decode(value);
   }
@@ -171,6 +179,17 @@ const enc = new TextEncoder();
 
 // sends one file to the board with the PUT protocol (name includes the mons/ prefix)
 async function sendOne(name, data) {
+  if(incrementalSd) {
+    let hash=2166136261;
+    for(const value of data) hash=Math.imul(hash^value,16777619)>>>0;
+    await writer.write(enc.encode(`CHECK_ASSET ${name} ${data.length} ${hash.toString(16)}\n`));
+    const deadline=Date.now()+15000;
+    let answer;
+    do { answer=await readLine(Math.max(0,deadline-Date.now())); }
+    while(answer!==null && answer!=='ASSET_SAME' && answer!=='ASSET_UPDATE' && !answer.startsWith('ERR') && Date.now()<deadline);
+    if(answer==='ASSET_SAME') { keptAssets++; return true; }
+    if(answer!=='ASSET_UPDATE') { log('Vérification USB interrompue : '+name); return false; }
+  }
   await writer.write(enc.encode(`PUT ${name} ${data.length}\n`));
   if (!await waitFor('OK')) { log(status(0,name,lastDeviceError || '—')); return false; }
   for (let i = 0; i < data.length; i += 2048) {
@@ -184,6 +203,7 @@ async function sendOne(name, data) {
     log(status(2,name,lastDeviceError || '—'));
     return false;
   }
+  if(incrementalSd) sentAssets++;
   return true;
 }
 
@@ -236,6 +256,7 @@ document.getElementById('connect').onclick = async () => {
 };
 
 const criesOptions = () => ({
+  scanAll: incrementalSd,
   writer, waitFor, sendOne, log,
   button: document.getElementById('auto'),
   bar: document.getElementById('bar'),
@@ -244,13 +265,15 @@ const criesOptions = () => ({
 document.getElementById('auto').onclick = async () => {
   if (!writer) { log(status(7)); return; }
   document.getElementById('auto').disabled = true;
-  log(status(12));
-  await writer.write(enc.encode('PREPARE\n'));
-  if (!await waitFor('READY', 120000)) {
-    log(status(13));
+  incrementalSd=false; keptAssets=sentAssets=0;
+  log('Vérification de la microSD sans effacement…');
+  await writer.write(enc.encode('SYNC_SD\n'));
+  if (!await waitFor('SYNC_READY', 12000)) {
+    log('Mets d’abord le firmware à jour pour utiliser la mise à jour microSD sans effacement.');
     document.getElementById('auto').disabled = false;
     return;
   }
+  incrementalSd=true;
   log(status(14));
   log(status(15));
   let items;
@@ -259,13 +282,15 @@ document.getElementById('auto').onclick = async () => {
     const resp = await fetch('https://moretro3d.github.io/Test-1/sprites.pak?v=1.51.5-moretro3d-v13', { cache: 'no-store' });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     items = parsePak(await resp.arrayBuffer());
-  } catch (e) { log(status(16,e.message)); return; }
+  } catch (e) { log(status(16,e.message)); incrementalSd=false; document.getElementById('auto').disabled=false; return; }
   log(status(17,items.length));
   const allOk = await sendAll(items);
   if (allOk) {
     log('Ressources principales installées. Installation automatique des 386 cris…');
     await installAuthenticCries(criesOptions());
+    log(`microSD : ${sentAssets} fichiers envoyés, ${keptAssets} conservés.`);
   }
+  incrementalSd=false;
 };
 
 </script>

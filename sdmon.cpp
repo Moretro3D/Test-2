@@ -340,6 +340,37 @@ static bool clearSdTree(const char *root) {
 }
 
 bool sdSerialCommand(const String &line) {
+  if(line=="SYNC_SD") {
+    if(!sdReady) { SD_MMC.end(); delay(120); sdBegin(); }
+    Serial.println(sdReady?"SYNC_READY":"ERRSD");
+    return true;
+  }
+  if(line.startsWith("CHECK_ASSET ")) {
+    int split=line.lastIndexOf(' ');
+    int sizeAt=line.lastIndexOf(' ',split-1);
+    String path=line.substring(12,sizeAt);
+    int slash=path.indexOf('/');
+    String name=path.substring(slash+1);
+    String root=path.substring(0,slash);
+    bool allowed=slash>0 && name.indexOf('/')<0 && name.indexOf('\\')<0 &&
+      ((root=="mons" && validMonName(name)) || (root=="backgrounds" && validBackgroundName(name)) ||
+       (root=="music" && validMusicName(name)) || (root=="cries" && validCryName(name)));
+    if(!sdReady || !allowed || sizeAt<12 || split<=sizeAt) { Serial.println("ERRCHECK"); return true; }
+    uint32_t size=line.substring(sizeAt+1,split).toInt();
+    uint32_t expected=strtoul(line.c_str()+split+1,nullptr,16);
+    File f=SD_MMC.open("/"+path,FILE_READ);
+    if(!f || f.size()!=size) { Serial.println("ASSET_UPDATE"); return true; }
+    uint32_t hash=2166136261u;
+    uint8_t bytes[1024];
+    while(size) {
+      size_t n=f.read(bytes,min(size,uint32_t(sizeof(bytes))));
+      if(!n) { Serial.println("ASSET_UPDATE"); return true; }
+      for(size_t i=0;i<n;++i) hash=(hash^bytes[i])*16777619u;
+      size-=n;
+    }
+    Serial.println(hash==expected?"ASSET_SAME":"ASSET_UPDATE");
+    return true;
+  }
   if (line == "PREPARE_CRIES") {
     if (!sdReady) { SD_MMC.end(); delay(120); sdBegin(); }
     if (!sdReady) { Serial.println("ERRSD"); return true; }
