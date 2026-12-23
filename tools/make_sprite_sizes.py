@@ -17,6 +17,8 @@ SMALLEST = 0.58        # mais restent lisibles
 # Ajustements manuels en %, a remplir si un Pokemon merite une exception.
 MANUAL = {
     25: 92,   # Pikachu : ses oreilles et sa queue le faisaient paraitre trop grand
+    # Ailes deployees : la taille du Pokedex ignore l'envergure, le corps restait minuscule.
+    144: 120, 145: 115, 146: 120, 380: 110, 381: 110,
 }
 
 
