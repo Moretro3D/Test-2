@@ -69,6 +69,7 @@ int8_t arenaPopupHit(int16_t x, int16_t y);
 int8_t boxTabAt(int16_t x, int16_t y);
 int8_t boxCellAt(int16_t x, int16_t y);
 #include "boot_anim.h"
+#include "boot_title.h"
 #include "battle_ground_map.h"
 #include "battle_sprite_layout.h"
 #include <SD_MMC.h>
@@ -611,6 +612,8 @@ static void drawBrandPage(uint16_t *screen) {
   // le centre optique exact dans le disque 466x466.
   if(screen) BootAnim::overlay(screen,BRAND_LOGO_PIXELS,BRAND_LOGO_ALPHA,
                                BRAND_LOGO_W,BRAND_LOGO_H,CX-BRAND_LOGO_W/2+1,96);
+  if(screen) BootAnim::sprite(screen,BOOT_TITLE_PIXELS,BOOT_TITLE_COLORS,BOOT_TITLE_W,BOOT_TITLE_H,BOOT_TITLE_X,BOOT_TITLE_Y);
+#ifdef POKETAMA_LOCAL_PLAY
   auto label=[](const char *text,int x,int y,uint8_t size,uint16_t color) {
     gfx->setTextSize(size);
     gfx->setTextColor(C565(0x08,0x10,0x1c));  // contour sombre, lisible sur l'herbe
@@ -619,12 +622,8 @@ static void drawBrandPage(uint16_t *screen) {
     gfx->setTextColor(color);
     gfx->setCursor(x,y); gfx->print(text);
   };
-  label("PokeTama",CX-70,284,3,UI_WHITE);
-  label("Moretro3D",CX-79,326,3,C565(0xff,0x3b,0x45));
-  label("V14",CX-18,366,2,C565(0x61,0xda,0xf2));
-#ifdef POKETAMA_LOCAL_PLAY
   // Version de test : numero affiche aussi sur la page d'installation.
-  label(POKETAMA_BUILD,CX-int(strlen(POKETAMA_BUILD))*6,392,2,UI_WHITE);
+  label(POKETAMA_BUILD,CX-int(strlen(POKETAMA_BUILD))*6,418,2,UI_WHITE);
 #endif
 }
 
@@ -644,7 +643,7 @@ static void playBootAnimation() {
   bool lit=false;
   while(true) {
     uint32_t frameAt=millis(), elapsed=frameAt-started;
-    BootAnim::frame(screen,page,scene,BATTLE_BALL_PIXELS,BATTLE_BALL_W,BATTLE_BALL_H,elapsed);
+    BootAnim::frame(screen,page,scene,elapsed);
     gfx->flush();
     if(!lit) { panel->setBrightness(120); lit=true; }
     if(elapsed>=BootAnim::TOTAL_MS) break;

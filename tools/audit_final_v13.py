@@ -30,7 +30,7 @@ workflow=(ROOT/".github/workflows/pages.yml").read_text(encoding="utf-8")
 ok("1.51.5-moretro3d-v13" in workflow and "1.51.4-moretro3d-v13" not in workflow and
    "cries-installer.js?v=1.51.5" in workflow and "cries-installer.js?v=1.51.4" not in workflow,
    "workflow GitHub synchronise sur 1.51.5")
-ok('label("V14",CX-18,366' in ino and
+ok('BootAnim::sprite(screen,BOOT_TITLE_PIXELS' in ino and (ROOT/"boot_title.h").exists() and
    '<div class="version">PokeTama V14</div>' in (ROOT/"web/index.html").read_text(encoding="utf-8") and
    '<div class="version">PokeTama V14</div>' in (ROOT/"web/shopify.html").read_text(encoding="utf-8") and
    '"name": "PokeTama V14"' in (ROOT/"web/manifest.json").read_text(encoding="utf-8"),
