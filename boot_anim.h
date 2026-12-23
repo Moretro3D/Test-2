@@ -34,6 +34,14 @@ inline void disc(uint16_t *fb, int cx, int cy, int rx, int ry, uint16_t color, i
   }
 }
 
+inline void overlay(uint16_t *fb, const uint16_t *pixels, const uint8_t *alpha,
+                    int w, int h, int left, int top) {
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
+    int at=(top+y)*SIDE+left+x, from=y*w+x;
+    if(alpha[from]) fb[at]=mix(fb[at],pixels[from],alpha[from]);
+  }
+}
+
 enum Part : uint8_t { Whole, Top, Bottom };
 // Le bouton central reste attache a la coque basse a l'ouverture.
 inline bool inPart(int sx, int sy, Part part) {

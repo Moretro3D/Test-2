@@ -141,15 +141,6 @@ Arduino_CO5300 *panel = new Arduino_CO5300(
 // Framebuffer completo en PSRAM: dibujamos todo y hacemos flush() (sin parpadeo)
 Arduino_Canvas *gfx = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, panel);
 
-void drawBrandLogo(int16_t x0, int16_t y0) {
-  for (uint16_t y = 0; y < BRAND_LOGO_H; y++) {
-    for (uint16_t x = 0; x < BRAND_LOGO_W; x++) {
-      uint16_t color = pgm_read_word(&BRAND_LOGO_PIXELS[(uint32_t)y * BRAND_LOGO_W + x]);
-      gfx->drawPixel(x0 + x, y0 + y, color);
-    }
-  }
-}
-
 TouchDrvCST92xx touch;
 Pet pet;
 bool testArenasAvailable() {
@@ -560,18 +551,38 @@ bool staticScreenClean() {
   return false;
 }
 
-// Joue l'animation d'ouverture ; la page de marque est deja dans le framebuffer
-// et y est restituee a l'identique. Sans PSRAM libre, elle s'affiche directement.
 void drawBiomeCanvasBackground(uint8_t biome);
+// Logo et textes poses sur le decor deja present dans le framebuffer.
+static void drawBrandPage(uint16_t *screen) {
+  // Le contenu reel du logo est decale d'un demi-pixel a gauche : +1 px donne
+  // le centre optique exact dans le disque 466x466.
+  if(screen) BootAnim::overlay(screen,BRAND_LOGO_PIXELS,BRAND_LOGO_ALPHA,
+                               BRAND_LOGO_W,BRAND_LOGO_H,CX-BRAND_LOGO_W/2+1,96);
+  auto label=[](const char *text,int x,int y,uint8_t size,uint16_t color) {
+    gfx->setTextSize(size);
+    gfx->setTextColor(C565(0x08,0x10,0x1c));  // contour sombre, lisible sur l'herbe
+    for(int dy=-size;dy<=size;dy+=size) for(int dx=-size;dx<=size;dx+=size)
+      if(dx || dy) { gfx->setCursor(x+dx,y+dy); gfx->print(text); }
+    gfx->setTextColor(color);
+    gfx->setCursor(x,y); gfx->print(text);
+  };
+  label("PokeTama",CX-70,284,3,UI_WHITE);
+  label("Moretro3D",CX-79,326,3,C565(0xff,0x3b,0x45));
+  label("V14",CX-18,366,2,C565(0x61,0xda,0xf2));
+}
+
+// Joue l'ouverture dans la foret et laisse la page de marque a l'ecran. Sans
+// PSRAM libre, la page s'affiche directement.
 static void playBootAnimation() {
   uint16_t *screen=gfx->getFramebuffer();
   constexpr size_t bytes=size_t(BootAnim::SIDE)*BootAnim::SIDE*2;
   uint16_t *page=screen?static_cast<uint16_t*>(ps_malloc(bytes)):nullptr;
   uint16_t *scene=page?static_cast<uint16_t*>(ps_malloc(bytes)):nullptr;
+  drawBiomeCanvasBackground(2);  // foret du radar : clairiere d'herbe boisee
+  if(scene) memcpy(scene,screen,bytes);
+  drawBrandPage(screen);
   if(!scene) { free(page); gfx->flush(); panel->setBrightness(120); return; }
   memcpy(page,screen,bytes);
-  drawBiomeCanvasBackground(2);  // foret du radar : clairiere d'herbe boisee
-  memcpy(scene,screen,bytes);
   uint32_t started=millis();
   bool lit=false;
   while(true) {
@@ -611,25 +622,8 @@ void setup() {
   // QSPI a 80MHz (por defecto 40): el flush del framebuffer es el cuello de
   // botella del fps (~56ms a 40MHz). Si el panel mostrara basura, bajar a 40M.
   if (!gfx->begin(80000000)) Serial.println("gfx->begin() fallo");
-  // Premier frame complet avant d'allumer l'AMOLED : aucun flash noir. Ce
-  // splash apparait tout de suite pendant l'initialisation SD/audio/sprites.
+  // Ecran eteint jusqu'a la premiere image complete : aucun flash noir.
   panel->setBrightness(0);
-  gfx->fillScreen(C565(0x10,0x18,0x2e));
-  // Composition centree dans le disque 466x466. Le contenu reel du logo est
-  // decale d'un demi-pixel a gauche : +1 px donne le centre optique exact.
-  drawBrandLogo(CX - BRAND_LOGO_W / 2 + 1, 96);
-  gfx->setTextColor(UI_WHITE);
-  gfx->setTextSize(3);
-  // 8 caracteres x 6 px x taille 3 = 144 px : centre exact a x=161.
-  gfx->setCursor(CX - 70, 284); gfx->print("PokeTama");
-  gfx->setTextColor(C565(0xff,0x3b,0x45));
-  gfx->setTextSize(3);
-  // 9 caracteres x 6 px x taille 3 = 162 px : centre exact a x=152.
-  gfx->setCursor(CX - 79, 326); gfx->print("Moretro3D");
-  // Version publique V14 : sept miniatures pixel-art reellement embarquees.
-  gfx->setTextColor(C565(0x61,0xda,0xf2));
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - 18, 366); gfx->print("V14");
   playBootAnimation();
 
   touch.setPins(TP_RESET, TP_INT);
