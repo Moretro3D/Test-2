@@ -348,6 +348,9 @@ ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
 ok("UI_ACCENT" not in ino and
    "const bool on = region == r" in ino,
    "onglets Kanto Johto Hoenn compiles avec les couleurs UI existantes")
+build_sh = (ROOT/"tools/build_web.sh").read_text(encoding="utf-8")
+ok("-DPOKETAMA_LOCAL_PLAY=1 -DPOKETAMA_TEST_MENU=1" in build_sh and '== "Moretro3D/Test-2" ]]; then\n  TEST_FLAGS+=' in build_sh,
+   "mode test compile sur Test-2 et jamais sur le depot officiel")
 ok("HOENN_LEADER_DEX[8] = { 299, 297, 310, 324, 289, 334, 338, 350 }" in ino and
    "for(int16_t dex=252;dex<=386;dex++) if(pet.isCaught(dex))" in ino and
    'prefs.putUChar("hbadge", hoennBadges)' in pet and 'prefs.getUChar("hbadge", 0)' in pet and

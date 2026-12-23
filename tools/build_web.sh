@@ -35,7 +35,7 @@ fi
 echo "Compilation..."
 TEST_FLAGS=()
 if [[ "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
-  TEST_FLAGS+=(--build-property 'compiler.cpp.extra_flags=-DPOKETAMA_LOCAL_PLAY=1')
+  TEST_FLAGS+=(--build-property 'compiler.cpp.extra_flags=-DPOKETAMA_LOCAL_PLAY=1 -DPOKETAMA_TEST_MENU=1')
 fi
 arduino-cli compile \
   "${TEST_FLAGS[@]}" \
