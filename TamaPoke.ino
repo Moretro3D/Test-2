@@ -30,14 +30,11 @@
 #include "local_link.h"
 #ifdef POKETAMA_TEST_MENU
 static uint8_t localPage=0;
-static constexpr int LOCAL_TAB_TOP=190, LOCAL_TAB_BOTTOM=254;
-static int localTabEdge(int y) {
-  int dy=y-233;
-  return 233+int(sqrtf(float(228*228-dy*dy)));
-}
-static bool localTabHit(int x,int y) {
-  return y>=LOCAL_TAB_TOP && y<LOCAL_TAB_BOTTOM &&
-         x>=localTabEdge(y)-38 && x<=localTabEdge(y);
+struct HomeTabPixel { uint8_t x,y; uint16_t color; };
+#include "home_tab_pixels.h"
+static bool homeTabHit(int x,int y,int left,int top) {
+  int dx=x-233, dy=y-233;
+  return dx*dx+dy*dy<=233*233 && x>=left && x<left+52 && y>=top && y<top+54;
 }
 #endif
 #include "capture_bonus_ball_sprites.h"
@@ -1206,15 +1203,12 @@ void onSwipe(int dir) {
     return;
   }
   if (!galleryOpen) {
+#ifndef POKETAMA_TEST_MENU
     if (!pet.ceremony) {
-      galleryOpen = true;
-      shinyDexMode = dir > 0;
-      galleryPage = 0;
-      galleryDetail = 0;
-      galleryDirty = true;
-      lockTouchBrief();
-      sfxPlay(SFX_MENU);
+      galleryOpen=true; shinyDexMode=dir>0; galleryPage=0; galleryDetail=0;
+      galleryDirty=true; lockTouchBrief(); sfxPlay(SFX_MENU);
     }
+#endif
     return;
   }
   if (galleryDetail) {  // en detalle: volver a la rejilla
@@ -1602,8 +1596,14 @@ void onTap(int16_t x, int16_t y) {
   }
 #ifdef POKETAMA_TEST_MENU
   if(!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind &&
-     !gameOpen && !sackOpen && !biomeSelectOpen && localTabHit(x,y)) {
-    localPage=1; markUiDirty(); lockTouchBrief(); return;
+     !gameOpen && !sackOpen && !biomeSelectOpen && !pet.ceremony) {
+    if (homeTabHit(x,y,382,89)) {
+      localPage=1; markUiDirty(); lockTouchBrief(); return;
+    }
+    if (homeTabHit(x,y,414,224) || homeTabHit(x,y,0,224)) {
+      galleryOpen=true; shinyDexMode=x<233; galleryPage=0; galleryDetail=0;
+      galleryDirty=true; lockTouchBrief(); sfxPlay(SFX_MENU); return;
+    }
   }
 #endif
   if (petEventUntil && millis() < petEventUntil && inPetEventHit(x, y)) {
@@ -2290,21 +2290,17 @@ void render() {
   }
 
 #ifdef POKETAMA_TEST_MENU
-  if (!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind) {
-    const uint16_t rim=C565(65,223,248), face=C565(10,27,48);
-    for (int y=LOCAL_TAB_TOP;y<LOCAL_TAB_BOTTOM;y++) {
-      int right=localTabEdge(y);
-      int cap=min(y-LOCAL_TAB_TOP,LOCAL_TAB_BOTTOM-1-y);
-      int width=30-max(0,8-cap);
-      gfx->drawFastHLine(right-width+1,y,width,rim);
-      if (cap>1) gfx->drawFastHLine(right-width+3,y,width-4,face);
-    }
-    const int arrowY=(LOCAL_TAB_TOP+LOCAL_TAB_BOTTOM)/2;
-    const int arrowX=localTabEdge(arrowY)-19;
-    for (int d=0;d<3;d++) {
-      gfx->drawLine(arrowX+d,arrowY,arrowX+7+d,arrowY-7,rim);
-      gfx->drawLine(arrowX+d,arrowY,arrowX+7+d,arrowY+7,rim);
-    }
+  if (!localPage && !pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind && !pet.ceremony) {
+    auto drawTab=[&](const HomeTabPixel *pixels,size_t count,int x,int y) {
+      for (size_t i=0;i<count;i++) {
+        HomeTabPixel pixel;
+        memcpy_P(&pixel,pixels+i,sizeof(pixel));
+        gfx->drawPixel(x+pixel.x,y+pixel.y,pixel.color);
+      }
+    };
+    drawTab(HOME_TAB_LOCAL,sizeof(HOME_TAB_LOCAL)/sizeof(HomeTabPixel),382,89);
+    drawTab(HOME_TAB_POKEDEX,sizeof(HOME_TAB_POKEDEX)/sizeof(HomeTabPixel),382,224);
+    drawTab(HOME_TAB_SHINYDEX,sizeof(HOME_TAB_SHINYDEX)/sizeof(HomeTabPixel),0,224);
   }
   if(localPage==2) {
     if (!drawArenaArt(gfx,"local",0)) {
