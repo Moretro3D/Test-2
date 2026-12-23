@@ -441,7 +441,7 @@ ok("if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,247,0,true,false,3,
    ino.count("pokemonCardZoom(dex,visibleW,visibleH)") == 2 and
    "galleryPmd.load(dex,entry.shiny);" in ino and
    "if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,247);" in ino and
-   "if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);" in ino,
+   "if (thumb) drawMiniature(thumb, x + 35, y + 35, 66, 2, false);" in ino,
    "sprite PMD complet du popup proportionnel avec miniature de secours")
 ok("gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);" in ino and
    "gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);" in ino and

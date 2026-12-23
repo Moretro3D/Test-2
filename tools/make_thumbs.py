@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Genera /mons/thumbs.bin: miniaturas de los 386 para galeria y starters.
 
-Se derivan del frame frontal (Idle, frame 0) de los sprites PMD ya empaquetados
-(tools/sdcard/mons/pNNN.bin, formato TPK2) -> miniaturas legales (CC BY-NC), mismo
+Vue de trois quarts (premiere image, sans animation) des vues de combat
+(tools/sdcard/mons/bNNN.bin, action 1, formato TPK2) -> miniaturas legales (CC BY-NC), mismo
 estilo que la pantalla principal. Formato TPTH (little-endian):
 
   char[4] "TPTH"
@@ -16,11 +16,11 @@ import os
 import struct
 
 DIR = os.path.join(os.path.dirname(__file__), 'sdcard', 'mons')
-CELL = 40
+CELL = 64  # aucun Pokemon n'est reduit ici : le firmware ajuste a la case
 
 
-def read_pmd_idle_frame0(path):
-    """Frame 0 de la accion Idle (id 0 = vista frontal) de un sprite PMD TPK2."""
+def read_view_frame0(path):
+    """Premiere image de la vue de trois quarts face, rognee au dessin visible."""
     with open(path, 'rb') as f:
         buf = f.read()
     if buf[:4] != b'TPK2':
@@ -32,10 +32,15 @@ def read_pmd_idle_frame0(path):
     for _ in range(nacts):
         aid, w, h, nf = buf[p], buf[p + 1], buf[p + 2], buf[p + 3]
         p += 4 + nf * 2  # cabecera + ms[]
-        if aid == 0:     # PMD_IDLE
-            return w, h, pal, buf[p:p + w * h]  # frame 0
+        if aid == 1:     # trois quarts face
+            data = buf[p:p + w * h]
+            rows = [y for y in range(h) if any(v != 0xFF for v in data[y * w:(y + 1) * w])]
+            cols = [x for x in range(w) if any(data[y * w + x] != 0xFF for y in rows)]
+            x0, x1 = cols[0], cols[-1] + 1
+            data = b''.join(data[y * w + x0:y * w + x1] for y in range(rows[0], rows[-1] + 1))
+            return x1 - x0, rows[-1] + 1 - rows[0], pal, data
         p += w * h * nf
-    raise ValueError('sin accion Idle (id 0)')
+    raise ValueError('sin vista de tres cuartos (id 1)')
 
 
 def shrink(w, h, pal, data):
@@ -64,8 +69,8 @@ def shrink(w, h, pal, data):
 def build(shiny=False):
     blobs = []
     for dex in range(1, 387):
-        path = os.path.join(DIR, f'p{"s" if shiny else ""}{dex:03d}.bin')
-        w, h, pal, data = read_pmd_idle_frame0(path)
+        path = os.path.join(DIR, f'b{"s" if shiny else ""}{dex:03d}.bin')
+        w, h, pal, data = read_view_frame0(path)
         nw, nh, npal, ndata = shrink(w, h, pal, data)
         if len(npal) > 255:
             raise ValueError(f'{dex}: paleta {len(npal)}')

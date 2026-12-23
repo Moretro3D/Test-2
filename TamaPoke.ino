@@ -1695,11 +1695,11 @@ void onTap(int16_t x, int16_t y) {
         if (boxPage + 1 < pages) { boxPage++; cardDirty = true; }
         sfxPlay(SFX_TAP);
       } else {
-        int col = (x - 84) / 78;
-        int row = (y - 100) / 74;
+        int col = (x - 81) / 78;
+        int row = (y - 109) / 74;
         if (col >= 0 && col < 4 && row >= 0 && row < 2 &&
-            x >= 84 + col * 78 && x <= 148 + col * 78 &&
-            y >= 112 + row * 74 && y <= 176 + row * 74) {
+            x >= 81 + col * 78 && x <= 151 + col * 78 &&
+            y >= 109 + row * 74 && y <= 179 + row * 74) {
           BoxEntry entry=boxDisplayedEntryAt((uint16_t)boxPage * 8 + row * 4 + col);
           int16_t dex=entry.dex;
           if (dex > 0) {
@@ -6574,22 +6574,22 @@ void renderCardBox() {
     if (dex <= 0) continue;
     const DexEntry &d = DEX_TBL[dex];
     int col = i % 4, row = i / 4;
-    int x = 84 + col * 78, y = 112 + row * 74;
-    gfx->fillRoundRect(x, y, 64, 64, 10, uiPanel());
-    gfx->drawRoundRect(x, y, 64, 64, 10, d.accent);
+    int x = 81 + col * 78, y = 109 + row * 74;
+    gfx->fillRoundRect(x, y, 70, 70, 10, uiPanel());
+    gfx->drawRoundRect(x, y, 70, 70, 10, d.accent);
     const bool shinyEntry=entry.shiny;
     const uint8_t *thumb = (shinyEntry ? shinyThumbs : thumbs).get(dex);
     if (!thumb && shinyEntry) {
       PmdMon preview;
-      if (preview.load(dex,true)) drawBattlePmd(preview,dex,x+32,y+57,48,false,false);
+      if (preview.load(dex,true)) drawBattlePmd(preview,dex,x+35,y+60,48,false,false);
       else thumb=thumbs.get(dex);
       preview.unload();
     }
-    if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);
+    if (thumb) drawMiniature(thumb, x + 35, y + 35, 66, 2, false);
     if (shinyEntry) {
       gfx->setTextColor(UI_BAR_WARN);
       gfx->setTextSize(1);
-      gfx->setCursor(x + 51, y + 5);
+      gfx->setCursor(x + 57, y + 5);
       gfx->print("*");
     }
   }
@@ -7506,28 +7506,30 @@ int16_t galleryDexAt(uint16_t index) {
   return index < DEX_COUNT ? (int16_t)(index + 1) : 0;
 }
 
-// dibuja una miniatura centrada en su celda; sil=true la pinta en tinta
-void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
-  uint8_t w = b[0], h = b[1], n = b[2];
-  const uint8_t *pal = b + 3;
-  const uint8_t *d = pal + n * 2;
-  int minX=w, minY=h, maxX=-1, maxY=-1;
-  for (int r=0;r<h;r++) for (int c=0;c<w;c++) {
-    if (d[r*w+c] == 0xFF) continue;
-    minX=min(minX,c); minY=min(minY,r); maxX=max(maxX,c); maxY=max(maxY,r);
+// Miniature centree sur (cx,cy). Zoom entier et net tant qu'elle tient dans
+// `room` pixels ; seuls les plus grands dessins sont ajustes en douceur.
+void drawMiniature(const uint8_t *b, int cx, int cy, int room, int maxZoom, bool sil) {
+  if (!b) return;
+  const int stride = b[0], n = b[2];
+  const uint8_t *data = b + 3 + n * 2;
+  // Les microSD plus anciennes ont des images avec des marges vides.
+  int minX = stride, minY = b[1], maxX = -1, maxY = -1;
+  for (int r = 0; r < b[1]; r++) for (int c = 0; c < stride; c++) {
+    if (data[r * stride + c] == 0xFF) continue;
+    minX = min(minX, c); minY = min(minY, r); maxX = max(maxX, c); maxY = max(maxY, r);
   }
-  if (maxX < minX || maxY < minY) return;
-  int visibleW=maxX-minX+1, visibleH=maxY-minY+1;
-  int ox = x + (GAL_CELL - visibleW * s) / 2 - minX*s;
-  int oy = y + (GAL_CELL - visibleH * s) / 2 - minY*s;
-  for (int r = 0; r < h; r++) {
-    for (int c = 0; c < w; c++) {
-      uint8_t idx = d[r * w + c];
-      if (idx == 0xFF) continue;
-      uint16_t col = sil ? INK_K : (uint16_t)(pal[idx * 2] | (pal[idx * 2 + 1] << 8));
-      gfx->fillRect(ox + c * s, oy + r * s, s, s, col);
-    }
-  }
+  if (maxX < minX) return;
+  const int w = maxX - minX + 1, h = maxY - minY + 1, side = max(w, h);
+  uint16_t colors[256];
+  memcpy(colors, b + 3, n * 2);
+  int factor = min(maxZoom, room / side);
+  const bool sharp = factor >= 2;
+  const int zoom = sharp ? factor * 256 : min(512, room * 256 / side);
+  const int x = cx - w * zoom / 512, y = cy - h * zoom / 512;
+  uint16_t *fb = gfx->getFramebuffer();
+  const uint16_t ink = gNight ? C565(0x4c,0x60,0x7a) : INK_K;  // silhouette lisible en sombre
+  if (sharp) drawSpriteZoom(fb, LCD_WIDTH, LCD_HEIGHT, data, stride, {minX, minY, w, h}, colors, x, y, zoom, sil, ink);
+  else drawSpriteSmooth(fb, LCD_WIDTH, LCD_HEIGHT, data, stride, {minX, minY, w, h}, colors, x, y, zoom, sil, ink);
 }
 
 // Habillage inspire d'un Pokedex classique, adapte a l'ecran rond.
@@ -7637,7 +7639,7 @@ void renderGallery() {
       drawPmdActM(galleryPmd, PMD_IDLE, CX, 300, known ? millis() : 0, true, !known, 6, galleryDetail);
     } else {
       const uint8_t *t = (shinyDexMode ? shinyThumbs : thumbs).get(galleryDetail);
-      if (t) drawThumb(t, CX - GAL_CELL, 135, 4, !known);
+      if (t) drawMiniature(t, CX, 220, 180, 5, !known);
     }
     // Bouton RETOUR vers la grille Pokédex.
     gfx->fillRoundRect(22, 20, 54, 34, 10, uiPanel());
@@ -7698,7 +7700,7 @@ void renderGallery() {
         bool reg = pet.isRegistered(dex);
         bool caught = pet.isCaught(dex);
         bool known = shinyDexMode ? (shinyKnown && !shinyPreviewMissing) : (reg || caught);
-        drawThumb(t, x, y, 2, !known);
+        drawMiniature(t, x + GAL_CELL / 2, y + GAL_CELL / 2, 70, 2, !known);
       } else if(!shinyDexMode) {
         char num[6];
         snprintf(num, sizeof(num), "%d", dex);
@@ -8026,7 +8028,7 @@ void drawEeveeChoice() {
       for (uint8_t k = 0; k < 3; k++) gfx->drawRoundRect(x + 1 + k, 148 + k, 70 - 2 * k, 78 - 2 * k, 10 - k, DEX_TBL[dex].accent);
     }
     const uint8_t *t = (pet.shiny ? shinyThumbs : thumbs).get(dex);
-    if (t) drawThumb(t, x, 151, 2, false);
+    if (t) drawMiniature(t, x + 36, 187, 64, 2, false);
     else printCentered(dexName(dex), x + 36, 183, 1);
     if (pet.isCaught(dex)) drawBattleCaughtBall(x + 59, 160, 14, 15);
   }
