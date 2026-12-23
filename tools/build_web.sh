@@ -29,6 +29,7 @@ cp "$ROOT"/*.h   "$SKETCH/" 2>/dev/null || true
 echo "Compilation..."
 TEST_FLAGS=()
 if [[ "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
+  python3 "$ROOT/tools/compact_test2_arena_art.py" "$SKETCH"
   TEST_FLAGS+=(--build-property 'compiler.cpp.extra_flags=-DPOKETAMA_TEST_MENU=1')
 fi
 arduino-cli compile \
