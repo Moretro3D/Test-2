@@ -82,6 +82,12 @@ static inline int pokemonPixelZoom(int16_t dex, int visibleW, int visibleH, int 
   return factor*256;
 }
 
+// Taille unique hors combat : fiche, accueil, fenetre de la Boite, Pokedex et
+// mini-jeu montrent toujours un Pokemon exactement a la meme taille.
+static inline int pokemonCardZoom(int16_t dex, int visibleW, int visibleH) {
+  return pokemonPixelZoom(dex,visibleW,visibleH,80,196,132,2,3);
+}
+
 // Agrandissement au plus proche voisin : aucune couleur n'est melangee.
 // `part` est la zone lue dans l'image, (x0,y0) sa position a l'ecran.
 struct SpritePart { int x, y, w, h; };

@@ -2204,9 +2204,8 @@ void drawStarterThumbCentered(const uint8_t *b, int16_t dex, int cx, int cy, int
                  cx-visibleW*zoom/512,cy-visibleH*zoom/512,zoom,false,0);
 }
 
-// Grand sprite du popup de la Boîte : conserve strictement les proportions et
-// choisit une échelle entière adaptée à l'espace entre le nom et les boutons.
-void drawBoxSelectionThumbCentered(const uint8_t *b, int cx, int cy) {
+// Miniature de secours de la fenetre de la Boite, a la taille de la fiche.
+void drawBoxSelectionThumbCentered(const uint8_t *b, int16_t dex, int cx, int groundY) {
   if (!b) return;
   uint8_t w=b[0], h=b[1], n=b[2];
   const uint8_t *pal=b+3;
@@ -2219,50 +2218,11 @@ void drawBoxSelectionThumbCentered(const uint8_t *b, int cx, int cy) {
   }
   if (maxX < minX || maxY < minY) return;
   int visibleW=maxX-minX+1, visibleH=maxY-minY+1;
-  int scale=min(144/visibleW,108/visibleH);
-  scale=min(scale,5);
-  if (scale < 1) scale=1;
-  int x0=cx-visibleW*scale/2-minX*scale;
-  int y0=cy-visibleH*scale/2-minY*scale;
-  for (uint8_t y=0; y<h; y++) for (uint8_t x=0; x<w; x++) {
-    uint8_t idx=data[(uint16_t)y*w+x];
-    if (idx==0xFF || idx>=n) continue;
-    uint16_t color=(uint16_t)pal[idx*2] | ((uint16_t)pal[idx*2+1]<<8);
-    gfx->fillRect(x0+x*scale,y0+y*scale,scale,scale,color);
-  }
-}
-
-// Sprite PMD complet du popup de Boîte. Le cadre visible est recadré avant un
-// redimensionnement nearest-neighbour continu : largeur et hauteur utilisent
-// toujours le même ratio, donc aucune espèce ne peut être écrasée.
-void drawBoxSelectionPmd(PmdMon &m, int cx, int groundY) {
-  const PmdAct &a=m.acts[PMD_IDLE];
-  if (!a.frames) return;
-  const uint8_t *fr=a.data;
-  int minC=a.w, maxC=-1, minR=a.h, maxR=-1;
-  for (int r=0;r<a.h;r++) for (int c=0;c<a.w;c++) {
-    if (fr[r*a.w+c]==0xFF) continue;
-    minC=min(minC,c); maxC=max(maxC,c);
-    minR=min(minR,r); maxR=max(maxR,r);
-  }
-  if (maxC<minC || maxR<minR) return;
-  int visibleW=maxC-minC+1, visibleH=maxR-minR+1;
-  int drawW=144;
-  int drawH=max(1,visibleH*drawW/visibleW);
-  if (drawH>108) {
-    drawH=108;
-    drawW=max(1,visibleW*drawH/visibleH);
-  }
-  int x0=cx-drawW/2, y0=groundY-drawH;
-  for (int dy=0;dy<drawH;dy++) {
-    int r=minR+(int)((uint32_t)dy*visibleH/drawH);
-    const uint8_t *row=fr+r*a.w;
-    for (int dx=0;dx<drawW;dx++) {
-      int c=minC+(int)((uint32_t)dx*visibleW/drawW);
-      uint8_t idx=row[c];
-      if (idx!=0xFF) gfx->drawPixel(x0+dx,y0+dy,m.pal[idx]);
-    }
-  }
+  const int zoom=pokemonCardZoom(dex,visibleW,visibleH);
+  uint16_t colors[256];
+  memcpy(colors,pal,n*2);
+  drawSpriteZoom(gfx->getFramebuffer(),LCD_WIDTH,LCD_HEIGHT,data,w,{minX,minY,visibleW,visibleH},colors,
+                 cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,false,0);
 }
 
 void drawStarterCentered(const char *text, int y, uint8_t size, uint16_t color) {
@@ -6592,11 +6552,11 @@ void renderCardBox() {
     const char *name=dexName(boxSelectionDex);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
     gfx->setCursor(CX-(int)strlen(name)*9,94); gfx->print(name);
-    if(galleryPmd.loaded) drawBoxSelectionPmd(galleryPmd,CX,244);
+    if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,244,0,true,false,3,boxSelectionDex);
     else {
       const uint8_t *thumb=(boxSelectionShiny?shinyThumbs:thumbs).get(boxSelectionDex);
       if (!thumb) thumb=thumbs.get(boxSelectionDex);
-      if(thumb) drawBoxSelectionThumbCentered(thumb,CX,194);
+      if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,244);
     }
 
     if(boxSelectionId) {
@@ -8164,12 +8124,10 @@ void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   }
   int visibleW=maxC>=minC ? maxC-minC+1 : idle.w;
   int visibleH=maxR>=minR ? maxR-minR+1 : idle.h;
-  // Meme taille relative que partout ailleurs, mesuree sur la pose Idle : le
-  // zoom ne change donc jamais d'une animation a l'autre. maxS distingue les
-  // petits cadres (3 : fiche et mini-jeu), le Pokedex (6) et l'accueil.
-  int zoom=maxS<=3 ? pokemonPixelZoom(dex,visibleW,visibleH,80,196,132,2,3) :
-           maxS>=6 ? pokemonPixelZoom(dex,visibleW,visibleH,106,250,190,3,5) :
-                     pokemonPixelZoom(dex,visibleW,visibleH,106,245,220,3,4);
+  // Taille unique hors combat, mesuree sur la pose Idle : elle ne change ni
+  // d'un ecran a l'autre, ni d'une animation a l'autre.
+  (void)maxS;
+  const int zoom=pokemonCardZoom(dex,visibleW,visibleH);
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
   // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones

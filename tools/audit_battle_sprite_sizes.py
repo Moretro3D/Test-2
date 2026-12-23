@@ -19,7 +19,7 @@ if table != sizes.table():
 
 # Memes references et limites que TamaPoke.ino : (reference, largeur, hauteur, minimum lisible).
 # Hors combat, le zoom est entier et borne : les pixels restent nets.
-PIXEL = {"accueil": (106, 245, 220, 3, 4, 48), "fiche": (80, 196, 132, 2, 3, 28), "pokedex": (106, 250, 190, 3, 5, 48)}
+PIXEL = {"hors_combat": (80, 196, 132, 2, 3, 28)}  # accueil, fiche, Boite, Pokedex
 SCREENS = {"adversaire": (68, 147, 121, 34), "joueur": (85, 182, 150, 42)}
 rows = []
 for dex, scale in enumerate(table, 1):

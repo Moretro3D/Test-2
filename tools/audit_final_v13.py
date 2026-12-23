@@ -437,11 +437,10 @@ ok("renderBoxBackgroundSettings" in ino and "boxBgPreview" in ino and
    "setBoxBackground(boxBgPreview)" in ino and
    "drawBoxBackgroundAsset(pet.boxBackground,-67,-20,4)" in ino,
    "selection, apercu, validation et affichage du fond de Boite")
-ok("void drawBoxSelectionPmd(PmdMon &m, int cx, int groundY)" in ino and
-   "int drawH=max(1,visibleH*drawW/visibleW);" in ino and
-   "if(galleryPmd.loaded) drawBoxSelectionPmd(galleryPmd,CX,244);" in ino and
+ok("if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,244,0,true,false,3,boxSelectionDex);" in ino and
+   ino.count("pokemonCardZoom(dex,visibleW,visibleH)") == 2 and
    "galleryPmd.load(dex,entry.shiny);" in ino and
-   "if(thumb) drawBoxSelectionThumbCentered(thumb,CX,194);" in ino and
+   "if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,244);" in ino and
    "if (thumb) drawStarterThumbCentered(thumb, dex, x + 32, y + 31, 2);" in ino,
    "sprite PMD complet du popup proportionnel avec miniature de secours")
 ok("gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);" in ino and
@@ -528,7 +527,7 @@ ok("#define SPRITE_AUDIT_BUILD 0" in ino and
    "mode test 386 retire sans effacer les Pokemon obtenus")
 layout=(ROOT/"battle_sprite_layout.h").read_text(encoding="utf-8")
 ok("POKEMON_SIZE_PERCENT[386]" in layout and "drawSpriteZoom" in layout and
-   ino.count("pokemonZoom(dex,") == 1 and ino.count("pokemonPixelZoom(dex,") == 4 and "pokemonSpriteScale" not in ino,
+   ino.count("pokemonZoom(dex,") == 1 and ino.count("pokemonPixelZoom(dex,") == 1 and "pokemonSpriteScale" not in ino,
    "taille Pokedex unique pour les 386 Pokemon sur choix accueil fiche et combat")
 ok("dex == 144" not in layout and "dex == 144 ||" not in ino,
    "aucune exception de taille codee en dur")
