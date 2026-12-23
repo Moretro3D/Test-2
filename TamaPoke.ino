@@ -81,12 +81,20 @@ static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index
   uint16_t palette[256];
   uint8_t row[side];
   if (f.read(reinterpret_cast<uint8_t*>(palette),sizeof(palette))!=sizeof(palette)) return false;
+  // Fiches d'arene : la scene remonte pour poser les deux socles a la meme
+  // hauteur, bien visibles sur l'ecran rond. Le sol situe dessous est etire.
+  const bool kanto=!strcmp(region,"kanto");
+  const int shift=kanto?38:21, floorRow=kanto?202:185;
+  int loaded=-1;
   for (int y=0;y<side;y++) {
-    if (f.read(row,sizeof(row))!=sizeof(row)) return false;
+    const int from=y<floorRow-shift ? y+shift :
+      floorRow+(y-floorRow+shift)*(side-floorRow)/(side-floorRow+shift);
+    for (;loaded<from;loaded++) if (f.read(row,sizeof(row))!=sizeof(row)) return false;
     for (int x=0;x<side;x++) display->fillRect(x*2,y*2,2,2,palette[row[x]]);
   }
   return true;
 }
+constexpr int ARENA_FEET_Y=299;  // pieds du champion et de son Pokemon
 #ifdef POKETAMA_LOCAL_PLAY
 // Popup Mode local : visuel PTT2 (RGB565, 1 pixel = 1 pixel ecran) garde en
 // PSRAM tant qu'il est ouvert. Taille identique dans tools/pack_arena_art.py.
@@ -7190,8 +7198,8 @@ void renderCardKantoGyms() {
     uint8_t i=(uint8_t)kantoArenaDetail;
     if(johto) drawJohtoArenaBackground(i); else drawKantoArenaBackground(i);
     if(johto) {
-      drawJohtoLeaderSprite(78,335,i);
-    } else drawKantoLeaderSprite(96,365,i);
+      drawJohtoLeaderSprite(78,ARENA_FEET_Y,i);
+    } else drawKantoLeaderSprite(96,ARENA_FEET_Y,i);
     bool earnedBadge=johto?pet.hasJohtoBadge(i):pet.hasKantoBadge(i);
     if(johto) drawJohtoBadge(CX,233,i,earnedBadge,true); else drawKantoBadge(CX,233,i,earnedBadge,true);
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
@@ -7206,11 +7214,11 @@ void renderCardKantoGyms() {
     char lv[12]; snprintf(lv,sizeof(lv),"NIV. %u",leaderLevel);
     gfx->setCursor(334-(int)strlen(lv)*6,112); gfx->print(lv);
     if(galleryPmd.loaded) {
-      drawBattlePmd(galleryPmd,leaderDex,johto?388:371,johto?335:365,92,false,false);
+      drawBattlePmd(galleryPmd,leaderDex,johto?388:371,ARENA_FEET_Y,92,false,false);
     }
     else {
       const uint8_t *th=thumbs.get(leaderDex);
-      if(th) drawBattleThumb(th,leaderDex,johto?388:371,johto?335:365,86,false,false);
+      if(th) drawBattleThumb(th,leaderDex,johto?388:371,ARENA_FEET_Y,86,false,false);
     }
     gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
     const char *question=kantoFightText();

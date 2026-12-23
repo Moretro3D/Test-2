@@ -307,8 +307,8 @@ ok("arenaRequirementInfo" in ino and
    "clic sur arene grisee affiche les trois conditions et leur progression")
 ok('drawArenaSprite("kanto","leader",index' in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
-   "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,johto?335:365,92" in ino and
-   "drawKantoLeaderSprite(96,365,i)" in ino and
+   "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,ARENA_FEET_Y,92" in ino and
+   "drawKantoLeaderSprite(96,ARENA_FEET_Y,i)" in ino and
    "gfx->setCursor(124-(int)strlen(leader)*9,80)" in ino,
    "champions agrandis et Pokemon emblematiques affiches en PMD complet")
 ok("void drawKantoArenaBackground(uint8_t index)" in ino and
