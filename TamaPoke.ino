@@ -1284,7 +1284,8 @@ void startGameMenuChoice(uint8_t idx) {
 void onTap(int16_t x, int16_t y) {
 #ifdef POKETAMA_TEST_MENU
   if(localPage) {
-    bool back=localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
+    bool back=localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
+             : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
                            : (x>=145 && x<=321 && y>=305 && y<=351);
     if(back) {
       if(LocalLink::open) LocalLink::stop();
@@ -1305,9 +1306,13 @@ void onTap(int16_t x, int16_t y) {
       } else if(exchangeStage==2 && x>=135 && x<=331 && LocalLink::own.target && !LocalLink::lost) {
         LocalLink::own.consent=1;
       }
-    } else if(localPage==3 && x>=135 && x<=331 && y>=343 && y<389) {
-      if(LocalLink::joined) LocalLink::attack(millis());
-      else if(LocalLink::own.target && !LocalLink::lost) LocalLink::own.consent=1;
+    } else if(localPage==3) {
+      if(LocalLink::joined) {
+        if(y>=330 && y<378 && x>=68 && x<226) LocalLink::attack(millis());
+        if(y>=330 && y<378 && x>=240 && x<398) LocalLink::attack(millis(),LocalLink::Dodge);
+        if(y>=383 && y<431 && x>=68 && x<226) LocalLink::attack(millis(),LocalLink::Heal);
+      } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
+        LocalLink::own.consent=1;
     } else if(localPage==1 && x>=106 && x<=360) {
       if(y>=163 && y<213) { localPage=2; exchangeStage=0; exchangeDex=0; }
       else if(y>=232 && y<282) {
@@ -4360,15 +4365,33 @@ static void renderLocalExchange() {
     if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147,244,72,true,false);
   } else {
     uint32_t elapsed=millis()-actionAt;
-    unsigned progress=joined && !lost && elapsed>900?min(100UL,(unsigned long)(elapsed-900)/12):0;
-    int lift=progress<=50?int(progress):100-int(progress);
-    if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147+int(progress)*172/100,244-lift,72,true,false);
-    if(joined && localOpponent.loaded)
-      drawBattlePmd(localOpponent,peerDuel.dex,319-int(progress)*172/100,244-lift,72,false,false);
+    if(!joined || lost) elapsed=0;
+    int shrink=elapsed>650?int(min(500UL,(unsigned long)(elapsed-650))):0;
+    int travel=elapsed>1150?int(min(1200UL,(unsigned long)(elapsed-1150))):0;
+    int emerge=elapsed>2350?int(min(500UL,(unsigned long)(elapsed-2350))):0;
+    if(elapsed<1150) {
+      int size=72*(500-shrink)/500;
+      if(localOffer.loaded && size>0) drawBattlePmd(localOffer,exchangeDex,147,244,size,true,false);
+      if(joined && localOpponent.loaded && size>0) drawBattlePmd(localOpponent,peerDuel.dex,319,244,size,false,false);
+      if(shrink>200) { drawBattleCaughtBall(147,232,22,23); drawBattleCaughtBall(319,232,22,23); }
+    } else {
+      int dx=172*travel/1200, lift=36*sin(3.141593f*travel/1200);
+      if(emerge<500) {
+        int size=22-16*emerge/500;
+        drawBattleCaughtBall(147+dx,232-lift,size,size);
+        drawBattleCaughtBall(319-dx,232+lift,size,size);
+      }
+      if(emerge>0) {
+        int size=max(1,72*emerge/500);
+        if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,319,244,size,true,false);
+        if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,147,244,size,false,false);
+      }
+    }
     if(lost) tile(100,302,266,27,"Connexion perdue - aucun transfert");
     else if(!ready) tile(100,302,266,27,"Radio indisponible");
-    else if(joined) tile(100,302,266,27,progress==100?"Apercu termine - Boite intacte":
-      progress?"Transition en cours...":"Les deux joueurs sont prets");
+    else if(joined) tile(100,302,266,27,elapsed>=2850?"Apercu termine - Boite intacte":
+      elapsed>=2350?"Les Pokemon ressortent...":elapsed>=1150?"Echange des Poke Balls...":
+      elapsed>=650?"Retour dans les Poke Balls...":"Les deux joueurs sont prets");
     else {
       char peer[40];
       snprintf(peer,sizeof(peer),"PokeTama %04lX",static_cast<unsigned long>(own.target&0xffff));
@@ -4399,23 +4422,42 @@ static void renderLocalDuel() {
     if(pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
       drawBattlePmd(pmd,own.dex,110,302,104,true,false);
     char stats[44];
-    snprintf(stats,sizeof(stats),"%.14s  %u/%u PV",dexName(peerDuel.dex),unsigned(theirHp),unsigned(maxHp(peerDuel.level)));
-    panelText(72,73,170,28,stats,cyan);
-    snprintf(stats,sizeof(stats),"%.14s  %u/%u PV",dexName(own.dex),unsigned(myHp),unsigned(maxHp(own.level)));
-    panelText(224,248,172,28,stats,cyan);
+    snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
+    panelText(64,68,176,21,stats,cyan);
+    gfx->fillRoundRect(64,91,224,22,7,UI_WHITE);
+    drawBattleHpInfo(71,98,theirHp,maxHp(peerDuel.level),UI_BAR_OK);
+    snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(own.dex),unsigned(own.level));
+    panelText(210,232,176,21,stats,cyan);
+    gfx->fillRoundRect(210,255,224,22,7,UI_WHITE);
+    drawBattleHpInfo(217,262,myHp,maxHp(own.level),UI_BAR_OK);
   }
   bool active=joined && myHp && theirHp && !lost;
   bool anim=active && turn>1 && millis()-actionAt<1050;
   const char *status=!ready?"Radio indisponible":lost?"Connexion perdue":
     !joined?(own.target?(own.consent?"En attente de l'autre joueur":"Adversaire detecte"):"Recherche d'un PokeTama..."):
     !myHp?"Defaite":!theirHp?"Victoire":
-    anim?(myTurn()?"Attaque ennemie en cours...":"Ton attaque est en cours..."):
+    anim?(lastAction==Heal?"Soin en cours...":lastAction==Dodge?"Esquive preparee":
+           lastAction==Miss?"Attaque esquivee":myTurn()?"Attaque ennemie en cours...":"Ton attaque est en cours..."):
     myTurn()?"A toi de jouer":"Tour de l'adversaire";
-  panelText(99,308,268,30,status,cyan);
-  if(active || (ready && !joined && own.target && !lost))
-    panelText(135,343,196,46,joined?"Attaquer":"Pret",
-              (joined?canAttack(millis()):!own.consent)?cyan:C565(79,98,120));
-  panelText(173,398,120,36,"Retour",C565(176,192,209));
+  panelText(99,joined?302:308,268,26,status,cyan);
+  if(joined) {
+    bool enabled=active && canAttack(millis());
+    auto key=[&](int x,int y,const char *label,uint16_t color,bool on) {
+      gfx->fillRoundRect(x,y,158,48,11,on?color:C565(52,63,82));
+      gfx->setTextColor(on?uiContrastText(color):UI_WHITE);
+      drawBattleButtonLabel(x,y+16,158,label);
+    };
+    char heal[18];
+    snprintf(heal,sizeof(heal),"SOIN %u",unsigned(myHeals));
+    key(68,330,"ATTAQUE",UI_BAR_BAD,enabled);
+    key(240,330,"ESQUIVE",C565(45,115,185),enabled&&!myDodge);
+    key(68,383,heal,UI_BAR_WARN,enabled&&myHeals&&myHp<maxHp(own.level));
+    key(240,383,"RETOUR",UI_WHITE,true);
+  } else {
+    if(ready && own.target && !lost)
+      panelText(135,343,196,46,"Pret",!own.consent?cyan:C565(79,98,120));
+    panelText(173,398,120,36,"Retour",C565(176,192,209));
+  }
 }
 #endif
 

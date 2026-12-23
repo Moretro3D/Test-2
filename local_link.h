@@ -19,29 +19,50 @@ struct DuelPacket {
   uint16_t dex, move;
   uint8_t level, shiny, consent, reserved;
 };
-inline constexpr uint32_t duelMagic=0x324C4450;
+inline constexpr uint32_t duelMagic=0x334C4450;
+enum Move : uint8_t { Attack, Heal, Dodge, Miss };
 inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
 inline DuelPacket inbox{}, peerDuel{}, own{};
 inline bool pending=false, duel=false, joined=false, lost=false;
 inline uint16_t turn=1, myHp=0, theirHp=0;
+inline uint8_t myHeals=2,theirHeals=2;
+inline bool myDodge=false,theirDodge=false;
+inline Move lastAction=Attack;
 inline uint32_t actionAt=0, duelLast=0;
 inline uint16_t maxHp(uint8_t level) { return 45+level*2; }
 inline bool myTurn() { return joined && ((turn%2!=0)==(own.id<peerDuel.id)); }
 inline bool canAttack(uint32_t now) {
   return myTurn() && !lost && myHp && theirHp && now-actionAt>=1050;
 }
-inline void applyMove(bool mine,uint32_t now) {
+inline bool applyMove(bool mine,Move move,uint32_t now) {
   uint8_t level=mine?own.level:peerDuel.level;
-  uint16_t &hp=mine?theirHp:myHp;
-  unsigned damage=12+level/4;
-  hp=hp>damage?hp-damage:0;
+  uint16_t &self=mine?myHp:theirHp, &hp=mine?theirHp:myHp;
+  uint8_t &heals=mine?myHeals:theirHeals;
+  bool &guard=mine?myDodge:theirDodge, &targetGuard=mine?theirDodge:myDodge;
+  lastAction=move;
+  if(move==Heal) {
+    uint16_t cap=maxHp(level);
+    if(!heals || self>=cap) return false;
+    --heals;
+    self=min(cap,uint16_t(self+(cap+3)/4));
+  } else if(move==Dodge) {
+    if(guard) return false;
+    guard=true;
+  } else if(targetGuard) {
+    targetGuard=false;
+    lastAction=Miss;
+  } else {
+    unsigned damage=12+level/4;
+    hp=hp>damage?hp-damage:0;
+  }
   ++turn;
   actionAt=now;
+  return true;
 }
-inline void attack(uint32_t now) {
-  if (!canAttack(now)) return;
-  own.move=turn;
-  applyMove(true,now);
+inline void attack(uint32_t now,Move move=Attack) {
+  if (own.reserved || !canAttack(now)) return;
+  uint16_t seq=turn;
+  if(applyMove(true,move,now)) own.move=(seq<<2)|move;
 }
 inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false) {
   uint32_t id=esp_random();
@@ -50,6 +71,8 @@ inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false)
   joined=lost=false;
   duel=true;
   turn=1;
+  myHeals=theirHeals=2;
+  myDodge=theirDodge=false;
   duelLast=0;
   myHp=maxHp(level);
 }
@@ -114,8 +137,9 @@ inline bool tick(uint32_t now) {
       if(!joined && own.consent && p.consent && p.target==own.id) {
         joined=true; theirHp=maxHp(peerDuel.level); actionAt=now; changed=true;
       }
-      if(joined && p.target==own.id && p.consent && p.move==turn && !myTurn() && myHp && theirHp) {
-        applyMove(false,now); changed=true;
+      if(joined && !own.reserved && p.target==own.id && p.consent && (p.move>>2)==turn &&
+         (p.move&3)<=Dodge && !myTurn() && myHp && theirHp) {
+        if(applyMove(false,Move(p.move&3),now)) changed=true;
       }
     }
     if(!lost && own.target && now-duelLast>=4500) { lost=true; changed=true; }
