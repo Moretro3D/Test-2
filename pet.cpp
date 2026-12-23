@@ -1067,7 +1067,7 @@ uint8_t Pet::applyRunnerResult(uint8_t score) {
   int burn = (int)weight - score;
   weight = burn > 0 ? burn : 0;
   if (score >= 4) heartUntil = millis() + HEART_MS;
-  if (score > gameHi) gameHi = score;
+  if (score > runnerHi) runnerHi = score;
   addBond(1);
   registerCare();
   noteDailyGoal(DAILY_GOAL_PLAY, 1);
@@ -1904,6 +1904,7 @@ void Pet::save(bool backup) {
   prefs.putUShort("chi", catchHi);
   prefs.putUShort("mhi", memoHi);
   prefs.putUShort("clhi", cleanHi);
+  prefs.putUShort("rnhi", runnerHi);
   prefs.putUShort("tyhi", typeHi);
   prefs.putUShort("bwin", battleWins);
   prefs.putUShort("bloss", battleLosses);
@@ -1999,6 +2000,7 @@ void Pet::load() {
   catchHi = prefs.getUShort("chi", 0);
   memoHi = prefs.getUShort("mhi", 0);
   cleanHi = prefs.getUShort("clhi", 0);
+  runnerHi = prefs.getUShort("rnhi", 0);
   typeHi = prefs.getUShort("tyhi", 0);
   battleWins = prefs.getUShort("bwin", 0);
   battleLosses = prefs.getUShort("bloss", 0);

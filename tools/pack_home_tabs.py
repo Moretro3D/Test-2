@@ -3,7 +3,7 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 lines = ["#pragma once"]
-for name in ("local", "pokedex", "shinydex"):
+for name in ("local", "pokedex", "shinydex", "arena"):
     with Image.open(root / f"assets/design/home-tab-{name}.png") as source:
         image = source.convert("RGBA")
         assert image.size == (84, 54), (name, image.size)

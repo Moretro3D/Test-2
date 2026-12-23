@@ -154,6 +154,7 @@ public:
   uint16_t memoHi = 0;     // record de rondas del minijuego memo
   uint16_t cleanHi = 0;    // record del minijuego clean
   uint16_t typeHi = 0;     // record del minijuego type match
+  uint16_t runnerHi = 0;   // record de la course (partage avec la balle avant V14)
   uint16_t battleWins = 0, battleLosses = 0;
   uint16_t battleStreak = 0, bestBattleStreak = 0;
   // Badges d'arene de Kanto (bits 0..7). Ce champ est global au joueur et

@@ -3,8 +3,8 @@ from pathlib import Path
 import re, subprocess, sys, csv, wave, shutil, ast
 
 ROOT=Path(__file__).resolve().parents[1]
-# Les pages de la fiche vivent dans card_pages.h, incluses dans le .ino.
-ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")+(ROOT/"card_pages.h").read_text(encoding="utf-8")
+# Les pages de la fiche vivent dans card_pages.h et menu_pages.h, incluses dans le .ino.
+ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")+(ROOT/"card_pages.h").read_text(encoding="utf-8")+(ROOT/"menu_pages.h").read_text(encoding="utf-8")
 dex=(ROOT/"dex.h").read_text(encoding="utf-8")
 battle=(ROOT/"battle.cpp").read_text(encoding="utf-8")
 battle_bases=(ROOT/"battle_bases.h").read_text(encoding="utf-8")
@@ -78,7 +78,7 @@ ok("Btn buttons[5]" in ino and
    "if (i == 4)" in ino and "drawBattleCaughtBall" in ino and
    "if (!pet.sleeping) startBattle();" in ino,
    "bouton Combat en Pokeball et bouton Mini-jeux en manette pixel-art")
-ok("GAME_MENU_TILES[6]" in ino and "case 5: startRunnerGame()" in ino and
+ok("menuTileAt(x, y)" in ino and "case 5: startRunnerGame()" in ino and
    "gameMode = 5" in ino and "renderRunnerGame" in ino and
    "applyRunnerResult" in pet and "trSpe = v > 100 ? 100 : v" in pet and
    "if (score > gameHi) gameHi = score" in pet and
@@ -95,7 +95,7 @@ ok("audioSetMusicEnabled" in audio_cpp and "audioMusicEnabled" in audio_h and
    "!gMusicEnabled || gVolume == 0" in audio_cpp,
    "musique desactivable independamment des sons et interactions")
 ok("audioSetVolume" in audio_cpp and "audioVolume" in audio_h and
-   'p.putUChar("vol", gVolume)' in audio_cpp and "314UL*audioVolume()/100UL" in ino,
+   'p.putUChar("vol", gVolume)' in audio_cpp and "314UL * vol / 100UL" in ino,
    "volume precis 0-100 par jauge tactile et migration des anciens paliers")
 ok("bool volumeDrag" in ino and "audioPreviewVolume" in ino and
    "audioSetVolume(audioVolume())" in ino and "void audioPreviewVolume" in audio_cpp,
@@ -158,9 +158,9 @@ ok("ageMinutes % 5 == 0) { uint8_t oldFullness" in pet_cpp and
 ok("(oldFullness+24)/25" in pet_cpp and "random(100) < 12) poops++" not in pet_cpp and
    pet_cpp.count("joy = dropTo(joy, 1 + poops") >= 3,
    "une crotte par tranche de 25 pourcent de faim et joie acceleree par 1-3 crottes")
-ok("cardPage = p < 0 ? CARD_COUNT - 1" in ino and
-   "cardPage = (uint8_t)((cardPage + 1) % CARD_COUNT)" in ino,
-   "navigation circulaire dans les neuf pages jusqu'aux expeditions")
+ok("POKEMON[] = { 0, 7, 4, 6 }" in ino and "COMBAT[]  = { 2, 3 }" in ino and
+   "AVENTURE[] = { 5, 8 }" in ino and "case 2: showCard(PAGE_COLLECTION)" in ino,
+   "les neuf pages rangees par famille et toutes accessibles depuis le menu")
 ok("bool shinyDexMode" in ino and 'shinyDexMode ? "SHINYDEX" : "POKEDEX"' in ino and
    "galleryPmd.load(dex, shinyDexMode)" in ino and 'gfx->print("*")' not in ino[ino.find("void renderGallery()"):ino.find("void galleryTap")],
    "Shinydex distinct a droite et Pokedex a gauche sans etoile")
@@ -277,7 +277,7 @@ ok("light sleep" not in ino and "Sans erase garde save" not in ino and
    "ancienne aide technique et formulations incorrectes supprimees")
 
 # Fiche
-ok('cardTextC(T(S_LAN_BACK), CX, 374, 2' in ino and 'cardNav();' in ino, "bouton RETOUR fiche traduit")
+ok('label = T(S_LAN_BACK)' in ino and 'cardTextC(label, CX, 374, 2' in ino, "bouton RETOUR fiche traduit")
 ok("#define CARD_COUNT 9" in ino and "renderCardKantoGyms" in ino and
    "else if (cardPage == 8) renderCardRecords()" not in ino and
    "KANTO_LEADER_DEX[8] = { 95, 121, 26, 45, 110, 65, 59, 112 }" in ino,
@@ -286,9 +286,8 @@ ok("cardStage(50, 112, 204, 172)" in ino and
    "drawCollectionFrame(152, 194, 72, pet.collectionFrame)" in ino and
    "SERIE / MAX" in ino and "T(S_BERRY_UNK)" in ino,
    "fiche Pokemon reorganisee avec portrait et informations separees")
-ok("const char *title=johto?johtoArenaTitle():kantoArenaTitle()" in ino and
-   ino.index("const char *title=johto?johtoArenaTitle():kantoArenaTitle()") > ino.index("if (kantoArenaDetail >= 0)") and
-   "gfx->setCursor(CX-(int)strlen(count)*6,64)" in ino,
+ok("johto ? johtoArenaTitle() : kantoArenaTitle()" in ino and
+   "renderArenaList(johto, unlocked);" in ino,
    "titre de ligue conserve sur la liste et retire de la fiche champion")
 ok("kantoArenaDetail" in ino and "earned || (nextArena && requirementsMet)" in ino and
    "startArenaBattle" in ino,
@@ -298,13 +297,13 @@ ok("KANTO_LEADER_LEVEL[8] = { 12, 20, 28, 36, 45, 54, 64, 76 }" in ino and
    "KANTO_REQUIRED_CAUGHT[8] = { 3, 8, 15, 25, 40, 58, 82, 110 }" in ino and
    "requiredCaught = region ? JOHTO_REQUIRED_CAUGHT[index] : KANTO_REQUIRED_CAUGHT[index]" in ino and
    "for(int16_t dex=1;dex<=151;dex++) if(pet.isCaught(dex))" in ino and
-   'snprintf(requirement,sizeof(requirement),"N%u CAP%u"' in ino,
+   "Niv.%u  %u capt." in ino,
    "progression Kanto lissee avec niveau, captures et adversaires coherents")
 ok("arenaRequirementInfo" in ino and
-   '"ARENE VERROUILLEE"' in ino and '"CAPTURES KANTO"' in ino and
+   '"REMPLIS LES OBJECTIFS"' in ino and
    '"BADGE PRECEDENT"' in ino and
    "arenaRequirementInfo = arena" in ino and
-   "levelOk?UI_BAR_OK:uiInk()" in ino and "caughtOk?UI_BAR_OK:uiInk()" in ino,
+   "arenaGoal(172, pet.level() >= level, v)" in ino and "arenaGoal(222, have >= need, v)" in ino,
    "clic sur arene grisee affiche les trois conditions et leur progression")
 ok('drawArenaSprite("kanto","leader",index' in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
@@ -322,7 +321,7 @@ ok("void drawKantoArenaBackground(uint8_t index)" in ino and
 ok("gfx->fillRoundRect(ARENA_FIGHT_X,ARENA_FIGHT_Y,ARENA_FIGHT_W,ARENA_FIGHT_H,12,UI_BAR_BAD)" in ino and
    "x < ARENA_FIGHT_X+ARENA_FIGHT_W" in ino and "y < ARENA_FIGHT_Y+ARENA_FIGHT_H" in ino and
    "cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0)" in ino and
-   "int x=(i&1)?242:54, y=94+(i/2)*52" in ino,
+   "x = (i & 1) ? 238 : 50, y = 96 + (i / 2) * 52" in ino,
    "retour doublon retire, retour inferieur actif et badges agrandis descendus")
 ok('prefs.putUChar("kbadge", kantoBadges)' in pet and
    'prefs.getUChar("kbadge", 0)' in pet and "awardKantoBadge" in pet and
@@ -342,14 +341,12 @@ ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
-   "drawJohtoArenaBackground" in ino and 'gfx->print("JOHTO")' in ino and
-   '"CAPTURES JOHTO"' in ino and '"BADGES KANTO"' in ino and
-   'KANTO_LEAGUE[lang],kantoBadgeCount()' in ino and
+   "drawJohtoArenaBackground" in ino and 'r ? "JOHTO" : "KANTO"' in ino and '"BADGES KANTO"' in ino and
+   'arenaGoal(272, kantoBadgeCount() == 8, v)' in ino and
    "(!arenaRegion || kantoBadgeCount() == 8)" in ino,
    "Johto consultable avec conditions propres et combats verrouilles avant Kanto")
 ok("UI_ACCENT" not in ino and
-   "johto?uiPanel():UI_BAR_OK" in ino and
-   "johtoUnlocked?UI_BAR_OK:UI_TRACK" in ino,
+   "const bool on = johto == (r == 1)" in ino,
    "onglets Kanto Johto compiles avec les couleurs UI existantes")
 ok('drawArenaSprite("kanto",large?"badge64":"badge32",index' in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and
@@ -367,9 +364,9 @@ ok('drawArenaSprite("kanto","leader",index' in ino and
    "huit sprites recolores des champions integres sans fond")
 ok('cardTextC("<", 103, 371, 3, ink)' in ino and
    'cardTextC(">", 365, 371, 3, ink)' in ino and
-   'cardDots(cardPage, CARD_COUNT)' in ino,
+   'cardDots(cardFamilyIndex(cardPage), familyCount)' in ino,
    "deux fleches et position de la page dans la fiche")
-ok('y >= cardNavY && y <= cardNavY + 58' in ino, "zone tactile RETOUR fiche")
+ok('bool cardBackHit(int16_t x, int16_t y) { return x >= 136 && x <= 330 && y >= 354 && y <= 412; }' in ino, "zone tactile RETOUR fiche")
 ok("cardPage == 0 && y >= 366 && y <= 398" not in ino, "ancienne zone cachée de cadre supprimée")
 
 # Accueil / heure / habitat
@@ -490,10 +487,10 @@ ok("void drawHomeGymCabin(uint8_t phase, uint8_t biome)" in ino and
    "Deux colonnes épaisses encadrent les doubles portes" in ino and
    "cardPage = 3" in ino and "kantoArenaDetail = -1" in ino,
    "arene Pokemon pixel art tactile ouvrant directement les arenes Kanto")
-ok('showHomeGym = p.getBool("homegym", true)' in ino and
-   'p.putBool("homegym", showHomeGym)' in ino and
+ok('p.getUChar("gymplace", p.getBool("homegym", true) ? 0 : 2)' in ino and
+   'p.putUChar("gymplace", gymPlace)' in ino and
    "displayArenaLabel()" in ino and
-   "showHomeGym?T(S_ON):T(S_OFF)" in ino and
+   "renderArenaPopup" in ino and "HOME_TAB_ARENA" in ino and
    "if(showHomeGym)" in ino and
    "if (showHomeGym && x >= 155" in ino,
    "reglage Affichage Arenes persistant et zone tactile desactivee avec le decor")
