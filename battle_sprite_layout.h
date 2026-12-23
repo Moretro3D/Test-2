@@ -83,9 +83,11 @@ static inline int pokemonPixelZoom(int16_t dex, int visibleW, int visibleH, int 
 }
 
 // Taille unique hors combat : fiche, accueil, fenetre de la Boite, Pokedex et
-// mini-jeu montrent toujours un Pokemon exactement a la meme taille.
+// mini-jeu montrent toujours un Pokemon exactement a la meme taille. Pixels x3
+// pour tous : en x2 ils paraissent flous sur l'ecran. Seuls les geants qui ne
+// tiennent pas dans la fiche restent en x2.
 static inline int pokemonCardZoom(int16_t dex, int visibleW, int visibleH) {
-  return pokemonPixelZoom(dex,visibleW,visibleH,80,196,132,2,3);
+  return pokemonPixelZoom(dex,visibleW,visibleH,80,196,132,3,3);
 }
 
 // Agrandissement au plus proche voisin : aucune couleur n'est melangee.
