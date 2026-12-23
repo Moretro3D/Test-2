@@ -55,6 +55,7 @@ static bool homeTabHit(int x,int y,int left,int top) {
 #endif
 #include "capture_bonus_ball_sprites.h"
 #include "battle_bases.h"
+#include "boot_anim.h"
 #include "battle_ground_map.h"
 #include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
@@ -559,6 +560,28 @@ bool staticScreenClean() {
   return false;
 }
 
+// Joue l'animation d'ouverture ; la page de marque est deja dans le framebuffer
+// et y est restituee a l'identique. Sans PSRAM libre, elle s'affiche directement.
+static void playBootAnimation(uint16_t background) {
+  uint16_t *screen=gfx->getFramebuffer();
+  constexpr size_t bytes=size_t(BootAnim::SIDE)*BootAnim::SIDE*2;
+  uint16_t *page=screen?static_cast<uint16_t*>(ps_malloc(bytes)):nullptr;
+  if(!page) { gfx->flush(); panel->setBrightness(120); return; }
+  memcpy(page,screen,bytes);
+  uint32_t started=millis();
+  bool lit=false;
+  while(true) {
+    uint32_t frameAt=millis(), elapsed=frameAt-started;
+    BootAnim::frame(screen,page,BATTLE_BALL_PIXELS,BATTLE_BALL_W,BATTLE_BALL_H,elapsed,background);
+    gfx->flush();
+    if(!lit) { panel->setBrightness(120); lit=true; }
+    if(elapsed>=BootAnim::TOTAL_MS) break;
+    uint32_t spent=millis()-frameAt;
+    delay(spent<58?58-spent:1);  // meme marge DMA que la course : pas d'image noire
+  }
+  free(page);
+}
+
 void setup() {
   Serial.setRxBufferSize(8192);  // la transferencia a SD llega en bloques de 2 KB
   Serial.begin(115200);
@@ -586,7 +609,8 @@ void setup() {
   // Premier frame complet avant d'allumer l'AMOLED : aucun flash noir. Ce
   // splash apparait tout de suite pendant l'initialisation SD/audio/sprites.
   panel->setBrightness(0);
-  gfx->fillScreen(C565(0x10,0x18,0x2e));
+  const uint16_t bootBackground=C565(0x10,0x18,0x2e);
+  gfx->fillScreen(bootBackground);
   // Composition centree dans le disque 466x466. Le contenu reel du logo est
   // decale d'un demi-pixel a gauche : +1 px donne le centre optique exact.
   drawBrandLogo(CX - BRAND_LOGO_W / 2 + 1, 96);
@@ -602,8 +626,7 @@ void setup() {
   gfx->setTextColor(C565(0x61,0xda,0xf2));
   gfx->setTextSize(2);
   gfx->setCursor(CX - 18, 366); gfx->print("V13");
-  gfx->flush();
-  panel->setBrightness(120);
+  playBootAnimation(bootBackground);
 
   touch.setPins(TP_RESET, TP_INT);
   bool touchOk = false;
@@ -653,9 +676,9 @@ void setup() {
   thumbs.load();
   shinyThumbs.load("/mons/thumbs_shiny.bin");
 
-  // Laisse profiter de l'ecran de marque 1,5 seconde supplementaire une fois
+  // Laisse profiter de l'ecran de marque 0,9 seconde supplementaire une fois
   // l'initialisation terminee. Le framebuffer reste stable : aucun flash noir.
-  delay(1500);
+  delay(900);
 
   lastInteract = millis();
   ensureMon();
