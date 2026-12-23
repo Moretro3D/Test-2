@@ -176,6 +176,7 @@ struct BoxEntry {
   bool sent=false;
 };
 static BoxEntry boxDisplayedEntryAt(uint16_t index);
+static bool boxExtra(const BoxEntry &entry,uint16_t index);
 static uint16_t boxEntryCount();
 uint8_t boxFavoriteView = 0;  // 0=tous, 1=Favori 1, 2=Favori 2, 3=Shiny
 bool expeditionTrainChoiceOpen = false;
