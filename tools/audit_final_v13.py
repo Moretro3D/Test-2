@@ -304,7 +304,7 @@ ok("arenaRequirementInfo" in ino and
    "arenaRequirementInfo = arena" in ino and
    "levelOk?UI_BAR_OK:uiInk()" in ino and "caughtOk?UI_BAR_OK:uiInk()" in ino,
    "clic sur arene grisee affiche les trois conditions et leur progression")
-ok("gfx->drawPixel(x+px,y+py,color)" in ino and
+ok('drawArenaSprite("kanto","leader",index' in ino and
    "galleryPmd.load(arenaRegion ? JOHTO_LEADER_DEX[arena] : KANTO_LEADER_DEX[arena], false)" in ino and
    "drawBattlePmd(galleryPmd,leaderDex,johto?388:371,johto?335:365,92" in ino and
    "drawKantoLeaderSprite(96,365,i)" in ino and
@@ -335,10 +335,8 @@ ok('prefs.putUChar("jbadge", johtoBadges)' in pet and
    'prefs.getUChar("jbadge", 0)' in pet and "awardJohtoBadge" in pet and
    "if (battleArenaRegion) pet.awardJohtoBadge" in ino,
    "badges Johto persistants dans une cle separee de Kanto")
-ok('#include "johto_badge_sprites.h"' in ino and
-   '#include "johto_leader_sprites.h"' in ino and
-   "JOHTO_BADGE_PIXELS" in ino and (ROOT/"johto_badge_sprites.h").exists() and
-   "JOHTO_LEADER_PIXELS" in ino and (ROOT/"johto_leader_sprites.h").exists() and
+ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
+   'drawArenaSprite("johto","leader",index' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
@@ -351,18 +349,15 @@ ok("UI_ACCENT" not in ino and
    "johto?uiPanel():UI_BAR_OK" in ino and
    "johtoUnlocked?UI_BAR_OK:UI_TRACK" in ino,
    "onglets Kanto Johto compiles avec les couleurs UI existantes")
-ok('#include "kanto_badge_sprites.h"' in ino and
-   "KANTO_BADGE_PIXELS" in ino and
+ok('drawArenaSprite("kanto",large?"badge64":"badge32",index' in ino and
    "#define KANTO_BADGE_W 32" in (ROOT/"kanto_badge_sprites.h").read_text(encoding="utf-8") and
-   "KANTO_BADGE_LARGE_PIXELS" in ino and "gfx->drawPixel(cx-size/2+px,cy-size/2+py,color)" in ino and
    (ROOT/"kanto_badge_sprites.h").exists() and
    (ROOT/"assets/design/badges-kanto-originaux.png").exists(),
    "huit nouveaux badges Kanto HD integres en pixel-perfect")
 ok("if (col >= 0 && row >= 0 && row < 4 && (earned || (nextArena && requirementsMet) || testArenasAvailable()))" in ino and
    "return pet.testSession && testArenaUnlock;" in ino,
    "fiches verrouillees conservees pour garder le mystere")
-ok('#include "kanto_leader_sprites.h"' in ino and
-   "KANTO_LEADER_PIXELS" in ino and
+ok('drawArenaSprite("kanto","leader",index' in ino and
    (ROOT/"kanto_leader_sprites.h").exists() and
    (ROOT/"assets/design/champions-kanto-recolores.png").exists() and
    (ROOT/"assets/design/champions-kanto-recolores-hd.png").exists() and

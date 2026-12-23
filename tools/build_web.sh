@@ -69,6 +69,7 @@ fi
 echo "Empaquetage des sprites, decors et OST pour l'installation automatique..."
 python3 "$ROOT/tools/pack_arena_art.py"
 python3 "$ROOT/tools/pack_bundle.py"
+python3 "$ROOT/tools/audit_arena_bundle.py"
 python3 "$ROOT/tools/pack_music.py"
 
 echo "Audit intégral des assets #001-386..."

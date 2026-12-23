@@ -56,6 +56,6 @@ with Image.open(root / "assets/design/local-exchange-clean.png") as original:
     room = original.convert("RGB").crop((margin, margin, original.width-margin, original.height-margin))
     room = room.resize((466, 466), Image.Resampling.LANCZOS)
     room = room.filter(ImageFilter.UnsharpMask(radius=0.7, percent=70, threshold=3))
-    colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
-              for r, g, b in room.getdata()]
+    samples = room.get_flattened_data() if hasattr(room,"get_flattened_data") else room.getdata()
+    colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3) for r, g, b in samples]
     (out / "arena_local_0.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))

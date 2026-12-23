@@ -1,0 +1,44 @@
+"""Verify that the installer delivers every migrated visual, intact."""
+import struct
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+expected = {"backgrounds/arena_local_0.art"}
+for region in ("kanto", "johto"):
+    for i in range(8):
+        for kind in ("", "leader_", "badge32_", "badge64_"):
+            expected.add(f"backgrounds/arena_{region}_{kind}{i}.art")
+
+with (root / "web/sprites.pak").open("rb") as pack:
+    assert pack.read(4) == b"TPAK"
+    count, = struct.unpack("<H", pack.read(2))
+    entries = {}
+    offset = 0
+    for _ in range(count):
+        length, = struct.unpack("<B", pack.read(1))
+        name = pack.read(length).decode()
+        size, = struct.unpack("<I", pack.read(4))
+        assert name not in entries and name.split("/")[0] in {"mons", "backgrounds", "music"}, name
+        assert ".." not in name.split("/") and "\\" not in name, name
+        entries[name] = offset, size
+        offset += size
+    start = pack.tell()
+    assert start + offset == pack.seek(0, 2), "Bundle length mismatch"
+    assert expected <= entries.keys(), sorted(expected - entries.keys())
+    for name in sorted(expected):
+        offset, size = entries[name]
+        pack.seek(start + offset)
+        data = pack.read(size)
+        assert data == (root / "tools/sdcard" / name).read_bytes(), name
+        if name.endswith("_local_0.art"):
+            assert data[:4] == b"PTF1" and size == 4 + 2*466*466, name
+        elif any(kind in name for kind in ("leader_", "badge32_", "badge64_")):
+            w, h = data[4:6]
+            assert data[:4] == b"PTS1" and 0 < w <= 128 and 0 < h <= 128, name
+            assert size == 6 + 2*w*h and any(data[6:]), name
+            for badge_size in (32,64):
+                if f"badge{badge_size}_" in name:
+                    assert w == h == badge_size, name
+        else:
+            assert data[:4] == b"PTA1" and size == 4 + 512 + 233**2, name
+print(f"AUDIT MICROSD OK : {len(expected)} visuels intacts, {count} ressources et aucun chemin de sauvegarde")
