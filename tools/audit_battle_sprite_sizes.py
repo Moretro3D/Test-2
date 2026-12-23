@@ -18,8 +18,8 @@ if table != sizes.table():
     raise SystemExit("FAIL TAILLES: battle_sprite_layout.h perime, relancer tools/make_sprite_sizes.py")
 
 # Memes references et limites que TamaPoke.ino : (reference, largeur, hauteur, minimum lisible).
-SCREENS = {"accueil": (132, 230, 200, 80), "fiche": (95, 196, 128, 55), "pokedex": (132, 250, 180, 80),
-           "adversaire": (84, 147, 121, 48), "joueur": (104, 182, 150, 60)}
+SCREENS = {"accueil": (132, 230, 200, 64), "fiche": (95, 196, 128, 45), "pokedex": (132, 250, 180, 64),
+           "adversaire": (84, 147, 121, 38), "joueur": (104, 182, 150, 48)}
 rows = []
 for dex, scale in enumerate(table, 1):
     w, h, _ = sizes.silhouette(dex)
@@ -40,7 +40,7 @@ with (ROOT / "assets/battle-sprite-size-audit.csv").open("w", newline="", encodi
 
 # Ordres de grandeur attendus : (petit, grand).
 area = {r[0]: r[4] * r[5] for r in rows}
-for small, large in ((10, 25), (25, 6), (129, 130), (50, 248), (74, 95), (320, 321), (246, 248), (333, 384), (151, 150)):
+for small, large in ((172, 25), (25, 26), (25, 6), (129, 130), (50, 248), (74, 95), (320, 321), (246, 248), (333, 384), (151, 150)):
     if area[small] >= area[large]:
         raise SystemExit(f"FAIL TAILLES: #{small:03d} n'est pas plus petit que #{large:03d}")
 print(f"AUDIT TAILLES OK : 386 Pokemon, {min(table)} a {max(table)} %, {len(SCREENS)} ecrans")

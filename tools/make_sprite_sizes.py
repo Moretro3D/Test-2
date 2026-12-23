@@ -11,9 +11,13 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPONENT = 0.34
+EXPONENT = 0.34        # au-dessus de 1 m / 13 kg
+EXPONENT_SMALL = 0.55  # en dessous : les petits se distinguent davantage
+SMALLEST = 0.58        # mais restent lisibles
 # Ajustements manuels en %, a remplir si un Pokemon merite une exception.
-MANUAL = {}
+MANUAL = {
+    25: 92,   # Pikachu : ses oreilles et sa queue le faisaient paraitre trop grand
+}
 
 
 def silhouette(dex):
@@ -34,9 +38,10 @@ def silhouette(dex):
 def percent(dex, height, weight):
     w, h, area = silhouette(dex)
     bulk = (height * (weight / 13) ** (1 / 3)) ** 0.5   # 1.0 = 1 m et 13 kg
+    factor = max(SMALLEST, bulk ** (EXPONENT if bulk > 1 else EXPONENT_SMALL))
     longest = max(w, h)
     visual = (longest * area ** 0.5 * 1.25) ** 0.5
-    return round(100 * bulk ** EXPONENT * longest / visual * MANUAL.get(dex, 100) / 100)
+    return round(100 * factor * longest / visual * MANUAL.get(dex, 100) / 100)
 
 
 def table():
