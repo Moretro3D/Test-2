@@ -455,17 +455,17 @@ ok("Mode cover : 600x432" in ino and "-67,-20,4" in ino,
 ok('snprintf(known' not in ino and 'snprintf(goal' not in ino and
    'gfx->fillRoundRect(302, 62, 106, 28' not in ino,
    "Connus, But Dex et bouton de tri DEX supprimes de la Boite")
-ok("x = 84 + col * 78, y = 112 + row * 74" in ino and
-   "gfx->fillRoundRect(x, y, 64, 64" in ino and
+ok("x = 81 + col * 78, y = 109 + row * 74" in ino and
+   "gfx->fillRoundRect(x, y, 70, 70" in ino and
    "gfx->fillRoundRect(76, 306, 94, 38" in ino and
    "gfx->fillRect(0,350,466,116" not in ino,
    "grille Boite reduite et pagination sur le decor")
 ok("gfx->fillRect(0,350,466,116" not in ino and "gfx->fillRect(0,355,466,111,uiBg())" in ino and "gfx->fillRect(0,350,466,5,UI_INK)" in ino and
    "int navY = 360" in ino,
    "ligne fine et zone navigation sur fond clair/sombre du theme")
-ok("gfx->fillRoundRect(x, y, 64, 64, 10" in ino and
+ok("gfx->fillRoundRect(x, y, 70, 70, 10" in ino and
    "gfx->fillRoundRect(108,24,250,72,15" in ino and
-   "y >= 112 + row * 74 && y <= 176 + row * 74" in ino,
+   "y >= 109 + row * 74 && y <= 179 + row * 74" in ino,
    "cadre titre agrandi, grille descendue et tactile synchronise")
 ok('prefs.putUChar("boxbg", boxBackground)' in pet and
    'prefs.getUChar("boxbg", 0)' in pet,
