@@ -1,5 +1,5 @@
 #pragma once
-// Animation de demarrage : la Poke Ball roule jusqu'au centre, s'agite, puis
+// Animation de demarrage : la Poke Ball roule dans la foret, s'agite, puis
 // s'ouvre sur la page de marque. Dessine directement dans un framebuffer
 // RGB565 466x466, sans dependance Arduino : le rendu se teste aussi sur PC.
 #include <math.h>
@@ -23,14 +23,14 @@ inline uint16_t mix(uint16_t a, uint16_t b, int t) {  // t : 0 = a, 32 = b
 }
 inline float clamp01(float v) { return v<0?0:v>1?1:v; }
 
-inline void disc(uint16_t *fb, int cx, int cy, int rx, int ry, uint16_t color) {
+inline void disc(uint16_t *fb, int cx, int cy, int rx, int ry, uint16_t color, int opacity=32) {
   if(rx<=0 || ry<=0) return;
   for(int dy=-ry;dy<=ry;dy++) {
     int y=cy+dy;
     if(y<0 || y>=SIDE) continue;
     int half=int(rx*sqrtf(1.0f-float(dy*dy)/float(ry*ry)));
     int from=cx-half<0?0:cx-half, to=cx+half>=SIDE?SIDE-1:cx+half;
-    for(int x=from;x<=to;x++) fb[y*SIDE+x]=color;
+    for(int x=from;x<=to;x++) fb[y*SIDE+x]=mix(fb[y*SIDE+x],color,opacity);
   }
 }
 
@@ -75,23 +75,23 @@ inline void reveal(uint16_t *fb, const uint16_t *page, int radius, int white) {
   }
 }
 
-inline void frame(uint16_t *fb, const uint16_t *page, const uint16_t *sprite,
-                  int spriteW, int spriteH, uint32_t ms, uint16_t background) {
+inline void frame(uint16_t *fb, const uint16_t *page, const uint16_t *scene, const uint16_t *sprite,
+                  int spriteW, int spriteH, uint32_t ms) {
   if(ms>=TOTAL_MS) { memcpy(fb,page,size_t(SIDE)*SIDE*2); return; }
-  for(int i=0;i<SIDE*SIDE;i++) fb[i]=background;
-  const uint16_t shadow=mix(background,0x0000,18), dust=mix(background,0xFFFF,12);
+  memcpy(fb,scene,size_t(SIDE)*SIDE*2);
+  const uint16_t blades[2]={0xBFE8,0x2C44};      // brins d'herbe souleves
   const int ground=CENTER+RADIUS;
   if(ms<ROLL_MS) {
     // Freinage avec un leger depassement ; l'angle suit exactement la distance.
     float t=float(ms)/ROLL_MS-1.0f;
     float x=-RADIUS-10+(CENTER+RADIUS+10)*(1.0f+2.1f*t*t*t+1.1f*t*t);
-    disc(fb,int(x),ground+4,54,7,shadow);
+    disc(fb,int(x),ground+4,58,9,0x0000,15);
     float speed=clamp01(-t*1.6f-0.35f);
-    for(int i=0;i<4;i++) {
-      int size=int(speed*(7-i));
-      int px=int(x)-58-i*25, py=ground-3-((i*7+int(ms/58)*5)%15);
+    for(int i=0;i<6;i++) {
+      int size=int(speed*(10-i)+0.5f);
+      int px=int(x)-52-i*17, py=ground-4-((i*9+int(ms/58)*7)%26);
       for(int yy=py;yy<py+size;yy++) for(int xx=px;xx<px+size;xx++)
-        if(xx>=0 && xx<SIDE && yy>=0 && yy<SIDE) fb[yy*SIDE+xx]=dust;
+        if(xx>=0 && xx<SIDE && yy>=0 && yy<SIDE) fb[yy*SIDE+xx]=blades[i&1];
     }
     ball(fb,sprite,spriteW,spriteH,x,CENTER,(x-CENTER)/RADIUS,Whole);
     return;
@@ -100,7 +100,7 @@ inline void frame(uint16_t *fb, const uint16_t *page, const uint16_t *sprite,
   if(ms<SHAKE_MS+FLASH_MS) {
     float t=clamp01(float(ms)/SHAKE_MS);
     float angle=0.24f*sinf(t*12.566f)*(1.0f-t*0.35f);
-    disc(fb,CENTER,ground+4,54,7,shadow);
+    disc(fb,CENTER,ground+4,58,9,0x0000,15);
     ball(fb,sprite,spriteW,spriteH,CENTER+angle*RADIUS*0.5f,CENTER,angle,Whole);
     if(ms>=SHAKE_MS) {
       float glow=float(ms-SHAKE_MS)/FLASH_MS;

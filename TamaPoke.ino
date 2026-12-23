@@ -562,23 +562,28 @@ bool staticScreenClean() {
 
 // Joue l'animation d'ouverture ; la page de marque est deja dans le framebuffer
 // et y est restituee a l'identique. Sans PSRAM libre, elle s'affiche directement.
-static void playBootAnimation(uint16_t background) {
+void drawBiomeCanvasBackground(uint8_t biome);
+static void playBootAnimation() {
   uint16_t *screen=gfx->getFramebuffer();
   constexpr size_t bytes=size_t(BootAnim::SIDE)*BootAnim::SIDE*2;
   uint16_t *page=screen?static_cast<uint16_t*>(ps_malloc(bytes)):nullptr;
-  if(!page) { gfx->flush(); panel->setBrightness(120); return; }
+  uint16_t *scene=page?static_cast<uint16_t*>(ps_malloc(bytes)):nullptr;
+  if(!scene) { free(page); gfx->flush(); panel->setBrightness(120); return; }
   memcpy(page,screen,bytes);
+  drawBiomeCanvasBackground(2);  // foret du radar : clairiere d'herbe boisee
+  memcpy(scene,screen,bytes);
   uint32_t started=millis();
   bool lit=false;
   while(true) {
     uint32_t frameAt=millis(), elapsed=frameAt-started;
-    BootAnim::frame(screen,page,BATTLE_BALL_PIXELS,BATTLE_BALL_W,BATTLE_BALL_H,elapsed,background);
+    BootAnim::frame(screen,page,scene,BATTLE_BALL_PIXELS,BATTLE_BALL_W,BATTLE_BALL_H,elapsed);
     gfx->flush();
     if(!lit) { panel->setBrightness(120); lit=true; }
     if(elapsed>=BootAnim::TOTAL_MS) break;
     uint32_t spent=millis()-frameAt;
     delay(spent<58?58-spent:1);  // meme marge DMA que la course : pas d'image noire
   }
+  free(scene);
   free(page);
 }
 
@@ -609,8 +614,7 @@ void setup() {
   // Premier frame complet avant d'allumer l'AMOLED : aucun flash noir. Ce
   // splash apparait tout de suite pendant l'initialisation SD/audio/sprites.
   panel->setBrightness(0);
-  const uint16_t bootBackground=C565(0x10,0x18,0x2e);
-  gfx->fillScreen(bootBackground);
+  gfx->fillScreen(C565(0x10,0x18,0x2e));
   // Composition centree dans le disque 466x466. Le contenu reel du logo est
   // decale d'un demi-pixel a gauche : +1 px donne le centre optique exact.
   drawBrandLogo(CX - BRAND_LOGO_W / 2 + 1, 96);
@@ -622,11 +626,11 @@ void setup() {
   gfx->setTextSize(3);
   // 9 caracteres x 6 px x taille 3 = 162 px : centre exact a x=152.
   gfx->setCursor(CX - 79, 326); gfx->print("Moretro3D");
-  // Version publique V13 : sept miniatures pixel-art reellement embarquees.
+  // Version publique V14 : sept miniatures pixel-art reellement embarquees.
   gfx->setTextColor(C565(0x61,0xda,0xf2));
   gfx->setTextSize(2);
-  gfx->setCursor(CX - 18, 366); gfx->print("V13");
-  playBootAnimation(bootBackground);
+  gfx->setCursor(CX - 18, 366); gfx->print("V14");
+  playBootAnimation();
 
   touch.setPins(TP_RESET, TP_INT);
   bool touchOk = false;
