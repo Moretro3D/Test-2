@@ -27,6 +27,11 @@
 #include "battle.h"
 #include "brand_logo.h"
 #include "battle_ball_icon.h"
+#include "local_link.h"
+#ifdef POKETAMA_TEST_MENU
+static uint8_t localPage=0;
+#include "local_exchange_art.h"
+#endif
 #include "capture_bonus_ball_sprites.h"
 #include "battle_bases.h"
 #include "battle_ground_map.h"
@@ -700,6 +705,12 @@ void maybeLightSleep(uint32_t now) {
 
 void loop() {
   uint32_t now = millis();
+#ifdef POKETAMA_TEST_MENU
+  if(LocalLink::open) {
+    if(localPage<2 || screenOff) { LocalLink::stop(); localPage=0; }
+    else LocalLink::tick(now);
+  }
+#endif
   uint32_t loopStart = now;
   pet.update(now);
 
@@ -1119,6 +1130,9 @@ void typeTap(int16_t x, int16_t y);
 void expeditionCardTap(int16_t x, int16_t y);
 
 void onSwipeV(int dir) {
+#ifdef POKETAMA_TEST_MENU
+  if(localPage) return;
+#endif
   if (helpOpen) { helpOpen = false; clockOpen = true; clockDirty = true; lockTouchBrief(); sfxPlay(SFX_TAP); return; }
   if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
   if (wildPromptUntil && millis() < wildPromptUntil) return;
@@ -1143,6 +1157,9 @@ void onSwipeV(int dir) {
 
 // deslizar: dir +1 = hacia la derecha
 void onSwipe(int dir) {
+#ifdef POKETAMA_TEST_MENU
+  if(localPage) return;
+#endif
   if (helpOpen) {
     if (dir < 0 && helpPage + 1 < HELP_VISIBLE_COUNT) { helpPage++; helpDirty = true; }
     else if (dir > 0 && helpPage > 0) { helpPage--; helpDirty = true; }
@@ -1232,6 +1249,20 @@ void startGameMenuChoice(uint8_t idx) {
 }
 
 void onTap(int16_t x, int16_t y) {
+#ifdef POKETAMA_TEST_MENU
+  if(localPage) {
+    bool back=localPage==2 ? (x>=173 && x<293 && y>=398 && y<434)
+                           : (x>=145 && x<=321 && y>=305 && y<=351);
+    if(back) {
+      if(LocalLink::open) LocalLink::stop();
+      localPage=localPage==1?0:1;
+    } else if(localPage==1 && x>=106 && x<=360) {
+      if(y>=163 && y<213) { localPage=2; LocalLink::start(); }
+      else if(y>=232 && y<282) { localPage=3; LocalLink::start(); }
+    }
+    markUiDirty(); lockTouchBrief(); return;
+  }
+#endif
   // Serial.printf("TOUCH %d %d\n", x, y);  // diagnostico (silenciado: satura el log)
   if (pet.awaitingStarter()) {
     if (!starterLanguageChosen) {
@@ -1333,6 +1364,14 @@ void onTap(int16_t x, int16_t y) {
   }
   if (pet.ceremony) return;  // durante la despedida no hay botones
   if (cardOpen) {
+#ifdef POKETAMA_TEST_MENU
+    if(cardPage==1 && LocalLink::open) {
+      if(x>=145 && x<=321 && y>=305 && y<=351) {
+        LocalLink::stop(); cardDirty=true; lockTouchBrief();
+      }
+      return;
+    }
+#endif
     // Fleches tactiles en complement du glissement horizontal.
     int cardNavY = 354;
     if (y >= cardNavY && y <= cardNavY + 58 && x >= 76 && x <= 132) {
@@ -1534,6 +1573,12 @@ void onTap(int16_t x, int16_t y) {
     battleTap(x, y);
     return;
   }
+#ifdef POKETAMA_TEST_MENU
+  if(!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind &&
+     !gameOpen && !sackOpen && !biomeSelectOpen && x>=390 && x<456 && y>=190 && y<224) {
+    localPage=1; markUiDirty(); lockTouchBrief(); return;
+  }
+#endif
   if (petEventUntil && millis() < petEventUntil && inPetEventHit(x, y)) {
     acceptPetEvent();
     return;
@@ -2217,6 +2262,49 @@ void render() {
     else drawWildPrompt();
   }
 
+#ifdef POKETAMA_TEST_MENU
+  if (!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind) {
+    gfx->fillRoundRect(390,190,66,34,10,uiPanel());
+    gfx->setTextColor(uiInk()); gfx->setTextSize(1);
+    gfx->setCursor(407,204); gfx->print("LOCAL");
+  }
+  if(localPage==2) {
+    for(int y=0;y<233;y++) for(int x=0;x<233;x++) {
+      uint8_t color=pgm_read_byte(&LOCAL_ROOM_PIXELS[y*233+x]);
+      gfx->fillRect(x*2,y*2,2,2,pgm_read_word(&LOCAL_ROOM_PALETTE[color]));
+    }
+    const char *status=!LocalLink::ready?"Radio indisponible":
+                       LocalLink::seen?"PokeTama detecte":"Recherche d'un PokeTama...";
+    gfx->fillRoundRect(100,332,266,46,9,C565(10,27,48));
+    gfx->drawRoundRect(100,332,266,46,9,C565(65,223,248));
+    gfx->setTextSize(1); gfx->setTextColor(C565(153,246,255));
+    gfx->setCursor(CX-strlen(status)*3,351); gfx->print(status);
+    gfx->fillRoundRect(173,398,120,36,8,C565(44,52,71));
+    gfx->drawRoundRect(173,398,120,36,8,C565(239,244,255));
+    gfx->setTextSize(2); gfx->setTextColor(C565(255,255,255));
+    gfx->setCursor(CX-36,408); gfx->print("Retour");
+    gfx->flush(); return;
+  }
+  if(localPage) {
+    if(localPage>=2) gfx->fillScreen(uiBg());
+    gfx->fillRoundRect(89,96,288,260,16,uiPanel());
+    gfx->setTextColor(uiInk()); gfx->setTextSize(2);
+    const char *title=localPage==1?"MODE LOCAL":localPage==2?"ECHANGE LOCAL":"COMBAT LOCAL";
+    gfx->setCursor(CX-strlen(title)*6,117); gfx->print(title);
+    if(localPage==1) {
+      gfx->drawRoundRect(106,163,254,50,10,uiInk()); gfx->setCursor(191,181); gfx->print("ECHANGE");
+      gfx->drawRoundRect(106,232,254,50,10,uiInk()); gfx->setCursor(197,250); gfx->print("COMBAT");
+    } else {
+      const char *status=!LocalLink::ready?"RADIO INDISPONIBLE":LocalLink::seen?"POKETAMA DETECTE":"RECHERCHE EN COURS";
+      gfx->setCursor(CX-strlen(status)*6,180); gfx->print(status);
+      gfx->setTextSize(1); gfx->setCursor(158,240); gfx->print("TEST RADIO UNIQUEMENT");
+    }
+    gfx->setTextSize(2);
+    gfx->drawRoundRect(145,305,176,46,10,uiInk()); gfx->setCursor(197,320);
+    gfx->print(localPage==1?"FERMER":"RETOUR");
+    gfx->flush(); return;
+  }
+#endif
   // selector de comida
   if (feedMenuUntil) {
     if (millis() > feedMenuUntil) {
