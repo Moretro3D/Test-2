@@ -22,6 +22,7 @@
 #include "pet.h"
 #include "sdmon.h"
 #include "battle_stage.h"
+#include "scene_art.h"
 #include "rtcbat.h"
 #include "i18n.h"
 #include "audio.h"
@@ -46,7 +47,6 @@ static bool exchangeShiny=false;
 static void renderLocalExchange();
 static void stepExchangeDex(int direction);
 static void renderLocalDuel();
-#include "local_duel_fallback.h"
 struct HomeTabPixel { uint8_t x,y; uint16_t color; };
 #include "home_tab_pixels.h"
 static bool homeTabHit(int x,int y,int left,int top) {
@@ -55,10 +55,8 @@ static bool homeTabHit(int x,int y,int left,int top) {
 }
 #endif
 #include "capture_bonus_ball_sprites.h"
-#include "battle_bases.h"
 #include "boot_anim.h"
 #include "battle_ground_map.h"
-#include "box_backgrounds.h"
 #include "battle_sprite_layout.h"
 #include <SD_MMC.h>
 #include "capture_identity.h"
@@ -116,13 +114,11 @@ static bool drawLocalPopup(Arduino_GFX *display) {
   return true;
 }
 #endif
-#include "home_gym_sprite.h"
-#include "home_habitat_sprites.h"
-#include "biome_thumbnails.h"
-#include "radar_biomes.h"
+#include "radar_forest.h"
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
+constexpr uint8_t BOX_BG_COUNT=16;
 #define FW_VERSION "1.51.5-moretro3d-v13"
 #define HELP_PAGE_COUNT 6
 #ifdef POKETAMA_TEST_MENU
@@ -2039,18 +2035,19 @@ void drawHomeGymCabinLegacy(uint8_t phase, uint8_t biome) {
 // Affiche directement le sprite validé, sans le reconstruire avec des formes.
 // Les pixels transparents laissent apparaître le décor dynamique de l'accueil.
 void drawHomeGymCabin(uint8_t phase, uint8_t biome) {
-  (void)phase;
-  (void)biome;
+  constexpr uint8_t HOME_GYM_W=156, HOME_GYM_H=136;
+  const SceneArt art=sceneArt(SceneGym,0);
+  if(art.size!=uint32_t(HOME_GYM_W)*HOME_GYM_H) { drawHomeGymCabinLegacy(phase,biome); return; }
   const int16_t x0=155, y0=128;
   for (uint8_t y=0; y<HOME_GYM_H; y++) {
     uint8_t x=0;
     while (x<HOME_GYM_W) {
-      uint8_t color=pgm_read_byte(&HOME_GYM_PIXELS[(uint16_t)y*HOME_GYM_W+x]);
+      uint8_t color=pgm_read_byte(&art.data[(uint16_t)y*HOME_GYM_W+x]);
       uint8_t start=x++;
       while (x<HOME_GYM_W &&
-             pgm_read_byte(&HOME_GYM_PIXELS[(uint16_t)y*HOME_GYM_W+x])==color) x++;
+             pgm_read_byte(&art.data[(uint16_t)y*HOME_GYM_W+x])==color) x++;
       if (color) {
-        uint16_t rgb=pgm_read_word(&HOME_GYM_PALETTE[color]);
+        uint16_t rgb=pgm_read_word(&art.pal[color]);
         gfx->fillRect(x0+start,y0+y,x-start,1,rgb);
       }
     }
@@ -2061,8 +2058,17 @@ void drawHomeGymCabin(uint8_t phase, uint8_t biome) {
 // même ligne d'horizon. Chaque pixel source est affiché en bloc 2x2.
 void drawHomeHabitatGround(uint8_t biome) {
   uint8_t b=biome<6?biome:0;
-  const uint8_t *pixels=HOME_HABITAT_PIXELS[b];
-  const uint16_t *palette=HOME_HABITAT_PALETTES[b];
+  constexpr uint8_t HOME_HABITAT_W=250, HOME_HABITAT_H=105;
+  const SceneArt art=sceneArt(SceneHabitat,b);
+  if(art.size!=uint32_t(HOME_HABITAT_W)*HOME_HABITAT_H) {
+    // Sans microSD : un sol uni de la couleur du biome.
+    static const uint16_t plain[6]={C565(0x6c,0xb8,0x48),C565(0x3a,0x8f,0xd0),C565(0x3f,0x8a,0x3c),
+                                    C565(0x5a,0x38,0x34),C565(0x9a,0x86,0x6c),C565(0xe4,0xee,0xf6)};
+    gfx->fillRect(0,262,466,204,plain[b]);
+    return;
+  }
+  const uint8_t *pixels=art.data;
+  const uint16_t *palette=art.pal;
   const int16_t x0=-17;
   // Volcan reste à sa position dédiée ; Roche est remonté exactement de 4 px.
   const int16_t y0=(b==3)?181:(b==4?189:193);
@@ -4420,8 +4426,16 @@ void biomeBubblePosition(uint8_t biome,int &cx,int &cy) {
 
 void drawBiomeIcon(uint8_t biome,int cx,int cy) {
   uint8_t index=biome<7?biome:0;
-  const uint8_t *pixels=BIOME_THUMB_PIXELS[index];
-  const uint16_t *palette=BIOME_THUMB_PALETTES[index];
+  constexpr int BIOME_THUMB_W=88, BIOME_THUMB_H=88, BIOME_THUMB_COLORS=31, BIOME_THUMB_TRANSPARENT=255;
+  const SceneArt art=sceneArt(SceneThumbs,0);
+  if(art.size!=7UL*BIOME_THUMB_W*BIOME_THUMB_H || art.colors!=7*BIOME_THUMB_COLORS) {
+    static const uint16_t plain[7]={C565(0x6c,0xb8,0x48),C565(0x3a,0x8f,0xd0),C565(0x3f,0x8a,0x3c),C565(0xb0,0x40,0x30),
+                                    C565(0x9a,0x86,0x6c),C565(0xe4,0xee,0xf6),C565(0x86,0xc8,0xf0)};
+    gfx->fillCircle(cx,cy,40,plain[index]);
+    return;
+  }
+  const uint8_t *pixels=art.data+uint32_t(index)*BIOME_THUMB_W*BIOME_THUMB_H;
+  const uint16_t *palette=art.pal+index*BIOME_THUMB_COLORS;
   int left=cx-BIOME_THUMB_W/2;
   int top=cy-BIOME_THUMB_H/2;
   for(int y=0;y<BIOME_THUMB_H;y++) {
@@ -4441,10 +4455,17 @@ void drawBiomeCanvasBackground(uint8_t biome) {
   // ressource 233x233 est affichee en pixel-perfect x2 sur les 466x466 pixels.
   // Aucune petite vignette n'est etiree et aucun ancien sol n'est superpose.
   uint8_t index=biome<7?biome:0;
-  const uint16_t *runs=RADAR_BIOME_RUNS[index];
-  const uint16_t *palette=RADAR_BIOME_PALETTES[index];
+  // La foret est dans le firmware ; elle remplace aussi un decor absent.
+  const uint16_t *runs=RADAR_FORET_RUNS, *palette=RADAR_FORET_PALETTE;
+  uint32_t runCount=sizeof(RADAR_FORET_RUNS)/2;
+  if(index!=2) {
+    const SceneArt art=sceneArt(SceneBiome,index);
+    if(art && art.colors==RADAR_BIOME_COLORS) {
+      runs=reinterpret_cast<const uint16_t*>(art.data); palette=art.pal; runCount=art.size/2;
+    }
+  }
   uint16_t x=0,y=0;
-  for(uint32_t i=0;i<RADAR_BIOME_RUN_COUNTS[index] && y<RADAR_BIOME_H;i++) {
+  for(uint32_t i=0;i<runCount && y<RADAR_BIOME_H;i++) {
     uint16_t packed=pgm_read_word(&runs[i]);
     uint16_t length=packed>>6;
     uint8_t color=packed&0x3f;
@@ -4620,17 +4641,9 @@ static void renderLocalDuel() {
   using namespace LocalLink;
   bool art=drawArenaArt(gfx,"local",1);
   if(!art) {
-    uint16_t row[466];
-    for(int y=0;y<116;y++) {
-      for(int x=0;x<116;x++) {
-        uint16_t c=pgm_read_word(&DUEL_COLORS[pgm_read_byte(&DUEL_PIXELS[y*116+x])]);
-        for(int dx=0;dx<4;dx++) row[x*4+dx]=c;
-      }
-      row[464]=row[465]=row[463];
-      for(int dy=0;dy<4;dy++) gfx->draw16bitRGBBitmap(0,y*4+dy,row,466,1);
-    }
-    gfx->draw16bitRGBBitmap(0,464,row,466,1);
-    gfx->draw16bitRGBBitmap(0,465,row,466,1);
+    gfx->fillScreen(C565(18,40,78));
+    gfx->fillRoundRect(302,184,106,26,13,C565(74,120,164));
+    gfx->fillRoundRect(42,276,150,34,17,C565(74,120,164));
   }
   auto panelText=[](int x,int y,int w,int h,const char *label,uint16_t edge) {
     gfx->fillRoundRect(x,y,w,h,8,C565(12,24,44));
@@ -4705,25 +4718,25 @@ uint8_t battleGroundStyleForDex(int16_t dex) {
   return pgm_read_byte(&BATTLE_GROUND_BY_DEX[dex]);
 }
 
+void drawBattlePlatform(int x, int y, int w, int h, uint8_t terrain);
 void drawBattleBaseFor(uint8_t style,bool enemy) {
   // Ajustement visuel par terrain : chaque cote garde le sol de son Pokemon.
   static const uint8_t dropByStyle[7]={1,2,2,1,3,2,1};
   const int drop=style<7?dropByStyle[style]:1;
-  const uint16_t *pal=enemy?BATTLE_BASE_E_0_PAL:BATTLE_BASE_P_0_PAL;
-  const uint8_t *rle=enemy?BATTLE_BASE_E_0_RLE:BATTLE_BASE_P_0_RLE;
-  uint16_t rleSize=enemy?sizeof(BATTLE_BASE_E_0_RLE):sizeof(BATTLE_BASE_P_0_RLE);
-  switch(style) {
-    case 1: pal=enemy?BATTLE_BASE_E_1_PAL:BATTLE_BASE_P_1_PAL; rle=enemy?BATTLE_BASE_E_1_RLE:BATTLE_BASE_P_1_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_1_RLE):sizeof(BATTLE_BASE_P_1_RLE); break;
-    case 2: pal=enemy?BATTLE_BASE_E_2_PAL:BATTLE_BASE_P_2_PAL; rle=enemy?BATTLE_BASE_E_2_RLE:BATTLE_BASE_P_2_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_2_RLE):sizeof(BATTLE_BASE_P_2_RLE); break;
-    case 3: pal=enemy?BATTLE_BASE_E_3_PAL:BATTLE_BASE_P_3_PAL; rle=enemy?BATTLE_BASE_E_3_RLE:BATTLE_BASE_P_3_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_3_RLE):sizeof(BATTLE_BASE_P_3_RLE); break;
-    case 4: pal=enemy?BATTLE_BASE_E_4_PAL:BATTLE_BASE_P_4_PAL; rle=enemy?BATTLE_BASE_E_4_RLE:BATTLE_BASE_P_4_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_4_RLE):sizeof(BATTLE_BASE_P_4_RLE); break;
-    case 5: pal=enemy?BATTLE_BASE_E_5_PAL:BATTLE_BASE_P_5_PAL; rle=enemy?BATTLE_BASE_E_5_RLE:BATTLE_BASE_P_5_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_5_RLE):sizeof(BATTLE_BASE_P_5_RLE); break;
-    case 6: pal=enemy?BATTLE_BASE_E_6_PAL:BATTLE_BASE_P_6_PAL; rle=enemy?BATTLE_BASE_E_6_RLE:BATTLE_BASE_P_6_RLE; rleSize=enemy?sizeof(BATTLE_BASE_E_6_RLE):sizeof(BATTLE_BASE_P_6_RLE); break;
+  constexpr uint16_t BATTLE_BASE_W=256;
+  const SceneArt art=sceneArt(enemy?SceneFoe:SceneOwn,style<7?style:0);
+  if(!art) {
+    const uint8_t plain=style==1?2:(style==3||style==4)?1:0;
+    drawBattlePlatform(enemy?242:0,enemy?126:258,enemy?224:284,56,plain);
+    return;
   }
+  const uint16_t *pal=art.pal;
+  const uint8_t *rle=art.data;
+  const uint32_t rleSize=art.size;
   // 256 px agrandis x2 puis centrés : 23 px sont rognés de chaque côté
   // par le cadrage 466 px, sans déformer les pixels ni les deux plateformes.
   uint32_t pixel=0;
-  for(uint16_t i=0;i<rleSize;i+=2) {
+  for(uint32_t i=0;i+1<rleSize;i+=2) {
     uint16_t left=pgm_read_byte(&rle[i]);
     uint8_t palette=pgm_read_byte(&rle[i+1]);
     uint16_t color=palette==255?0:pgm_read_word(&pal[palette]);
@@ -5398,11 +5411,13 @@ void drawSettingsTitle(const char *title);
 
 void drawBoxBackgroundAsset(uint8_t style,int x0,int y0,int scale) {
   if(style>=BOX_BG_COUNT) style=0;
-  const BoxBgRef &asset=BOX_BG_ASSETS[style];
+  constexpr int BOX_BG_W=150, BOX_BG_H=108;
+  const SceneArt asset=sceneArt(SceneBox,style);
+  if(!asset) { gfx->fillRect(x0,y0,BOX_BG_W*scale,BOX_BG_H*scale,C565(0x8c,0xbe,0x78)); return; }
   uint32_t pixel=0;
-  for(uint16_t i=0;i<asset.rleSize;i+=2) {
-    uint8_t count=pgm_read_byte(&asset.rle[i]);
-    uint16_t color=pgm_read_word(&asset.pal[pgm_read_byte(&asset.rle[i+1])]);
+  for(uint32_t i=0;i+1<asset.size;i+=2) {
+    uint8_t count=pgm_read_byte(&asset.data[i]);
+    uint16_t color=pgm_read_word(&asset.pal[pgm_read_byte(&asset.data[i+1])]);
     while(count--) {
       int x=(int)(pixel%BOX_BG_W), y=(int)(pixel/BOX_BG_W);
       gfx->fillRect(x0+x*scale,y0+y*scale,scale,scale,color);

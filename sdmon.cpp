@@ -161,6 +161,13 @@ static bool validBackgroundName(const String &name) {
       if (name==filename) return true;
     }
   }
+  static const struct { const char *kind; int count; } scenes[] = {
+    {"biome",7}, {"habitat",6}, {"box",16}, {"thumbs",1}, {"gym",1}, {"foe",7}, {"own",7}};
+  for (const auto &scene : scenes) for (int i=0; i<scene.count; i++) {
+    char filename[32];
+    snprintf(filename,sizeof(filename),"scene_%s_%d.art",scene.kind,i);
+    if (name == filename) return true;
+  }
   static const char *const biomes[] = {"prairie", "foret", "eau_plage", "montagne", "volcan", "neige"};
   static const char *const phases[] = {"dawn", "day", "sunset", "night"};
   for (const char *biome : biomes) for (const char *phase : phases) {

@@ -110,7 +110,7 @@ ok(all(name in audio_h for name in ("SFX_NEED_SLEEP", "SFX_NEED_HUNGER", "SFX_NE
    "if (pet.sleeping) sfxPlay(SFX_NEED_SLEEP)" in ino,
    "vrai cri a la caresse et alertes distinctes sommeil faim hygiene")
 ok("void drawBiomeCanvasBackground(uint8_t biome)" in ino and
-   '#include "radar_biomes.h"' in ino and "RADAR_BIOME_RUNS[index]" in ino and
+   '#include "radar_forest.h"' in ino and "sceneArt(SceneBiome,index)" in ino and
    "radarRadius[4]={32,58,87,116}" in ino and
    "drawBiomeCanvasBackground(biomeSelected);" in ino and
    "if (biomeSelected<6) drawBattleBackgroundBiome" not in ino,
@@ -430,7 +430,7 @@ ok("void drawBattleCaughtBall(int cx, int cy, int outW=27, int outH=29)" in ino 
    "buttons[i].cy + buttons[i].iconDy, 29, 31" in ino,
    "Pokeball pixel art transparente en combat et sur le bouton d'accueil")
 boxbg=(ROOT/"box_backgrounds.h").read_text(encoding="utf-8")
-ok("BOX_BG_COUNT=16" in boxbg and
+ok("BOX_BG_COUNT=16" in boxbg and "BOX_BG_COUNT=16" in ino and "sceneArt(SceneBox,style)" in ino and
    len(list((ROOT/"assets/box_backgrounds").glob("box-*.png")))==16,
    "planche decoupee en 16 fonds de Boite")
 ok("renderBoxBackgroundSettings" in ino and "boxBgPreview" in ino and
@@ -480,8 +480,7 @@ ok("int16_t boxFavorites[2][8]" in pet_h and
    "deux equipes favorites de huit Pokemon selectionnables et persistantes")
 ok("void drawHomeGymCabin(uint8_t phase, uint8_t biome)" in ino and
    "drawHomeGymCabin(phase,b)" in ino and
-   '#include "home_gym_sprite.h"' in ino and
-   "HOME_GYM_PIXELS" in ino and "HOME_GYM_PALETTE" in ino and
+   "sceneArt(SceneGym,0)" in ino and "drawHomeGymCabinLegacy(phase,biome); return;" in ino and
    (ROOT/"home_gym_sprite.h").exists() and
    "x >= 155 && x <= 311 && y >= 122 && y <= 270" in ino and
    "const int16_t x0=155, y0=128" in ino and
@@ -498,13 +497,12 @@ ok('showHomeGym = p.getBool("homegym", true)' in ino and
    "if(showHomeGym)" in ino and
    "if (showHomeGym && x >= 155" in ino,
    "reglage Affichage Arenes persistant et zone tactile desactivee avec le decor")
-ok('#include "home_habitat_sprites.h"' in ino and
+ok("sceneArt(SceneHabitat,b)" in ino and
    "void drawHomeHabitatGround(uint8_t biome)" in ino and
    "drawHomeHabitatGround(b)" in ino and
    "const int16_t x0=-17" in ino and "const int16_t y0=(b==3)?181:(b==4?189:193)" in ino and
    "gfx->fillRect(0,HORIZON,466,466-HORIZON,bot)" in ino and
    "if (color)" in ino and
-   "HOME_HABITAT_PIXELS" in ino and "HOME_HABITAT_PALETTES" in ino and
    (ROOT/"home_habitat_sprites.h").exists() and
    all((ROOT/"assets/home_habitats_v10_19"/f"{name}.png").exists()
        for name in ("meadow","water","forest","volcano","mountain","snow")),
@@ -590,8 +588,7 @@ ok("void biomeBubblePosition" in ino and
    "UI_BLACK" not in ino,
    "sept petites bulles de biome avec zones tactiles circulaires")
 thumb=(ROOT/"biome_thumbnails.h").read_text(encoding="utf-8")
-ok('#include "biome_thumbnails.h"' in ino and
-   "BIOME_THUMB_PIXELS[index]" in ino and "BIOME_THUMB_PALETTES[index]" in ino and
+ok("sceneArt(SceneThumbs,0)" in ino and
    "#define BIOME_THUMB_W 88" in thumb and "#define BIOME_THUMB_H 88" in thumb and
    "drawBiomeIcon(biome,cx,cy);" in ino and
    all(f"BIOME_{name}_PIXELS" in thumb for name in
@@ -639,7 +636,7 @@ ok("gfx->setCursor(msgX,306); gfx->print(battleMsg);" in ino and
    "x >= 40 && x <= 232 && y >= 326 && y <= 381" in ino and
    "x >= 233 && x <= 426 && y >= 382 && y <= 452" in ino,
    "effets de combat remontes a droite et quatre grandes zones tactiles")
-ok('#include "battle_bases.h"' in ino and
+ok("sceneArt(enemy?SceneFoe:SceneOwn,style<7?style:0)" in ino and
    '#include "battle_ground_map.h"' in ino and
    "drawBattleBaseFor(battleGroundStyleForDex(battleDex),true)" in ino and
    "drawBattleBaseFor(battleGroundStyleForDex(playerDex),false)" in ino and
@@ -657,9 +654,12 @@ ok(all(f'(\"{name}\",' in ground_generator for name in
    (ROOT/"tools/generate_battle_ground_map.py").exists() and
    len((ROOT/"assets/battle-ground-map-386.csv").read_text(encoding="utf-8").splitlines())==387,
    "sept sols semantiques et affectation des 386 Pokemon audites")
-ok('#include "radar_biomes.h"' in ino and
+ok(not any(f'#include "{h}.h"' in ino for h in ("radar_biomes","battle_bases","box_backgrounds","home_gym_sprite",
+       "home_habitat_sprites","biome_thumbnails","local_duel_fallback")),
+   "grands decors hors du firmware, lus sur la microSD")
+ok('#include "radar_forest.h"' in ino and
    "drawBiomeCanvasBackground(biome);" in ino and
-   "RADAR_BIOME_RUN_COUNTS[index]" in ino and
+   "i<runCount" in ino and
    "gfx->fillRect(x*2,y*2,length*2,2" in ino,
    "sept fonds Canvas plein cadre partages entre radar et combats")
 ok("void drawBattleStatusBar" in ino and

@@ -2,6 +2,8 @@
 import struct
 from pathlib import Path
 
+import pack_scene_art
+
 root = Path(__file__).resolve().parents[1]
 expected = {f"backgrounds/arena_local_{i}.art" for i in range(4)}
 for region in ("kanto", "johto"):
@@ -9,6 +11,9 @@ for region in ("kanto", "johto"):
         for kind in ("", "leader_", "badge32_", "badge64_"):
             expected.add(f"backgrounds/arena_{region}_{kind}{i}.art")
 
+scenes = {f"backgrounds/{name}.art": pack_scene_art.encode(*art) for name, art in pack_scene_art.scenes().items()}
+assert len(scenes) == 44
+assert (root / "radar_forest.h").read_text(encoding="utf-8") == pack_scene_art.forest_header(), "radar_forest.h perime"
 with (root / "web/sprites.pak").open("rb") as pack:
     assert pack.read(4) == b"TPAK"
     count, = struct.unpack("<H", pack.read(2))
@@ -44,4 +49,8 @@ with (root / "web/sprites.pak").open("rb") as pack:
                     assert w == h == badge_size, name
         else:
             assert data[:4] == b"PTA1" and size == 4 + 512 + 233**2, name
-print(f"AUDIT MICROSD OK : {len(expected)} visuels intacts, {count} ressources et aucun chemin de sauvegarde")
+    for name, blob in scenes.items():
+        offset, size = entries[name]
+        pack.seek(start + offset)
+        assert pack.read(size) == blob, name
+print(f"AUDIT MICROSD OK : {len(expected) + len(scenes)} visuels intacts, {count} ressources et aucun chemin de sauvegarde")

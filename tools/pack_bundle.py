@@ -25,6 +25,7 @@ def main():
         os.path.join(SDCARD, 'mons', '*.bin'),
         os.path.join(SDCARD, 'backgrounds', '*_466.png'),
         os.path.join(SDCARD, 'backgrounds', 'arena_*.art'),
+        os.path.join(SDCARD, 'backgrounds', 'scene_*.art'),
         os.path.join(SDCARD, 'music', '*.wav'),
     )
     files = sorted(f for pattern in patterns for f in glob.glob(pattern))
