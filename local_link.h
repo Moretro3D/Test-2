@@ -5,6 +5,11 @@
 #include <esp_wifi.h>
 #include <esp_system.h>
 #include <Preferences.h>
+#include <BLEDevice.h>
+#include <BLEAdvertising.h>
+#include <BLEServer.h>
+#include <BLEClient.h>
+#include <BLEScan.h>
 #include <atomic>
 #include <cstring>
 #include "pet.h"
@@ -18,6 +23,7 @@ inline constexpr uint8_t hello[]={0x50,0x54,0x4c,0x4b,1};
 struct HelloPacket { uint8_t prefix[5]; char name[16]; };
 inline HelloPacket announcement{{0x50,0x54,0x4c,0x4b,2},{}};
 inline char scanName[16]{}, seenName[16]{};
+inline bool bleStarted=false;
 inline void loadDeviceName() {
   const uint64_t chip=ESP.getEfuseMac();
   char name[16];
@@ -41,9 +47,10 @@ struct DuelPacket {
   uint64_t captureId;
   StoredPetProfile profile;
   uint8_t receipt;
+  char deviceName[16];
 };
 static_assert(sizeof(DuelPacket)<=250,"ESP-NOW packet too large");
-inline constexpr uint32_t duelMagic=0x354C4450;
+inline constexpr uint32_t duelMagic=0x364C4450;
 inline bool peerReceived=false;
 enum Move : uint8_t { Attack, Heal, Dodge, Miss };
 inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
@@ -51,8 +58,128 @@ inline DuelPacket inbox{}, peerDuel{}, own{};
 inline bool pending=false, duel=false, joined=false, lost=false;
 inline uint8_t scanMac[6]{}, seenMac[6]{}, pinnedMac[6]{};
 inline bool pinned=false;
-inline bool selectSeenPeer() {
-  if(!seen || millis()-lastPeer>=3500) return false;
+enum class Transport : uint8_t { None, EspNow, Ble };
+inline std::atomic<Transport> transport{Transport::None};
+inline std::atomic<bool> bleExchangeEnabled{false}, bleWorkerRunning{false};
+inline constexpr char bleServiceId[]="7e62d102-969b-4bb3-9039-b43bc6730031";
+inline constexpr char bleChannelId[]="7e62d102-969b-4bb3-9039-b43bc6730032";
+inline BLECharacteristic *bleChannel=nullptr;
+inline BLEServer *bleServer=nullptr;
+inline BLEAdvertisedDevice bleCandidate;
+inline char blePeerName[16]{};
+inline uint32_t bleSeenAt=0, scanStartedAt=0;
+inline bool haveBlePeer=false, espReady=false;
+inline DuelPacket bleOutgoing{};
+inline bool validPacket(const DuelPacket &p) {
+  return p.magic==duelMagic && p.id && p.dex && p.dex<=386 && p.level && p.level<=100 &&
+    p.shiny<=1 && p.consent<=1 && p.reserved<=1 && p.receipt<=1;
+}
+inline void ingestBle(const String &value) {
+  if(value.length()!=sizeof(DuelPacket) || !bleExchangeEnabled.load()) return;
+  DuelPacket p{};
+  memcpy(&p,value.c_str(),sizeof(p));
+  if(!validPacket(p)) return;
+  portENTER_CRITICAL(&inboxLock);
+  if(bleExchangeEnabled.load() && !memcmp(p.deviceName,blePeerName,sizeof(p.deviceName))) {
+    inbox=p; pending=true;
+  }
+  portEXIT_CRITICAL(&inboxLock);
+}
+class LocalBleWrites : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override { ingestBle(c->getValue()); }
+};
+inline LocalBleWrites bleWrites;
+inline void startBleBeacon() {
+  if(bleStarted || !announcement.name[0]) return;
+  BLEDevice::init(announcement.name);
+  BLEDevice::setMTU(185);
+  bleServer=BLEDevice::createServer();
+  if(!bleServer) return;
+  auto *service=bleServer->createService(bleServiceId);
+  if(!service) return;
+  bleChannel=service->createCharacteristic(bleChannelId,BLECharacteristic::PROPERTY_READ|BLECharacteristic::PROPERTY_WRITE);
+  if(!bleChannel) return;
+  bleChannel->setCallbacks(&bleWrites);
+  service->start();
+  auto *adv=BLEDevice::getAdvertising();
+  if(!adv) return;
+  adv->addServiceUUID(bleServiceId);
+  adv->setScanResponse(true);
+  bleStarted=adv->start();
+}
+inline void scanBleComplete(BLEScanResults) {}
+inline void pollBleScan(uint32_t now) {
+  if(!bleStarted || transport.load()!=Transport::None) return;
+  auto *scan=BLEDevice::getScan();
+  if(scan->isScanning()) return;
+  auto *results=scan->getResults();
+  int best=-128;
+  for(int i=0;results && i<results->getCount();++i) {
+    auto peer=results->getDevice(i);
+    auto name=peer.getName();
+    if(!name.startsWith("PT-") || name.length()!=15 || name==announcement.name ||
+       !peer.isAdvertisingService(BLEUUID(bleServiceId)) || peer.getRSSI()<=best) continue;
+    best=peer.getRSSI();
+    bleCandidate=peer;
+    name.toCharArray(blePeerName,sizeof(blePeerName));
+    haveBlePeer=true; bleSeenAt=now;
+  }
+  scan->clearResults();
+  if(haveBlePeer && now-bleSeenAt>=3500) haveBlePeer=false;
+  if(now-scanStartedAt>=1600) {
+    scanStartedAt=now;
+    scan->setActiveScan(true);
+    scan->setInterval(160);
+    scan->setWindow(60);
+    scan->start(1,scanBleComplete,false);
+  }
+}
+inline void bleClientTask(void *) {
+  BLEClient *client=BLEDevice::createClient();
+  BLERemoteCharacteristic *remote=nullptr;
+  if(client && bleExchangeEnabled.load() &&
+     client->connect(bleCandidate.getAddress(),bleCandidate.getAddressType(),3500)) {
+    client->setMTU(185);
+    auto *service=client->getService(bleServiceId);
+    if(service) remote=service->getCharacteristic(bleChannelId);
+  }
+  while(remote && client->isConnected() && bleExchangeEnabled.load()) {
+    DuelPacket p{};
+    portENTER_CRITICAL(&inboxLock);
+    p=bleOutgoing;
+    portEXIT_CRITICAL(&inboxLock);
+    if(p.id) remote->writeValue(reinterpret_cast<uint8_t*>(&p),sizeof(p),true);
+    if(bleExchangeEnabled.load()) ingestBle(remote->readValue());
+    vTaskDelay(pdMS_TO_TICKS(350));
+  }
+  if(client) {
+    if(client->isConnected()) client->disconnect();
+    delete client;
+  }
+  bleWorkerRunning=false;
+  vTaskDelete(nullptr);
+}
+inline bool selectSeenPeer(bool forceBle=false) {
+  if((forceBle || !seen || millis()-lastPeer>=3500) && haveBlePeer && millis()-bleSeenAt<3500) {
+    if(bleWorkerRunning.load()) return false;
+    BLEDevice::getScan()->stop();
+    transport=Transport::Ble;
+    portENTER_CRITICAL(&inboxLock);
+    pending=false; bleOutgoing={};
+    bleExchangeEnabled=true;
+    portEXIT_CRITICAL(&inboxLock);
+    if(strcmp(announcement.name,blePeerName)<0) {
+      bleWorkerRunning=true;
+      if(xTaskCreate(bleClientTask,"pt-ble",6144,nullptr,1,nullptr)!=pdPASS) {
+        bleWorkerRunning=false; bleExchangeEnabled=false; transport=Transport::None;
+        return false;
+      }
+    }
+    return true;
+  }
+  if(forceBle || !seen || millis()-lastPeer>=3500) return false;
+  transport=Transport::EspNow;
+  if(bleStarted) BLEDevice::getScan()->stop();
   portENTER_CRITICAL(&inboxLock);
   std::memcpy(pinnedMac,seenMac,6);
   pinned=true; pending=false;
@@ -105,6 +232,7 @@ inline void attack(uint32_t now,Move move=Attack) {
 inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false) {
   uint32_t id=esp_random();
   own={duelMagic,id?id:1,0,dex,0,level,uint8_t(shiny),0,uint8_t(exchange)};
+  memcpy(own.deviceName,announcement.name,sizeof(own.deviceName));
   peerDuel={};
   joined=lost=false;
   duel=true;
@@ -135,14 +263,22 @@ inline void receive(const esp_now_recv_info_t *info,const uint8_t *data,int len)
   if (len==sizeof(DuelPacket)) {
     DuelPacket p;
     std::memcpy(&p,data,sizeof(p));
-    if(p.magic!=duelMagic || !p.id || !p.dex || p.dex>386 || !p.level || p.level>100 || p.shiny>1 || p.consent>1 || p.reserved>1 || p.receipt>1) return;
+    if(!validPacket(p) || transport.load()==Transport::Ble) return;
     portENTER_CRITICAL(&inboxLock);
     if(!pinned || std::memcmp(pinnedMac,info->src_addr,6)==0) { inbox=p; pending=true; }
     portEXIT_CRITICAL(&inboxLock);
   }
 }
 inline void stop() {
-  if(ready) esp_now_deinit();
+  bleExchangeEnabled=false;
+  if(bleChannel) {
+    uint8_t empty=0;
+    bleChannel->setValue(&empty,1);
+  }
+  transport=Transport::None;
+  if(bleStarted && BLEDevice::getScan()->isScanning()) BLEDevice::getScan()->stop();
+  if(espReady) esp_now_deinit();
+  espReady=false;
   WiFi.mode(WIFI_OFF);
   open=ready=seen=false;
   duel=joined=lost=false;
@@ -150,6 +286,10 @@ inline void stop() {
 inline void start() {
   open=true;
   seen=false;
+  haveBlePeer=false;
+  scanStartedAt=millis()-1600;
+  ready=bleStarted;
+  lastSend=millis()-700;
   heard.store(false,std::memory_order_relaxed);
   portENTER_CRITICAL(&inboxLock);
   pending=false;
@@ -168,15 +308,31 @@ inline void start() {
     WiFi.mode(WIFI_OFF);
     return;
   }
-  ready=true;
+  ready=espReady=true;
   lastSend=millis()-700;
 }
 inline bool tick(uint32_t now) {
   if(!ready) return false;
+  bool wasBle=haveBlePeer;
+  char oldBleName[16];
+  memcpy(oldBleName,blePeerName,sizeof(oldBleName));
+  pollBleScan(now);
   if(now-lastSend>=700) {
     lastSend=now;
-    if(duel) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&own),sizeof(own));
-    esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&announcement),sizeof(announcement));
+    if(transport.load()==Transport::Ble && duel) {
+      portENTER_CRITICAL(&inboxLock);
+      bleOutgoing=own;
+      if(!own.consent || (own.reserved && !joined)) {
+        bleOutgoing.profile={};
+        bleOutgoing.profile.version=0;
+      }
+      DuelPacket advertise=bleOutgoing;
+      portEXIT_CRITICAL(&inboxLock);
+      bleChannel->setValue(reinterpret_cast<uint8_t*>(&advertise),sizeof(advertise));
+    } else if(espReady) {
+      if(duel) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&own),sizeof(own));
+      esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&announcement),sizeof(announcement));
+    }
   }
   if(duel) {
     DuelPacket p{};
@@ -192,6 +348,8 @@ inline bool tick(uint32_t now) {
        (!own.target || own.target==p.id)) {
       if(!own.target) { own.target=p.id; peerDuel=p; changed=true; }
       duelLast=now;
+      if(p.target==own.id && p.consent && p.captureId==peerDuel.captureId)
+        peerDuel.profile=p.profile;
       if(joined && own.reserved && p.target==own.id && p.receipt && !peerReceived) {
         peerReceived=true; changed=true;
         if(own.receipt) actionAt=now;
@@ -225,7 +383,8 @@ inline bool tick(uint32_t now) {
     lastPeer=now;
     seen=true;
   } else if(seen && now-lastPeer>=3500) seen=false;
-  return different || wasSeen!=seen;
+  return different || wasSeen!=seen || wasBle!=haveBlePeer ||
+         (haveBlePeer && memcmp(oldBleName,blePeerName,sizeof(oldBleName))!=0);
 }
 }
 #endif

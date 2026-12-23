@@ -595,6 +595,7 @@ void setup() {
   pet.begin();
 #ifdef POKETAMA_LOCAL_PLAY
   LocalLink::loadDeviceName();
+  LocalLink::startBleBeacon();
 #endif
   sdBegin();
   pet.syncSdSave();
@@ -776,7 +777,8 @@ void loop() {
       markUiDirty();
     }
     if(localPage==2 && LocalLink::joined && !LocalLink::lost &&
-       !LocalLink::own.receipt && !exchangeSaveFailed) {
+       !LocalLink::own.receipt && !exchangeSaveFailed &&
+       LocalLink::peerDuel.profile.version==1) {
       const auto &offer=LocalLink::peerDuel;
       if(pet.importTestCapture(offer.captureId,offer.dex,offer.shiny,offer.profile)) {
         LocalLink::own.receipt=1;
@@ -1363,8 +1365,9 @@ void onTap(int16_t x, int16_t y) {
         if(y>=383 && y<431 && x>=68 && x<226) LocalLink::attack(millis(),LocalLink::Heal);
       } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
         LocalLink::own.consent=1;
-    } else if(localPage==4 && x>=106 && x<=360 && y>=236 && y<282) {
-      if(LocalLink::selectSeenPeer()) {
+    } else if(localPage==4 && x>=106 && x<=360 &&
+              ((y>=236 && y<282) || (y>=289 && y<335))) {
+      if(LocalLink::selectSeenPeer(y>=289)) {
         localPage=localDestination;
         if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
         else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
@@ -2408,11 +2411,11 @@ void render() {
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
   if(localPage==4) {
     gfx->fillScreen(C565(12,25,48));
-    gfx->fillRoundRect(76,99,314,214,16,uiPanel());
+    gfx->fillRoundRect(76,99,314,244,16,uiPanel());
     gfx->setTextSize(2); gfx->setTextColor(uiInk());
     gfx->setCursor(143,123); gfx->print("RECHERCHE LOCALE");
     gfx->setTextSize(1);
-    const char *mode=localDestination==2?"ECHANGE ESP-NOW":"COMBAT ESP-NOW";
+    const char *mode=LocalLink::bleStarted?"ESP-NOW / BLUETOOTH LE":"ESP-NOW / BLE INDISPONIBLE";
     gfx->setCursor(CX-int(strlen(mode))*3,156); gfx->print(mode);
     char self[24];
     snprintf(self,sizeof(self),"MOI : %s",LocalLink::announcement.name);
@@ -2420,11 +2423,19 @@ void render() {
     char label[32];
     if(LocalLink::seen)
       snprintf(label,sizeof(label),"%s",LocalLink::seenName);
+    else if(LocalLink::haveBlePeer)
+      snprintf(label,sizeof(label),"%s",LocalLink::blePeerName);
     else snprintf(label,sizeof(label),"%s",LocalLink::ready?"Recherche en cours...":"Radio indisponible");
     gfx->setTextSize(2); gfx->setCursor(CX-int(strlen(label))*6,193); gfx->print(label);
-    gfx->fillRoundRect(106,236,254,46,10,LocalLink::seen?UI_BAR_OK:UI_TRACK);
-    gfx->setTextColor(uiContrastText(LocalLink::seen?UI_BAR_OK:UI_TRACK));
-    gfx->setCursor(173,252); gfx->print("CONTINUER");
+    bool found=LocalLink::seen || LocalLink::haveBlePeer;
+    gfx->fillRoundRect(106,236,254,46,10,found?UI_BAR_OK:UI_TRACK);
+    gfx->setTextColor(uiContrastText(found?UI_BAR_OK:UI_TRACK));
+    gfx->setCursor(137,252); gfx->print(LocalLink::seen?"AUTO : ESP-NOW":"AUTO : BLE");
+    if(LocalLink::haveBlePeer) {
+      gfx->fillRoundRect(106,289,254,46,10,UI_TRACK);
+      gfx->setTextColor(uiContrastText(UI_TRACK)); gfx->setTextSize(1);
+      gfx->setCursor(126,308); gfx->print("BLE : "); gfx->print(LocalLink::blePeerName);
+    }
     gfx->fillRoundRect(173,398,120,36,8,uiPanel());
     gfx->setTextColor(uiInk()); gfx->setCursor(197,408); gfx->print("RETOUR");
     gfx->flush(); return;
