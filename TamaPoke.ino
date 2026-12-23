@@ -4194,7 +4194,7 @@ void drawPetEvent() {
 // `scene` : vrai combat, ou la place permet de montrer les differences de taille.
 // Ailleurs (Boite, echange, arenes) l'image reste dans une case autour de target.
 static int battleZoom(int16_t dex, int visibleW, int visibleH, int target, bool scene) {
-  return scene ? pokemonZoom(dex,visibleW,visibleH,target,target*175/100,target*145/100)
+  return scene ? pokemonZoom(dex,visibleW,visibleH,target*82/100,target*175/100,target*145/100)
                : pokemonZoom(dex,visibleW,visibleH,target,target*115/100,target*110/100);
 }
 void drawBattlePmd(PmdMon &m, int16_t dex, int cx, int groundY, int target, bool playerSide, bool sil=false, bool scene=false) {
@@ -8086,9 +8086,9 @@ void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   // Meme taille relative que partout ailleurs, mesuree sur la pose Idle : le
   // zoom ne change donc jamais d'une animation a l'autre. maxS distingue les
   // petits cadres (3 : fiche et mini-jeu), le Pokedex (6) et l'accueil.
-  int zoom=maxS<=3 ? pokemonZoom(dex,visibleW,visibleH,95,196,128) :
-           maxS>=6 ? pokemonZoom(dex,visibleW,visibleH,132,250,180) :
-                     pokemonZoom(dex,visibleW,visibleH,132,230,200);
+  int zoom=maxS<=3 ? pokemonZoom(dex,visibleW,visibleH,78,196,128) :
+           maxS>=6 ? pokemonZoom(dex,visibleW,visibleH,106,250,180) :
+                     pokemonZoom(dex,visibleW,visibleH,106,245,215);
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
   // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones

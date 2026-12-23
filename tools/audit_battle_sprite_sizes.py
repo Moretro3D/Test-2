@@ -18,8 +18,8 @@ if table != sizes.table():
     raise SystemExit("FAIL TAILLES: battle_sprite_layout.h perime, relancer tools/make_sprite_sizes.py")
 
 # Memes references et limites que TamaPoke.ino : (reference, largeur, hauteur, minimum lisible).
-SCREENS = {"accueil": (132, 230, 200, 64), "fiche": (95, 196, 128, 45), "pokedex": (132, 250, 180, 64),
-           "adversaire": (84, 147, 121, 38), "joueur": (104, 182, 150, 48)}
+SCREENS = {"accueil": (106, 245, 215, 56), "fiche": (78, 196, 128, 40), "pokedex": (106, 250, 180, 56),
+           "adversaire": (68, 147, 121, 34), "joueur": (85, 182, 150, 42)}
 rows = []
 for dex, scale in enumerate(table, 1):
     w, h, _ = sizes.silhouette(dex)

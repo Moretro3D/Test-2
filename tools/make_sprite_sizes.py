@@ -11,8 +11,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPONENT = 0.34        # au-dessus de 1 m / 13 kg
-EXPONENT_SMALL = 0.55  # en dessous : les petits se distinguent davantage
+EXPONENT = 0.46        # au-dessus de 1 m / 13 kg
+EXPONENT_SMALL = 0.58  # en dessous : les petits se distinguent davantage
 SMALLEST = 0.58        # mais restent lisibles
 # Ajustements manuels en %, a remplir si un Pokemon merite une exception.
 MANUAL = {
@@ -41,7 +41,8 @@ def percent(dex, height, weight):
     factor = max(SMALLEST, bulk ** (EXPONENT if bulk > 1 else EXPONENT_SMALL))
     longest = max(w, h)
     visual = (longest * area ** 0.5 * 1.25) ** 0.5
-    return round(100 * factor * longest / visual * MANUAL.get(dex, 100) / 100)
+    # 255 = maximum d'un octet ; l'ecran borne deja ces geants plus bas.
+    return min(255, round(100 * factor * longest / visual * MANUAL.get(dex, 100) / 100))
 
 
 def table():
