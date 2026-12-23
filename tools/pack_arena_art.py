@@ -72,3 +72,14 @@ with Image.open(root / "assets/design/local-lobby.png") as original:
     colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
               for r, g, b in zip(*[c.tobytes() for c in lobby.split()])]
     (out / "arena_local_2.art").write_bytes(b"PTF1" + struct.pack(f"<{len(colors)}H", *colors))
+
+with Image.open(root / "assets/design/local-popup.png") as original:
+    popup = original.convert("RGBA").resize((233,233), Image.Resampling.BOX)
+    indexed = popup.convert("RGB").quantize(colors=255)
+    palette = indexed.getpalette()
+    palette = (palette+[0]*768)[:768]
+    colors = [(r>>3)<<11 | (g>>2)<<5 | (b>>3)
+              for r,g,b in zip(palette[::3],palette[1::3],palette[2::3])]
+    pixels = bytes(i if a>=128 else 255 for i,a in zip(indexed.tobytes(),popup.getchannel("A").tobytes()))
+    assert 255 in pixels and any(v!=255 for v in pixels)
+    (out / "arena_local_3.art").write_bytes(b"PTT1"+struct.pack("<256H",*colors)+pixels)

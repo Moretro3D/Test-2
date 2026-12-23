@@ -3,7 +3,7 @@ import struct
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-expected = {f"backgrounds/arena_local_{i}.art" for i in range(3)}
+expected = {f"backgrounds/arena_local_{i}.art" for i in range(4)}
 for region in ("kanto", "johto"):
     for i in range(8):
         for kind in ("", "leader_", "badge32_", "badge64_"):
@@ -30,7 +30,9 @@ with (root / "web/sprites.pak").open("rb") as pack:
         pack.seek(start + offset)
         data = pack.read(size)
         assert data == (root / "tools/sdcard" / name).read_bytes(), name
-        if name.startswith("backgrounds/arena_local_"):
+        if name=="backgrounds/arena_local_3.art":
+            assert data[:4]==b"PTT1" and size==4+512+233**2 and 255 in data[516:], name
+        elif name.startswith("backgrounds/arena_local_"):
             assert data[:4] == b"PTF1" and size == 4 + 2*466*466, name
         elif any(kind in name for kind in ("leader_", "badge32_", "badge64_")):
             w, h = data[4:6]

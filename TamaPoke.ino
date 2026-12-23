@@ -76,13 +76,17 @@ static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index
     }
     return true;
   }
-  if (f.size()!=4+512+side*side || memcmp(magic,"PTA1",4)) return false;
+  const bool transparent=!memcmp(magic,"PTT1",4);
+  if (f.size()!=4+512+side*side || (!transparent && memcmp(magic,"PTA1",4))) return false;
   uint16_t palette[256];
   uint8_t row[side];
   if (f.read(reinterpret_cast<uint8_t*>(palette),sizeof(palette))!=sizeof(palette)) return false;
   for (int y=0;y<side;y++) {
     if (f.read(row,sizeof(row))!=sizeof(row)) return false;
-    for (int x=0;x<side;x++) display->fillRect(x*2,y*2,2,2,palette[row[x]]);
+    for (int x=0;x<side;x++) {
+      if(transparent && row[x]==255) continue;
+      display->fillRect(x*2,y*2,2,2,palette[row[x]]);
+    }
   }
   return true;
 }
@@ -1328,7 +1332,7 @@ void onTap(int16_t x, int16_t y) {
     bool back=localPage==4 ? (x>=99 && x<222 && y>=305 && y<345)
              : localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
-                           : (x>=145 && x<=321 && y>=305 && y<=351);
+                           : (x>=154 && x<312 && y>=329 && y<372);
     if(back) {
       if(LocalLink::open) LocalLink::stop();
       localOpponent.unload();
@@ -1385,9 +1389,9 @@ void onTap(int16_t x, int16_t y) {
         if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
         else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
       }
-    } else if(localPage==1 && x>=106 && x<=360) {
-      if((y>=163 && y<213) || (y>=232 && y<282)) {
-        localDestination=y<213?2:3;
+    } else if(localPage==1 && x>=92 && x<374) {
+      if((y>=173 && y<239) || (y>=250 && y<317)) {
+        localDestination=y<239?2:3;
         lobbySelection[0]=0;
         localPage=4;
         LocalLink::start();
@@ -2423,6 +2427,20 @@ void render() {
   }
   if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
+  if(localPage==1) {
+    if(!drawArenaArt(gfx,"local",3)) {
+      gfx->fillRoundRect(69,112,328,278,16,C565(12,25,48));
+      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
+      gfx->setCursor(173,130); gfx->print("MODE LOCAL");
+      gfx->fillRoundRect(92,173,282,66,10,C565(17,128,151));
+      gfx->setCursor(191,198); gfx->print("ECHANGE");
+      gfx->fillRoundRect(92,250,282,67,10,C565(180,45,57));
+      gfx->setCursor(197,275); gfx->print("COMBAT");
+      gfx->fillRoundRect(154,329,158,43,9,C565(68,88,111));
+      gfx->setCursor(197,343); gfx->print("FERMER");
+    }
+    gfx->flush(); return;
+  }
   if(localPage==4) {
     bool art=drawArenaArt(gfx,"local",2);
     uint16_t navy=C565(22,39,65), teal=C565(25,159,182), gold=C565(255,215,95);

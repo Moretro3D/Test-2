@@ -135,7 +135,7 @@ static bool validMonName(const String &name) {
 }
 
 static bool validBackgroundName(const String &name) {
-  if (name=="arena_local_0.art" || name=="arena_local_1.art" || name=="arena_local_2.art") return true;
+  if (name=="arena_local_0.art" || name=="arena_local_1.art" || name=="arena_local_2.art" || name=="arena_local_3.art") return true;
   for (const char *region : {"kanto", "johto"}) for (int i=0; i<8; i++) {
     char filename[32];
     snprintf(filename,sizeof(filename),"arena_%s_%d.art",region,i);
