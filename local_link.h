@@ -50,8 +50,19 @@ struct DuelPacket {
   char deviceName[16];
 };
 static_assert(sizeof(DuelPacket)<=250,"ESP-NOW packet too large");
-inline constexpr uint32_t duelMagic=0x364C4450;
-inline bool peerReceived=false;
+// Version 7 : echange en etapes. Une version 6 est ignoree plutot que melangee.
+inline constexpr uint32_t duelMagic=0x374C4450;
+// Echange : Ready = Pokemon recu et microSD testee, rien n'est encore ecrit ;
+// Stored = Pokemon recu enregistre ; Done = Pokemon envoye retire. Un appareil
+// ne retire le sien qu'apres la preuve que l'autre l'a enregistre : une coupure
+// ne peut donc jamais faire perdre un Pokemon.
+// En combat, Ready signifie seulement "j'ai vu la fin du combat".
+enum Stage : uint8_t { Idle, Ready, Stored, Done };
+inline uint8_t peerStage=Idle;
+inline bool urgent=false;           // envoie l'etat des le prochain tick
+inline uint32_t commitAt=0, saveRetryAt=0;
+inline uint8_t saveTries=0;
+inline std::atomic<uint16_t> bleGapMs{350};
 enum Move : uint8_t { Attack, Heal, Dodge, Miss };
 inline portMUX_TYPE inboxLock=portMUX_INITIALIZER_UNLOCKED;
 inline DuelPacket inbox{}, peerDuel{}, own{};
@@ -72,7 +83,7 @@ inline bool haveBlePeer=false, espReady=false;
 inline DuelPacket bleOutgoing{};
 inline bool validPacket(const DuelPacket &p) {
   return p.magic==duelMagic && p.id && p.dex && p.dex<=386 && p.level && p.level<=100 &&
-    p.shiny<=1 && p.consent<=1 && p.reserved<=1 && p.receipt<=1;
+    p.shiny<=1 && p.consent<=1 && p.reserved<=1 && p.receipt<=Done;
 }
 inline void ingestBle(const String &value) {
   if(value.length()!=sizeof(DuelPacket) || !bleExchangeEnabled.load()) return;
@@ -150,7 +161,7 @@ inline void bleClientTask(void *) {
     portEXIT_CRITICAL(&inboxLock);
     if(p.id) remote->writeValue(reinterpret_cast<uint8_t*>(&p),sizeof(p),true);
     if(bleExchangeEnabled.load()) ingestBle(remote->readValue());
-    vTaskDelay(pdMS_TO_TICKS(350));
+    vTaskDelay(pdMS_TO_TICKS(bleGapMs.load()));
   }
   if(client) {
     if(client->isConnected()) client->disconnect();
@@ -198,6 +209,27 @@ inline constexpr uint32_t exchangeCheckMs=2000, exchangePacketGapMs=1100;
 inline bool exchangeChecking=false;
 inline uint32_t exchangeCheckStart=0, exchangeCheckLast=0;
 inline uint16_t maxHp(uint8_t level) { return 45+level*2; }
+inline bool duelOver() { return joined && !own.reserved && (!myHp || !theirHp); }
+inline bool committing() {
+  return duel && own.reserved && joined && !lost && own.receipt!=Idle && own.receipt!=Done;
+}
+// Les etapes sensibles partent vite : une coupure a tres peu de temps pour tomber
+// entre les deux enregistrements.
+inline uint32_t sendGapMs() {
+  if(!duel || !joined || lost) return 700;
+  if(own.reserved) return own.receipt==Done && peerStage==Done?700:120;
+  return peerStage!=Idle && own.receipt!=Idle?700:250;
+}
+// Faux pendant les courts instants ou partir laisserait l'autre sans reponse.
+inline bool canLeave(uint32_t now) {
+  if(!duel || !joined || lost) return true;
+  if(own.reserved) {
+    if(own.receipt==Idle) return true;
+    if(own.receipt==Done) return peerStage==Done || now-actionAt>=5000;
+    return now-commitAt>=30000;
+  }
+  return !duelOver() || theirHp || peerStage!=Idle || now-actionAt>=3000;
+}
 inline bool myTurn() { return joined && ((turn%2!=0)==(own.id<peerDuel.id)); }
 inline bool canAttack(uint32_t now) {
   return myTurn() && !lost && myHp && theirHp && now-actionAt>=1050;
@@ -230,7 +262,35 @@ inline bool applyMove(bool mine,Move move,uint32_t now) {
 inline void attack(uint32_t now,Move move=Attack) {
   if (own.reserved || !canAttack(now)) return;
   uint16_t seq=turn;
-  if(applyMove(true,move,now)) own.move=(seq<<2)|move;
+  if(applyMove(true,move,now)) { own.move=(seq<<2)|move; urgent=true; }
+}
+enum class ExchangeStep : uint8_t { None, Progress, Completed, Failed };
+// Avance l'echange d'une etape. check/store/retire agissent sur la microSD ;
+// store et retire peuvent etre relances sans effet double.
+template<class Check,class Store,class Retire>
+inline ExchangeStep stepExchange(uint32_t now,Check check,Store store,Retire retire) {
+  if(!duel || !own.reserved || !joined || lost || own.receipt==Done || now-saveRetryAt>0x7fffffffu)
+    return ExchangeStep::None;
+  bool ok;
+  uint8_t next;
+  if(own.receipt==Idle) {
+    if(peerDuel.profile.version!=1 || !peerDuel.captureId) return ExchangeStep::None;
+    ok=check(); next=Ready;
+  } else {
+    if(peerStage<own.receipt) return ExchangeStep::None;
+    ok=own.receipt==Ready?store():retire();
+    next=own.receipt+1;
+  }
+  if(!ok) {
+    saveRetryAt=now+400;
+    return ++saveTries>=5?ExchangeStep::Failed:ExchangeStep::None;
+  }
+  saveTries=0;
+  if(next==Ready) commitAt=now;
+  if(next==Done) actionAt=now;
+  own.receipt=next;
+  urgent=true;
+  return next==Done?ExchangeStep::Completed:ExchangeStep::Progress;
 }
 inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false) {
   uint32_t id=esp_random();
@@ -244,7 +304,8 @@ inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false)
   myDodge=theirDodge=false;
   duelLast=0;
   exchangeChecking=false;
-  peerReceived=false;
+  peerStage=Idle; urgent=true;
+  saveTries=0; saveRetryAt=commitAt=millis();
   myHp=maxHp(level);
 }
 inline void receive(const esp_now_recv_info_t *info,const uint8_t *data,int len) {
@@ -320,7 +381,10 @@ inline bool tick(uint32_t now) {
   char oldBleName[16];
   memcpy(oldBleName,blePeerName,sizeof(oldBleName));
   pollBleScan(now);
-  if(now-lastSend>=700) {
+  const uint32_t gap=sendGapMs();
+  bleGapMs=gap<350?80:350;
+  if(urgent || now-lastSend>=gap) {
+    urgent=false;
     lastSend=now;
     if(transport.load()==Transport::Ble && duel) {
       portENTER_CRITICAL(&inboxLock);
@@ -334,7 +398,7 @@ inline bool tick(uint32_t now) {
       bleChannel->setValue(reinterpret_cast<uint8_t*>(&advertise),sizeof(advertise));
     } else if(espReady) {
       if(duel) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&own),sizeof(own));
-      esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&announcement),sizeof(announcement));
+      if(!joined) esp_now_send(broadcast,reinterpret_cast<const uint8_t*>(&announcement),sizeof(announcement));
     }
   }
   if(duel) {
@@ -353,10 +417,7 @@ inline bool tick(uint32_t now) {
       duelLast=now;
       if(p.target==own.id && p.consent && p.captureId==peerDuel.captureId)
         peerDuel.profile=p.profile;
-      if(joined && own.reserved && p.target==own.id && p.receipt && !peerReceived) {
-        peerReceived=true; changed=true;
-        if(own.receipt) actionAt=now;
-      }
+      if(p.target==own.id && p.receipt>peerStage) { peerStage=p.receipt; changed=true; }
       if(!joined && own.consent && p.consent && p.target==own.id) {
         if(own.reserved) {
           if(!exchangeChecking) {
@@ -373,7 +434,10 @@ inline bool tick(uint32_t now) {
         if(applyMove(false,Move(p.move&3),now)) changed=true;
       }
     }
-    if(!lost && own.target && now-duelLast>=4500) { lost=true; changed=true; }
+    // Le resultat affiche reste affiche, meme si l'autre joueur est parti.
+    if(duelOver() && own.receipt==Idle) { own.receipt=Ready; urgent=true; }
+    bool finished=duelOver() || (own.reserved && own.receipt==Done);
+    if(!lost && !finished && own.target && now-duelLast>=(committing()?30000u:4500u)) { lost=true; changed=true; }
     return changed;
   }
   bool wasSeen=seen;

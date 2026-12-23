@@ -372,6 +372,7 @@ public:
   bool captureIdInUse(uint64_t id);
   uint64_t chooseIncomingCaptureId(uint64_t proposed);
   bool exportCapture(int16_t dex,uint64_t &id,bool &shiny,StoredPetProfile &profile);
+  bool canImportCapture(uint64_t source,int16_t dex,bool shiny,const StoredPetProfile &profile);
   bool importTestCapture(uint64_t source,int16_t dex,bool shiny,const StoredPetProfile &profile);
   bool captureWasSent(uint64_t id);
   bool legacyCaptureWasSent(int16_t dex);

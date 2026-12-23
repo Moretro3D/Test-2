@@ -774,6 +774,9 @@ bool lightSleepAllowed(uint32_t now) {
   // quelques millisecondes. Cela ressemblait a un refresh noir. On ne dort
   // donc plus tant qu'un seul pixel est visible, meme en mode attenue.
   if (!screenOff) return false;
+#ifdef POKETAMA_LOCAL_PLAY
+  if (LocalLink::open) return false;
+#endif
   if (wasPressed || gTouchIrq || now < ignoreTouchUntil) return false;
   if (gameOpen || sackOpen || battleOpen || bathUntil) return false;
   if (pet.awaitingStarter() || feedMenuUntil || choiceKind || wildPromptUntil || petEventUntil) return false;
@@ -813,29 +816,21 @@ void loop() {
   uint32_t now = millis();
 #ifdef POKETAMA_LOCAL_PLAY
   if(LocalLink::open) {
-    if(localPage<2 || screenOff) { LocalLink::stop(); localOpponent.unload(); localOffer.unload(); localPage=0; }
+    if(localPage<2 || (screenOff && LocalLink::canLeave(now))) { LocalLink::stop(); localOpponent.unload(); localOffer.unload(); localPage=0; }
     else if(LocalLink::tick(now)) {
       if(LocalLink::own.target && !localOpponent.loaded)
         localOpponent.load(LocalLink::peerDuel.dex,LocalLink::peerDuel.shiny);
       markUiDirty();
     }
-    if(localPage==2 && LocalLink::joined && !LocalLink::lost &&
-       LocalLink::own.receipt && LocalLink::peerReceived && !exchangeRetired && !exchangeSaveFailed) {
-      exchangeRetired=pet.retireSentCapture(LocalLink::own.captureId,exchangeDex,exchangeShiny);
-      if(exchangeRetired) LocalLink::actionAt=now;
-      else exchangeSaveFailed=true;
-      markUiDirty();
-    }
-    if(localPage==2 && LocalLink::joined && !LocalLink::lost &&
-       !LocalLink::own.receipt && !exchangeSaveFailed &&
-       LocalLink::peerDuel.profile.version==1) {
+    if(localPage==2 && !exchangeSaveFailed) {
       const auto &offer=LocalLink::peerDuel;
-      if(pet.importTestCapture(offer.captureId,offer.dex,offer.shiny,offer.profile)) {
-        LocalLink::own.receipt=1;
-        if(LocalLink::peerReceived) LocalLink::actionAt=now;
-      }
-      else exchangeSaveFailed=true;
-      markUiDirty();
+      auto step=LocalLink::stepExchange(now,
+        [&] { return pet.canImportCapture(offer.captureId,offer.dex,offer.shiny,offer.profile); },
+        [&] { return pet.importTestCapture(offer.captureId,offer.dex,offer.shiny,offer.profile); },
+        [&] { return pet.retireSentCapture(LocalLink::own.captureId,exchangeDex,exchangeShiny); });
+      if(step==LocalLink::ExchangeStep::Completed) exchangeRetired=true;
+      if(step==LocalLink::ExchangeStep::Failed) exchangeSaveFailed=true;
+      if(step!=LocalLink::ExchangeStep::None) markUiDirty();
     }
   }
 #endif
@@ -1379,6 +1374,9 @@ void onTap(int16_t x, int16_t y) {
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
                            : (x>=160 && x<306 && y>=304 && y<348);
     if(back) {
+      if(LocalLink::open && !exchangeSaveFailed && !LocalLink::canLeave(millis())) {
+        markUiDirty(); lockTouchBrief(); return;  // quelques instants, le temps de conclure
+      }
       if(LocalLink::open) LocalLink::stop();
       localOpponent.unload();
       localOffer.unload();
@@ -4574,9 +4572,9 @@ static void renderLocalExchange() {
       }
     }
     if(exchangeSaveFailed) tile(100,302,266,27,"Echec microSD - envoi conserve");
-    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt?"Copie recue - envoi conserve":"Connexion perdue - envoi conserve");
+    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt>=Stored?"Copie recue - envoi conserve":"Echange annule - rien n'a change");
     else if(!ready) tile(100,302,266,27,"Radio indisponible");
-    else if(joined) tile(100,302,266,27,!exchangeRetired?"Confirmation microSD...":
+    else if(joined) tile(100,302,266,27,!exchangeRetired?(own.receipt?"Echange en cours - ne pas eteindre":"Verification des Pokemon..."):
       elapsed>=2850?"Echange termine":
       elapsed>=2350?"Les Pokemon ressortent...":elapsed>=1150?"Echange des Poke Balls...":
       elapsed>=650?"Retour dans les Poke Balls...":"Les deux joueurs sont prets");
@@ -4589,7 +4587,7 @@ static void renderLocalExchange() {
         tile(135,335,196,50,own.consent?"En attente de son accord":"Confirmer l'echange");
     }
   }
-  tile(173,398,120,36,"Retour");
+  tile(173,398,120,36,exchangeSaveFailed || canLeave(millis())?"Retour":"Patiente...");
 }
 
 static void renderLocalDuel() {

@@ -1716,10 +1716,32 @@ bool Pet::exportCapture(int16_t dex,uint64_t &id,bool &isShiny,StoredPetProfile 
   return id && prefs.putULong64(key,id)==sizeof(id);
 }
 
+static bool validTrade(uint64_t source,int16_t dex,bool isShiny,const StoredPetProfile &p) {
+  return sdReady && source && dex>=1 && dex<=DEX_COUNT && p.version==1 &&
+     p.fullness<=100 && p.joy<=100 && p.energy<=100 && p.hygiene<=100 &&
+     !(p.flags&~7) && bool(p.flags&2)==isShiny;
+}
+// Verifie l'offre et l'ecriture reelle sur la microSD avant de s'engager.
+bool Pet::canImportCapture(uint64_t source,int16_t dex,bool isShiny,const StoredPetProfile &p) {
+  if(!validTrade(source,dex,isShiny,p)) return false;
+  SD_MMC.mkdir("/save"); SD_MMC.mkdir("/save/trades");
+  const char *path="/save/trades/test.tmp";
+  uint8_t bytes[CaptureIdentity::Size], check[CaptureIdentity::Size];
+  CaptureIdentity::encode(bytes,source,dex,isShiny);
+  File f=SD_MMC.open(path,FILE_WRITE);
+  if(!f) return false;
+  bool ok=f.write(bytes,sizeof(bytes))==sizeof(bytes);
+  f.flush(); f.close();
+  if(ok) {
+    f=SD_MMC.open(path,FILE_READ);
+    ok=f && f.read(check,sizeof(check))==sizeof(check) && !memcmp(check,bytes,sizeof(bytes));
+    f.close();
+  }
+  SD_MMC.remove(path);
+  return ok;
+}
 bool Pet::importTestCapture(uint64_t source,int16_t dex,bool isShiny,const StoredPetProfile &p) {
-  if(!sdReady || !source || dex<1 || dex>DEX_COUNT || p.version!=1 ||
-     p.fullness>100 || p.joy>100 || p.energy>100 || p.hygiene>100 ||
-     (p.flags&~7) || bool(p.flags&2)!=isShiny) return false;
+  if(!validTrade(source,dex,isShiny,p)) return false;
   SD_MMC.mkdir("/save"); SD_MMC.mkdir("/save/captures"); SD_MMC.mkdir("/save/trades");
   char path[48];
   snprintf(path,sizeof(path),"/save/trades/%08lx%08lx.bin",
