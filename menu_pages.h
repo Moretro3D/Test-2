@@ -61,7 +61,7 @@ void renderCardCollection() {
   for (int16_t d = 1; d <= DEX_COUNT; d++) if (pet.hasSeenShiny(d)) shiny++;
   collectionRow(0, IC_BOX, C565(0x40,0x82,0xcc), T(S_BOX), pet.caughtCount());
   collectionRow(1, IC_BOOK, C565(0xdc,0x3c,0x4c), "POKEDEX", pet.knownDexCount());
-  collectionRow(2, IC_STAR, C565(0xe8,0xa2,0x2c), "SHINYDEX", shiny);
+  collectionRow(2, IC_SHINY, C565(0xe8,0xa2,0x2c), "SHINYDEX", shiny);
 }
 
 // ---- jeux : le record est affiche sous chaque jeu ----
@@ -69,7 +69,7 @@ void drawGameMenu() {
   gameMenuDirty = false;
   gfx->fillScreen(uiBg());
   cardHeader(tr6("JUEGOS","GAMES","JEUX","SPIELE","GIOCHI","JOGOS"), 74);
-  static const uint8_t icons[6] = { IC_BALL, IC_STAR, IC_BOOK, IC_BRUSH, IC_SHIELD, IC_RUN };
+  static const uint8_t icons[6] = { IC_BALL, IC_CATCH, IC_MEMO, IC_BRUSH, IC_TYPE, IC_RUN };
   const char *labels[6] = { T(S_GAME_BALL), T(S_GAME_CATCH), T(S_GAME_MEMO), T(S_GAME_CLEAN), T(S_GAME_TYPE),
                             tr6("CORRER","RUN","COURSE","LAUF","CORSA","CORRIDA") };
   const uint16_t cols[6] = { C565(0xe0,0x50,0x3c), C565(0xe8,0x98,0x28), C565(0x40,0x82,0xcc),
@@ -86,7 +86,7 @@ void drawGameMenu() {
 
 // ---- expeditions ----
 static uint8_t expeditionItemIcon(ExpeditionItem item) {
-  return item == EXP_ITEM_SNACK ? IC_FOOD : item == EXP_ITEM_ENERGY ? IC_BOLT : item == EXP_ITEM_CARE ? IC_HEART : IC_FIST;
+  return item == EXP_ITEM_SNACK ? IC_SNACK : item == EXP_ITEM_ENERGY ? IC_TONIC : item == EXP_ITEM_CARE ? IC_KIT : IC_TOKEN;
 }
 // Libelle sur deux lignes, coupe au dernier espace qui tient.
 static void cardTwoLines(const char *text, int x, int y, int h, int w, uint16_t ink) {
@@ -115,7 +115,8 @@ void renderExpeditionTrainChoice() {
     gfx->fillRoundRect(x, 176, 102, 66, 12, ok ? cardDeep(cols[i], 5) : cardShadow());
     gfx->fillRoundRect(x, 172, 102, 66, 12, ok ? cols[i] : cardTrack());
     const uint16_t ink = ok ? UI_WHITE : cardSub();
-    cardIcon(x + 12, 184, icons[i], 1, ink); cardText(T(labels[i]), x + 32, 182, 2, ink);
+    if (!cardArt(x + 20, 190, 34, icons[i], cols[i])) cardIcon(x + 12, 184, icons[i], 1, ink);
+    cardText(T(labels[i]), x + 42, 182, 2, ink);
     cardTextC(ok ? "+2" : T(S_ITEM_MAXED), x + 51, 210, 2, ink);
   }
   cardTextC(T(S_BACK), CX, 262, cardFit(T(S_BACK), 320, 2), cardSub());
@@ -128,11 +129,11 @@ void renderCardExpedition() {
     cardHeader(T(S_EXPEDITION), 78);
     cardTextC(T(expeditionItemText((ExpeditionItem)pet.expeditionRewardItem)), CX, 67, 2, UI_WHITE);
     gfx->fillRoundRect(64, 104, 338, 56, 16, cardDeep(green, 5)); gfx->fillRoundRect(64, 100, 338, 56, 16, green);
-    cardIcon(84, 116, IC_GIFT, 2, UI_WHITE); cardTextC(T(S_EXP_CLAIM), CX, 117, 3, UI_WHITE);
+    if (!cardArt(98, 128, 40, IC_COURIER, green)) cardIcon(84, 116, IC_GIFT, 2, UI_WHITE); cardTextC(T(S_EXP_CLAIM), CX, 117, 3, UI_WHITE);
     if (pet.expeditionBonusBall >= 1 && pet.expeditionBonusBall <= 3) { cardText("+", 344, 121, 2, UI_WHITE); drawBonusBall(374, 128, pet.expeditionBonusBall, 27, 28); }
   } else if (pet.expeditionActive(now)) {
     cardHeader(T(S_EXPEDITION), 74);
-    cardPanel(64, 100, 338, 58, green); cardBadge(74, 109, 40, IC_CLOCK, green);
+    cardPanel(64, 100, 338, 58, green); cardBadge(74, 109, 40, IC_BAG, green);
     snprintf(v, sizeof(v), T(S_EXP_IN_FMT), (unsigned)((pet.expeditionEndEpoch - now + 59UL) / 60UL));
     cardText(v, 128, 118, cardFit(v, 262, 3), uiInk());
   } else {
@@ -347,7 +348,7 @@ void renderHelp() {
   const bool testPage = helpPage >= HELP_PAGE_COUNT;
   cardHeader(testPage ? "TEST" : HELP_TITLES[lang][helpPage], 74);
   if (!testPage) {
-    static const uint8_t icons[HELP_PAGE_COUNT] = { IC_HEART, IC_MOON, IC_PAD, IC_SWORD, IC_BOOK, IC_BAG };
+    static const uint8_t icons[HELP_PAGE_COUNT] = { IC_CARE, IC_MOON, IC_PAD, IC_SWORD, IC_BOOK, IC_BAG };
     cardPanel(36, 108, 394, 236, cardTrack());
     for (uint8_t i = 0; i < HELP_LINE_COUNT; i++) {
       const char *line = HELP_LINES[lang][helpPage][i];
@@ -390,7 +391,7 @@ void renderArenaPopup() {
   if (darkMode) gfx->fillRect(56, 124, 354, 3, edge);
   gfx->drawRoundRect(56, 76, 354, 316, 26, edge); gfx->drawRoundRect(57, 77, 352, 314, 25, edge);
   const char *title = displayArenaLabel(); const int tw = strlen(title) * 18 + 34;
-  cardIcon(CX - tw / 2, 90, IC_GYM, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, 91, 3, UI_WHITE);
+  cardItem(CX - tw / 2 + 12, 101, IT_GYM, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, 91, 3, UI_WHITE);
 
   static const char *const names[3] = { "KANTO", "JOHTO", "HOENN" };
   const uint16_t cols[3] = { C565(0xe0,0x50,0x3c), C565(0xe0,0x9c,0x24), C565(0x3c,0x9c,0x60) };
@@ -412,4 +413,135 @@ void renderArenaPopup() {
     gfx->fillRoundRect(148, 346, 170, 38, 13, cardDeep(cardAccent(), 5)); gfx->fillRoundRect(148, 342, 170, 38, 13, cardDeep(cardAccent(), 1));
     cardTextC(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), CX, 354, 2, UI_WHITE);
   }
+}
+
+// ---- Boite ----
+// Onglets TOUS / FAVORI 1 / FAVORI 2 / SHINY ; l'ordre suit boxFavoriteView.
+static int boxTabX(uint8_t i) { return 59 + i * 88; }
+static int boxCellX(uint8_t i) { return 75 + (i % 4) * 80; }
+static int boxCellY(uint8_t i) { return 128 + (i / 4) * 82; }
+int8_t boxTabAt(int16_t x, int16_t y) {
+  if (y < 84 || y > 122 || x < 59 || x >= 59 + 4 * 88) return -1;
+  return (x - 59) / 88;
+}
+int8_t boxCellAt(int16_t x, int16_t y) {
+  for (uint8_t i = 0; i < BOX_ROWS; i++)
+    if (x >= boxCellX(i) && x < boxCellX(i) + 76 && y >= boxCellY(i) && y < boxCellY(i) + 76) return i;
+  return -1;
+}
+static const char *boxTeamName(uint8_t team) {
+  return team ? tr6("EQUIPO 2","TEAM 2","FAVORI 2","TEAM 2","TEAM 2","EQUIPE 2") : tr6("EQUIPO 1","TEAM 1","FAVORI 1","TEAM 1","TEAM 1","EQUIPE 1");
+}
+static void boxPopupButton(int x, int y, int w, const char *label, uint16_t c, bool filled) {
+  if (filled) {
+    gfx->fillRoundRect(x, y + 4, w, 40, 13, cardDeep(c, 5)); gfx->fillRoundRect(x, y, w, 40, 13, c);
+    cardTextC(label, x + w / 2, y + 13, cardFit(label, w - 12, 2), UI_WHITE);
+  } else { cardPanel(x, y, w, 40, cardTrack()); cardTextC(label, x + w / 2, y + 13, cardFit(label, w - 12, 2), uiInk()); }
+}
+static void renderBoxPopup() {
+  const int16_t dex = boxSelectionDex;
+  const DexEntry &d = DEX_TBL[dex];
+  uint16_t *fb = gfx->getFramebuffer();
+  for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * LCD_HEIGHT; i++) fb[i] = (fb[i] >> 1) & 0x7BEF;
+  const uint16_t edge = d.accent, head = darkMode ? uiPanel2() : cardDeep(d.accent, 1);
+  gfx->fillRoundRect(56, 68, 354, 292, 24, cardShadow());
+  gfx->fillRoundRect(56, 64, 354, 292, 24, uiBg());
+  gfx->fillRoundRect(56, 64, 354, 44, 24, head); gfx->fillRect(56, 88, 354, 20, head);
+  if (darkMode) gfx->fillRect(56, 106, 354, 3, edge);
+  gfx->drawRoundRect(56, 64, 354, 292, 24, edge); gfx->drawRoundRect(57, 65, 352, 290, 23, edge);
+  char v[32]; snprintf(v, sizeof(v), "%s%s", boxSelectionShiny ? "*" : "", dexName(dex));
+  cardTextC(v, CX, 76, 3, UI_WHITE);
+
+  // Scene : le Pokemon entier, ses types et son numero.
+  gfx->fillRoundRect(68, 116, 330, 132, 16, darkMode ? C565(0x22,0x2d,0x48) : lerp565(d.accent, UI_WHITE, 14, 18));
+  gfx->fillRoundRect(68, 196, 330, 52, 16, darkMode ? C565(0x2e,0x3c,0x5e) : lerp565(d.accent, UI_WHITE, 11, 18));
+  const uint16_t shade = darkMode ? C565(0x0a,0x0e,0x1a) : cardDeep(lerp565(d.accent, UI_WHITE, 9, 18), 4);
+  for (int r = -6; r <= 6; r++) { const int k = (int)(48 * sqrtf(1.0f - r * r / 49.0f)); gfx->drawFastHLine(CX - k, 238 + r, k * 2, shade); }
+  if (galleryPmd.loaded) drawPmdActM(galleryPmd, PMD_IDLE, CX, 240, 0, true, false, 3, dex);
+  else {
+    const uint8_t *thumb = (boxSelectionShiny ? shinyThumbs : thumbs).get(dex);
+    if (!thumb) thumb = thumbs.get(dex);
+    if (thumb) drawBoxSelectionThumbCentered(thumb, dex, CX, 240);
+  }
+  cardTypeChip(78, 124, d.type1); if (d.type2) cardTypeChip(78, 146, d.type2);
+  snprintf(v, sizeof(v), "N.%03u", displayedDexNumber(dex)); cardTextR(v, 388, 126, 1, cardSub());
+
+  if (boxSelectionId) {                        // exemplaire en double : surnom et niveau
+    StoredPetProfile profile{};
+    pet.readCaptureProfile(boxSelectionId, dex, profile);
+    profile.nick[sizeof(profile.nick) - 1] = 0;
+    const unsigned level = min(uint32_t(MAX_LEVEL), 1u + profile.ageMinutes / MINUTES_PER_LEVEL);
+    char lv[14]; snprintf(lv, sizeof(lv), T(S_LVL_FMT), level);
+    snprintf(v, sizeof(v), "%s%s%s", profile.nick, profile.nick[0] ? "  " : "", lv);
+    cardTextC(v, CX, 268, cardFit(v, 320, 2), uiInk());
+  } else for (uint8_t i = 0; i < 2; i++) {     // equipes favorites
+    const bool on = pet.isBoxFavorite(i, dex); const int x = i ? 240 : 82;
+    const uint16_t gold = C565(0xe8,0xa2,0x2c);
+    cardPanel(x, 254, 144, 38, on ? gold : cardTrack());
+    if (on) gfx->fillRoundRect(x + 1, 255, 142, 36, 13, cardTint(gold));
+    cardIcon(x + 11, 267, IC_STAR, 1, on ? gold : cardSub());
+    cardText(boxTeamName(i), x + 30, 265, cardFit(boxTeamName(i), 108, 2), on ? uiInk() : cardSub());
+  }
+  boxPopupButton(82, 302, 144, T(S_LAN_BACK), cardSub(), false);
+  boxPopupButton(240, 302, 144, T(S_CARE_ACTION), C565(0x3c,0x9c,0x60), true);
+}
+void renderCardBox() {
+  const bool favorites = boxFavoriteView == 1 || boxFavoriteView == 2;
+  const uint16_t pages = favorites ? 1 : boxPageCount();
+  if (boxPage >= pages) boxPage = pages - 1;
+  // Le fond choisi reste visible derriere la grille ; bas de page uni pour la navigation.
+  const uint16_t line = darkMode ? cardGlow() : cardAccent();
+  if (darkMode) {                              // fond tamise en mode sombre
+    uint16_t *fb = gfx->getFramebuffer();
+    for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * 344; i++) fb[i] = ((fb[i] >> 2) & 0x39E7) + ((fb[i] >> 3) & 0x18E3);
+  }
+  gfx->fillRect(0, 346, 466, 120, uiBg()); gfx->fillRect(0, 344, 466, 3, line);
+  cardHeader(nullptr, 62);
+  const char *title = favorites ? boxTeamName(boxFavoriteView - 1) : boxFavoriteView == 3 ? tr6("CAJA SHINY","SHINY BOX","BOITE SHINY","SHINY-BOX","BOX SHINY","CAIXA SHINY") : T(S_BOX);
+  cardTextC(title, CX + 2, 24, 3, darkMode ? cardShadow() : cardDeep(cardAccent(), 6)); cardTextC(title, CX, 22, 3, UI_WHITE);
+  char v[24];
+  if (favorites) snprintf(v, sizeof(v), "%u/8", pet.boxFavoriteCount(boxFavoriteView - 1));
+  else snprintf(v, sizeof(v), T(S_CAUGHT_COUNT_FMT), (unsigned)boxEntryCount());
+  cardTextC(v, CX, 51, 2, UI_WHITE);
+
+  for (uint8_t i = 0; i < 4; i++) {
+    const int x = boxTabX(i); const bool on = boxFavoriteView == i;
+    const char *t = i == 0 ? tr6("TODOS","ALL","TOUS","ALLE","TUTTI","TODOS") : i == 3 ? "SHINY" : i == 1 ? "FAV 1" : "FAV 2";
+    gfx->fillRoundRect(x, 90, 84, 30, 12, cardShadow());
+    gfx->fillRoundRect(x, 87, 84, 30, 12, on ? (darkMode ? cardTile() : cardDeep(cardAccent(), 1)) : uiPanel());
+    gfx->drawRoundRect(x, 87, 84, 30, 12, on ? line : cardTrack());
+    cardTextC(t, x + 42, 95, cardFit(t, 78, 2), on ? UI_WHITE : uiInk());
+  }
+
+  bool empty = true;
+  for (uint8_t i = 0; i < BOX_ROWS; i++) {
+    const int x = boxCellX(i), y = boxCellY(i);
+    const BoxEntry entry = boxDisplayedEntryAt(boxPage * BOX_ROWS + i);
+    const int16_t dex = entry.dex;
+    if (dex <= 0) {                            // emplacement libre
+      gfx->drawRoundRect(x, y, 76, 76, 13, uiPanel()); gfx->drawRoundRect(x + 1, y + 1, 74, 74, 12, uiPanel());
+      continue;
+    }
+    empty = false;
+    const uint16_t accent = DEX_TBL[dex].accent;
+    gfx->fillRoundRect(x, y + 4, 76, 74, 13, cardShadow());
+    gfx->fillRoundRect(x, y, 76, 76, 13, uiPanel());
+    gfx->fillRoundRect(x + 4, y + 4, 68, 68, 10, darkMode ? C565(0x22,0x2d,0x48) : lerp565(accent, UI_WHITE, 14, 18));
+    gfx->drawRoundRect(x, y, 76, 76, 13, accent); gfx->drawRoundRect(x + 1, y + 1, 74, 74, 12, accent);
+    const uint8_t *thumb = (entry.shiny ? shinyThumbs : thumbs).get(dex);
+    if (!thumb) thumb = thumbs.get(dex);
+    if (thumb) drawMiniature(thumb, x + 38, y + 38, 68, 2, false);
+    if (entry.shiny) cardItem(x + 63, y + 13, IT_STAR, 1, accent);
+  }
+  if (empty) {
+    const char *t = favorites ? tr6("Toca un Pokemon para anadirlo","Tap a Pokemon to add it","Touche un Pokemon et ajoute-le","Pokemon antippen, zufuegen","Tocca un Pokemon e aggiungilo","Toca num Pokemon e adiciona") : T(S_NO_CATCHES);
+    cardPanel(48, 190, 370, 40, cardTrack()); cardTextC(t, CX, 203, cardFit(t, 356, 2), uiInk());
+  }
+  if (pages > 1) {
+    snprintf(v, sizeof(v), T(S_PAGE_FMT), boxPage + 1, pages);
+    const int w = strlen(v) * 12 + 28;
+    gfx->fillRoundRect(CX - w / 2, 306, w, 28, 14, uiPanel()); gfx->drawRoundRect(CX - w / 2, 306, w, 28, 14, line);
+    cardTextC(v, CX, 313, 2, uiInk());
+  }
+  if (boxSelectionDex > 0) renderBoxPopup();
 }

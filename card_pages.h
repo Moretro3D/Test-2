@@ -6,7 +6,9 @@
 
 enum CardIcon : uint8_t { IC_STAR, IC_HEART, IC_FLAME, IC_BERRY, IC_CLOCK, IC_SWORD, IC_SHIELD, IC_BOLT,
                           IC_BALL, IC_SMILE, IC_LOCK, IC_CHECK, IC_GIFT, IC_FIST, IC_MEDAL, IC_BRUSH, IC_GRASS,
-                          IC_GEAR, IC_BAG, IC_PAD, IC_BOOK, IC_NOTE, IC_MOON, IC_FRAME, IC_BOX, IC_GYM, IC_GLOBE, IC_LEAF, IC_TRASH, IC_HELP, IC_WARN, IC_FOOD, IC_RUN, IC_EYE };
+                          IC_GEAR, IC_BAG, IC_PAD, IC_BOOK, IC_NOTE, IC_MOON, IC_FRAME, IC_BOX, IC_GYM, IC_GLOBE, IC_LEAF, IC_TRASH, IC_HELP, IC_WARN, IC_FOOD, IC_RUN, IC_EYE,
+                          // Variantes sans dessin monochrome : toujours un objet en couleur.
+                          IC_CARE, IC_CATCH, IC_MEMO, IC_TYPE, IC_SHINY, IC_SNACK, IC_TONIC, IC_KIT, IC_TOKEN, IC_WILD, IC_COURIER };
 static const uint16_t CARD_ICONS[][12] = {
   {0x060,0x060,0x0F0,0x0F0,0xFFF,0x7FE,0x3FC,0x1F8,0x3FC,0x39C,0x70E,0x402},  // etoile
   {0x000,0x30C,0x79E,0xFFF,0xFFF,0xFFF,0x7FE,0x3FC,0x1F8,0x0F0,0x060,0x000},  // coeur
@@ -89,7 +91,84 @@ static void cardPanel(int x, int y, int w, int h, uint16_t edge) {
   gfx->fillRoundRect(x, y, w, h, 14, uiPanel());
   gfx->drawRoundRect(x, y, w, h, 14, edge);
 }
+#include "card_items.h"
+static uint16_t itemColor(char k, uint16_t c) {
+  switch (k) {
+    case 'K': return C565(0x20,0x1c,0x2c); case 'W': return UI_WHITE; case 'w': return C565(0xc8,0xc8,0xd4);
+    case 'R': return C565(0xd8,0x30,0x38); case 'r': return C565(0xff,0x78,0x70); case 'B': return C565(0x30,0x78,0xc8);
+    case 'b': return C565(0x80,0xd0,0xf4); case 'Y': return C565(0xfc,0xd0,0x40); case 'G': return C565(0x38,0x98,0x48);
+    case 'g': return C565(0x90,0xd8,0x70); case 'O': return C565(0xe0,0x78,0x28); case 'o': return C565(0xfc,0xb4,0x54);
+    case 'M': return C565(0xe0,0x40,0x78); case 'm': return C565(0xff,0x98,0xb8); case 'X': return C565(0xa8,0x28,0x58);
+    case 'y': return C565(0xff,0xf0,0xa0); case 's': return C565(0x88,0x90,0xa4); case 'N': return C565(0x90,0x58,0x30);
+    case 'P': return C565(0x80,0x50,0xc0); case 'p': return C565(0xbc,0x94,0xf0); case 'D': return C565(0x2c,0x44,0x38);
+    case '1': return c; case '2': return lerp565(c, UI_WHITE, 4, 10); case '3': return lerp565(c, C565(0x20,0x1c,0x2c), 3, 10);
+    default: return UI_WHITE;
+  }
+}
+static void cardItem(int cx, int cy, uint8_t item, uint8_t s, uint16_t c) {
+  for (int r = 0; r < 16; r++) for (int b = 0; b < 16; b++) {
+    const char k = CARD_ITEMS[item][r][b];
+    if (k != '.') gfx->fillRect(cx - 8 * s + b * s, cy - 8 * s + r * s, s, s, itemColor(k, c));
+  }
+}
+static int8_t cardItemFor(uint8_t icon) {
+  switch (icon) {
+    case IC_STAR: return IT_STAR;
+    case IC_HEART: return IT_HEART;
+    case IC_CARE: return IT_POTION;
+    case IC_FLAME: return IT_FLAME;
+    case IC_BERRY: return IT_BERRY;
+    case IC_CLOCK: return IT_CLOCK;
+    case IC_FIST: return IT_GLOVE;
+    case IC_SHIELD: return IT_SHIELD;
+    case IC_BOLT: return IT_BOLT;
+    case IC_SWORD: return IT_SWORD;
+    case IC_BRUSH: return IT_BUBBLES;
+    case IC_SMILE: return IT_TOYBALL;
+    case IC_FOOD: return IT_APPLE;
+    case IC_BAG: return IT_BACKPACK;
+    case IC_PAD: return IT_CONSOLE;
+    case IC_GEAR: return IT_GEAR;
+    case IC_BOX: return IT_CRATE;
+    case IC_NOTE: return IT_NOTE;
+    case IC_MOON: return IT_MOON;
+    case IC_FRAME: return IT_PAINTING;
+    case IC_GLOBE: return IT_GLOBE;
+    case IC_LEAF: return IT_LEAF;
+    case IC_TRASH: return IT_TRASH;
+    case IC_HELP: return IT_HELPBOOK;
+    case IC_WARN: return IT_WARN;
+    case IC_EYE: return IT_SCREEN;
+    case IC_CATCH: return IT_NET;
+    case IC_MEMO: return IT_SIMON;
+    case IC_TYPE: return IT_TYPES;
+    case IC_RUN: return IT_SHOE;
+    case IC_WILD: return IT_GRASS;
+    case IC_COURIER: return IT_GIFT;
+    case IC_SNACK: return IT_SNACK;
+    case IC_TONIC: return IT_TONIC;
+    case IC_KIT: return IT_KIT;
+    case IC_TOKEN: return IT_DISC;
+    case IC_BOOK: return IT_DEX;
+    case IC_SHINY: return IT_SHINYDEX;
+    case IC_GYM: return IT_GYM;
+    default: return -1;
+  }
+}
+// Dessine l'objet en couleur (ou la Ball) d'une icone ; faux s'il n'y en a pas.
+static bool cardArt(int cx, int cy, int room, uint8_t icon, uint16_t c) {
+  if (icon == IC_BALL) { const int s = room * 9 / 10; drawBattleCaughtBall(cx, cy, s, s + 1); return true; }
+  const int8_t item = cardItemFor(icon);
+  if (item < 0) return false;
+  cardItem(cx, cy, item, room >= 48 ? 3 : room >= 32 ? 2 : 1, c);
+  return true;
+}
 static void cardBadge(int x, int y, int size, uint8_t icon, uint16_t c) {
+  if (cardItemFor(icon) >= 0 || icon == IC_BALL) {
+    gfx->fillRoundRect(x, y, size, size, 10, darkMode ? lerp565(c, C565(0x22,0x2d,0x48), 13, 18) : lerp565(c, UI_WHITE, 13, 18));
+    cardArt(x + size / 2, y + size / 2, size - 2, icon, c);
+    return;
+  }
   gfx->fillRoundRect(x, y, size, size, 9, c);
   gfx->fillRoundRect(x + 3, y + 2, size - 6, 3, 1, lerp565(c, UI_WHITE, 4, 10));
   const uint8_t s = size >= 34 ? 2 : 1;
@@ -220,7 +299,8 @@ static void cardButton(int y, const char *label, uint8_t icon, uint16_t c) {  //
   gfx->fillRoundRect(96, y + 4, 274, 38, 13, cardDeep(c, 5));
   gfx->fillRoundRect(96, y, 274, 38, 13, darkMode ? cardDeep(c, 2) : c);
   const int w = strlen(label) * 12 + 34, x = CX - w / 2;
-  cardIcon(x, y + 7, icon, 2, UI_WHITE); cardText(label, x + 34, y + 12, 2, UI_WHITE);
+  if (icon == IC_CHECK || !cardArt(x + 10, y + 18, 38, icon, c)) cardIcon(x, y + 7, icon <= IC_EYE ? icon : IC_GRASS, 2, UI_WHITE);
+  cardText(label, x + 34, y + 12, 2, UI_WHITE);
 }
 void renderCardStats() {
   cardHeader(T(S_BATTLE), 74);
@@ -231,7 +311,7 @@ void renderCardStats() {
   snprintf(v, sizeof(v), T(S_WL_FMT), pet.battleWins, pet.battleLosses); cardText(v, 58, 243, cardFit(v, 126, 2), cardSub());
   snprintf(v, sizeof(v), T(S_BSTREAK_FMT), pet.battleStreak); cardTextC(v, CX + 14, 243, cardFit(v, 112, 2), cardSub());
   snprintf(v, sizeof(v), T(S_BBEST_FMT), pet.bestBattleStreak); cardTextR(v, 408, 243, cardFit(v, 96, 2), cardSub());
-  cardButton(266, T(S_WILD_BATTLE), IC_GRASS, C565(0x3c,0x9c,0x60));
+  cardButton(266, T(S_WILD_BATTLE), IC_WILD, C565(0x3c,0x9c,0x60));
   cardButton(312, T(S_TRAIN_STR), IC_FIST, C565(0xdc,0x4c,0x3a));
 }
 
@@ -259,8 +339,8 @@ void renderCardPersonality() {
 
 static uint8_t dailyGoalIcon(uint8_t t) {
   switch (t) {
-    case DAILY_GOAL_CARE: return IC_HEART; case DAILY_GOAL_PLAY: return IC_SMILE; case DAILY_GOAL_BATTLE: return IC_SWORD;
-    case DAILY_GOAL_CATCH: return IC_BALL; case DAILY_GOAL_FEED: return IC_BERRY; case DAILY_GOAL_CLEAN: return IC_BRUSH;
+    case DAILY_GOAL_CARE: return IC_CARE; case DAILY_GOAL_PLAY: return IC_SMILE; case DAILY_GOAL_BATTLE: return IC_SWORD;
+    case DAILY_GOAL_CATCH: return IC_BALL; case DAILY_GOAL_FEED: return IC_FOOD; case DAILY_GOAL_MEMO: return IC_MEMO; case DAILY_GOAL_CLEAN: return IC_BRUSH;
     default: return IC_STAR;
   }
 }
@@ -284,7 +364,7 @@ void renderCardDaily() {
   cardTextC(T(dayPhaseTextId(currentDayPhase())), CX, 67, 2, UI_WHITE);
   const uint16_t gold = C565(0xe8,0xa2,0x2c);
   gfx->fillRoundRect(76, 99, 314, 30, 15, darkMode ? uiPanel() : cardTint(gold)); gfx->drawRoundRect(76, 99, 314, 30, 15, gold);
-  cardIcon(92, 108, IC_GIFT, 1, darkMode ? gold : cardDeep(gold, 5));
+  if (!cardArt(100, 113, 34, IC_COURIER, gold)) cardIcon(92, 108, IC_GIFT, 1, darkMode ? gold : cardDeep(gold, 5));
   char v[40]; snprintf(v, sizeof(v), "%s  +1", T(dailyRewardLabelId(pet.dailyRewardItem())));
   cardTextC(v, CX + 8, 107, 2, uiInk());
   for (uint8_t i = 0; i < DAILY_GOAL_COUNT; i++) drawDailyGoalRow(136 + i * 69, i);

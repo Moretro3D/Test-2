@@ -206,7 +206,7 @@ ok("HORIZON-38" not in scene and "uint16_t sea=" not in scene and
    "drawHomeGymCabin(phase,b);" in scene and "drawHomeHabitatGround(b);" in scene,
    "ancienne bande d'eau supprimee, ciel dynamique et nouveaux sols conserves")
 
-ok('snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);' in ino and
+ok('T(S_CAUGHT_COUNT_FMT), (unsigned)boxEntryCount()' in ino and
    'pet.isCaught(dex) && !pet.legacyCaptureWasSent(dex)' in ino and
    'pet.isShinyRegistered(dex)==(boxFavoriteView==3)' in ino and
    '#define POKETAMA_UNLOCK_ALL_386 0' in pet_h and
@@ -242,7 +242,7 @@ ok("switchToCaught(galleryDetail)" not in ino and
    "popup Informations du Pokedex avec types habitat stats et evolution")
 ok("boxSelectionDex=dex" in ino and
    "pet.switchToCaught(dex)" in ino and
-   "const char *care=T(S_CARE_ACTION)" in ino and
+   "boxPopupButton(240, 302, 144, T(S_CARE_ACTION)" in ino and
    "galleryDetail = dex;" not in ino[ino.index("else if (cardPage == 1)"):ino.index("else if (cardPage == 2")],
    "popup S'occuper selectionne le compagnon sans quitter la Boite")
 ok("confirmUntil" not in ino and "pet.release();" not in ino,
@@ -435,14 +435,14 @@ ok("renderBoxBackgroundSettings" in ino and "boxBgPreview" in ino and
    "setBoxBackground(boxBgPreview)" in ino and
    "drawBoxBackgroundAsset(pet.boxBackground,-67,-20,4)" in ino,
    "selection, apercu, validation et affichage du fond de Boite")
-ok("if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,247,0,true,false,3,boxSelectionDex);" in ino and
+ok("if (galleryPmd.loaded) drawPmdActM(galleryPmd, PMD_IDLE, CX, 240, 0, true, false, 3, dex);" in ino and
    ino.count("pokemonCardZoom(dex,visibleW,visibleH)") == 2 and
    "galleryPmd.load(dex,entry.shiny);" in ino and
-   "if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,247);" in ino and
-   "if (thumb) drawMiniature(thumb, x + 35, y + 35, 66, 2, false);" in ino,
+   "if (thumb) drawBoxSelectionThumbCentered(thumb, dex, CX, 240);" in ino and
+   "if (thumb) drawMiniature(thumb, x + 38, y + 38, 68, 2, false);" in ino,
    "sprite PMD complet du popup proportionnel avec miniature de secours")
-ok("gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);" in ino and
-   "gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);" in ino and
+ok("boxPopupButton(82, 302, 144" in ino and
+   "boxPopupButton(240, 302, 144" in ino and
    "x>=82 && x<=226 && y>=302 && y<=346" in ino and
    "x>=240 && x<=384 && y>=302 && y<=346" in ino,
    "boutons Retour et S'occuper de taille et zones tactiles identiques")
@@ -453,17 +453,16 @@ ok("Mode cover : 600x432" in ino and "-67,-20,4" in ino,
 ok('snprintf(known' not in ino and 'snprintf(goal' not in ino and
    'gfx->fillRoundRect(302, 62, 106, 28' not in ino,
    "Connus, But Dex et bouton de tri DEX supprimes de la Boite")
-ok("x = 81 + col * 78, y = 109 + row * 74" in ino and
-   "gfx->fillRoundRect(x, y, 70, 70" in ino and
-   "gfx->fillRoundRect(76, 306, 94, 38" in ino and
+ok("return 75 + (i % 4) * 80;" in ino and
+   "return 128 + (i / 4) * 82;" in ino and
+   "cardPage == 1 && boxSelectionDex <= 0" in ino and
    "gfx->fillRect(0,350,466,116" not in ino,
    "grille Boite reduite et pagination sur le decor")
-ok("gfx->fillRect(0,350,466,116" not in ino and "gfx->fillRect(0,355,466,111,uiBg())" in ino and "gfx->fillRect(0,350,466,5,UI_INK)" in ino and
+ok("gfx->fillRect(0,350,466,116" not in ino and "gfx->fillRect(0, 346, 466, 120, uiBg()); gfx->fillRect(0, 344, 466, 3, line);" in ino and
    "cardPanel(76, 360, 52, 42" in ino,
    "ligne fine et zone navigation sur fond clair/sombre du theme")
-ok("gfx->fillRoundRect(x, y, 70, 70, 10" in ino and
-   "gfx->fillRoundRect(108,24,250,72,15" in ino and
-   "y >= 109 + row * 74 && y <= 179 + row * 74" in ino,
+ok("boxCellAt(x, y) >= 0" in ino and "boxTabAt(x, y) >= 0" in ino and
+   "x >= boxCellX(i) && x < boxCellX(i) + 76" in ino,
    "cadre titre agrandi, grille descendue et tactile synchronise")
 ok('prefs.putUChar("boxbg", boxBackground)' in pet and
    'prefs.getUChar("boxbg", 0)' in pet,

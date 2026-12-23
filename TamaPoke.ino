@@ -62,6 +62,8 @@ void drawGameMenu();
 void renderHelp();
 void renderArenaPopup();
 int8_t arenaPopupHit(int16_t x, int16_t y);
+int8_t boxTabAt(int16_t x, int16_t y);
+int8_t boxCellAt(int16_t x, int16_t y);
 #include "boot_anim.h"
 #include "battle_ground_map.h"
 #include "battle_sprite_layout.h"
@@ -199,6 +201,7 @@ char nameBuf[12] = "";
 uint8_t nameLen = 0;
 #define CARD_COUNT 9
 constexpr uint8_t PAGE_HUB = 9, PAGE_COLLECTION = 10, PAGE_ARENAS = 11;  // menu, collections, popup arenes
+#define BOX_ROWS 8
 constexpr int MENU_TILE_W = 174, MENU_TILE_H = 76;
 uint8_t cardPage = 0;         // 0 profil, 1 boite, 2 combat, 3 arenes Kanto, 4 caractere, 5 quotidien, 6 medailles, 7 progres, 8 expedition
 uint16_t boxPage = 0;
@@ -1680,7 +1683,7 @@ void onTap(int16_t x, int16_t y) {
     if (cardBackHit(x, y)) { cardBack(); return; }
     const bool detail = cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0);
     const uint8_t *family;
-    if (!detail && cardFamily(cardPage, family) > 1) {
+    if (!detail && (cardFamily(cardPage, family) > 1 || (cardPage == 1 && boxSelectionDex <= 0))) {
       const int step = cardArrowHit(x, y);
       if (step) { cardStep(step); return; }
     }
@@ -1718,54 +1721,23 @@ void onTap(int16_t x, int16_t y) {
           } else sfxPlay(SFX_DENY);
         }
         lockTouchBrief();
-      } else if (x >= 290 && x <= 384 && y >= 258 && y <= 298) {
-        boxFavoriteView = boxFavoriteView == 3 ? 0 : 3;
+      } else if (boxTabAt(x, y) >= 0) {
+        boxFavoriteView = boxTabAt(x, y);
         boxPage = 0;
         cardDirty = true;
         sfxPlay(SFX_MENU);
         lockTouchBrief();
-      } else if (y >= 258 && y <= 298 && x >= 82 && x <= 176) {
-        boxFavoriteView = boxFavoriteView == 1 ? 0 : 1;
-        boxPage = 0;
-        cardDirty = true;
-        sfxPlay(SFX_MENU);
-        lockTouchBrief();
-      } else if (y >= 258 && y <= 298 && x >= 186 && x <= 280) {
-        boxFavoriteView = boxFavoriteView == 2 ? 0 : 2;
-        boxPage = 0;
-        cardDirty = true;
-        sfxPlay(SFX_MENU);
-        lockTouchBrief();
-      } else if (x >= 76 && x <= 170 && y >= 300 && y <= 350) {
-        if (boxFavoriteView == 1 || boxFavoriteView == 2) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
-        if (boxPage > 0) { boxPage--; cardDirty = true; }
-        sfxPlay(SFX_TAP);
-      } else if (x >= 296 && x <= 390 && y >= 300 && y <= 350) {
-        if (boxFavoriteView == 1 || boxFavoriteView == 2) { boxFavoriteView = 0; boxPage = 0; cardDirty = true; }
-        uint16_t pages = boxPageCount();
-        if (boxPage + 1 < pages) { boxPage++; cardDirty = true; }
-        sfxPlay(SFX_TAP);
-      } else {
-        int col = (x - 81) / 78;
-        int row = (y - 109) / 74;
-        if (col >= 0 && col < 4 && row >= 0 && row < 2 &&
-            x >= 81 + col * 78 && x <= 151 + col * 78 &&
-            y >= 109 + row * 74 && y <= 179 + row * 74) {
-          BoxEntry entry=boxDisplayedEntryAt((uint16_t)boxPage * 8 + row * 4 + col);
-          int16_t dex=entry.dex;
-          if (dex > 0) {
-            boxSelectionDex=dex;
-            boxSelectionId=entry.id;
-            boxSelectionShiny=entry.shiny;
-            galleryPmd.unload();
-            galleryPmd.load(dex,entry.shiny);
-            cardDirty=true;
-            sfxPlay(SFX_MENU);
-            lockTouchBrief();
-          }
-        } else if (y >= 400) {
-          cardOpen = false;
-          markUiDirty();
+      } else if (boxCellAt(x, y) >= 0) {
+        BoxEntry entry=boxDisplayedEntryAt((uint16_t)boxPage * 8 + boxCellAt(x, y));
+        int16_t dex=entry.dex;
+        if (dex > 0) {
+          boxSelectionDex=dex;
+          boxSelectionId=entry.id;
+          boxSelectionShiny=entry.shiny;
+          galleryPmd.unload();
+          galleryPmd.load(dex,entry.shiny);
+          cardDirty=true;
+          sfxPlay(SFX_MENU);
           lockTouchBrief();
         }
       }
@@ -5778,7 +5750,6 @@ StrId dailyRewardLabelId(ExpeditionItem item) {
 
 // pagina 2: objetivos diarios
 
-#define BOX_ROWS 8
 
 bool boxComesBefore(int16_t a, int16_t b) {
   if (boxSort == 1) {
@@ -5888,163 +5859,6 @@ const char *boxSortLabel() {
   return T(S_SORT_DEX);
 }
 
-void renderCardBox() {
-  bool favorites=boxFavoriteView==1 || boxFavoriteView==2;
-  uint16_t pages = favorites ? 1 : boxPageCount();
-  if (boxPage >= pages) boxPage = pages - 1;
-
-  gfx->fillRoundRect(108,24,250,72,15,uiPanel());
-  gfx->drawRoundRect(108,24,250,72,15,uiLine());
-  gfx->setTextColor(uiInk());
-  gfx->setTextSize(3);
-  const char *boxTitle=boxFavoriteView==3?"BOITE SHINY":T(S_BOX);
-  gfx->setCursor(CX - strlen(boxTitle) * 9, 36);
-  gfx->print(boxTitle);
-
-  char caught[24];
-  unsigned boxCount=pet.caughtCount();
-  if (!favorites) {
-    boxCount=boxEntryCount();
-  }
-  snprintf(caught, sizeof(caught), T(S_CAUGHT_COUNT_FMT), boxCount);
-  gfx->setTextSize(2);
-  gfx->setTextColor(uiInk());
-  gfx->setCursor(CX-(int)strlen(caught)*6, 76);
-  gfx->print(caught);
-
-  if (false) {
-    gfx->fillRoundRect(82, 178, 302, 72, 16, uiPanel());
-    gfx->drawRoundRect(82, 178, 302, 72, 16, UI_TRACK);
-    gfx->setTextColor(uiSub());
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - strlen(T(S_NO_CATCHES)) * 6, 207);
-    gfx->print(T(S_NO_CATCHES));
-    return;
-  }
-
-  // Le décor personnalisé de la Boîte s'arrête à la séparation. La navigation
-  // générale reprend ensuite le fond standard, clair ou sombre selon le thème.
-  gfx->fillRect(0,355,466,111,uiBg());
-  gfx->fillRect(0,350,466,5,UI_INK);
-
-  // Grille 4x2 de mini-sprites captures, adaptee au cercle 1,75 pouce.
-  for (uint8_t i = 0; i < BOX_ROWS; i++) {
-    BoxEntry entry=boxDisplayedEntryAt(boxPage*BOX_ROWS+i);
-    int16_t dex=entry.dex;
-    if (dex <= 0) continue;
-    const DexEntry &d = DEX_TBL[dex];
-    int col = i % 4, row = i / 4;
-    int x = 81 + col * 78, y = 109 + row * 74;
-    gfx->fillRoundRect(x, y, 70, 70, 10, uiPanel());
-    gfx->drawRoundRect(x, y, 70, 70, 10, d.accent);
-    const bool shinyEntry=entry.shiny;
-    const uint8_t *thumb = (shinyEntry ? shinyThumbs : thumbs).get(dex);
-    if (!thumb && shinyEntry) {
-      PmdMon preview;
-      if (preview.load(dex,true)) drawBattlePmd(preview,dex,x+35,y+60,48,false,false);
-      else thumb=thumbs.get(dex);
-      preview.unload();
-    }
-    if (thumb) drawMiniature(thumb, x + 35, y + 35, 66, 2, false);
-    if (shinyEntry) {
-      gfx->setTextColor(UI_BAR_WARN);
-      gfx->setTextSize(1);
-      gfx->setCursor(x + 57, y + 5);
-      gfx->print("*");
-    }
-  }
-
-  // Deux équipes favorites de huit Pokémon. Un second appui sur l'équipe
-  // active revient à la Boîte complète ; l'ajout se fait depuis la popup.
-  uint16_t fav1Bg = boxFavoriteView == 1 ? UI_BAR_WARN : uiPanel();
-  uint16_t fav2Bg = boxFavoriteView == 2 ? UI_BAR_WARN : uiPanel();
-  gfx->fillRoundRect(82,258,94,40,11,fav1Bg);
-  gfx->fillRoundRect(186,258,94,40,11,fav2Bg);
-  gfx->drawRoundRect(82,258,94,40,11,boxFavoriteView==1?UI_BAR_WARN:uiLine());
-  gfx->drawRoundRect(186,258,94,40,11,boxFavoriteView==2?UI_BAR_WARN:uiLine());
-  const uint16_t shinyBg=boxFavoriteView==3?UI_BAR_WARN:uiPanel();
-  gfx->fillRoundRect(290,258,94,40,11,shinyBg);
-  gfx->drawRoundRect(290,258,94,40,11,uiLine());
-  char fav1[20],fav2[20];
-  snprintf(fav1,sizeof(fav1),tr6("EQUIPO 1 %u/8","TEAM 1 %u/8","FAVORI 1 %u/8","TEAM 1 %u/8","TEAM 1 %u/8","EQUIPE 1 %u/8"),pet.boxFavoriteCount(0));
-  snprintf(fav2,sizeof(fav2),tr6("EQUIPO 2 %u/8","TEAM 2 %u/8","FAVORI 2 %u/8","TEAM 2 %u/8","TEAM 2 %u/8","EQUIPE 2 %u/8"),pet.boxFavoriteCount(1));
-  gfx->setTextSize(1);
-  gfx->setTextColor(uiContrastText(fav1Bg));
-  gfx->setCursor(129-(int)strlen(fav1)*3,274); gfx->print(fav1);
-  gfx->setTextColor(uiContrastText(fav2Bg));
-  gfx->setCursor(233-(int)strlen(fav2)*3,274); gfx->print(fav2);
-  gfx->setTextColor(uiContrastText(shinyBg));
-  const char *shinyTab=boxFavoriteView==3?"NORMAL":"* SHINY";
-  gfx->setCursor(337-(int)strlen(shinyTab)*3,274); gfx->print(shinyTab);
-
-  uint16_t prevBg = !favorites && boxPage > 0 ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
-  uint16_t nextBg = !favorites && boxPage + 1 < pages ? UI_TRACK : C565(0xe4, 0xe8, 0xee);
-  gfx->fillRoundRect(76, 306, 94, 38, 11, prevBg);
-  gfx->fillRoundRect(296, 306, 94, 38, 11, nextBg);
-  gfx->setTextSize(3);
-  gfx->setTextColor(uiContrastText(prevBg));
-  gfx->setCursor(111, 315);
-  gfx->print("<");
-  gfx->setTextColor(uiContrastText(nextBg));
-  gfx->setCursor(331, 315);
-  gfx->print(">");
-  char pg[16];
-  if (favorites) snprintf(pg,sizeof(pg),tr6("EQUIPO %u","TEAM %u","FAVORI %u","TEAM %u","TEAM %u","EQUIPE %u"),boxFavoriteView);
-  else snprintf(pg, sizeof(pg), T(S_PAGE_FMT), boxPage + 1, pages);
-  gfx->setTextColor(uiSub());
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(pg) * 6, 318);
-  gfx->print(pg);
-
-  if(boxSelectionDex>0) {
-    gfx->fillRoundRect(62,76,342,286,20,C565(0x16,0x22,0x35));
-    gfx->drawRoundRect(62,76,342,286,20,DEX_TBL[boxSelectionDex].accent);
-    const char *name=dexName(boxSelectionDex);
-    gfx->setTextColor(UI_WHITE); gfx->setTextSize(3);
-    gfx->setCursor(CX-(int)strlen(name)*9,94); gfx->print(name);
-    if(galleryPmd.loaded) drawPmdActM(galleryPmd,PMD_IDLE,CX,247,0,true,false,3,boxSelectionDex);
-    else {
-      const uint8_t *thumb=(boxSelectionShiny?shinyThumbs:thumbs).get(boxSelectionDex);
-      if (!thumb) thumb=thumbs.get(boxSelectionDex);
-      if(thumb) drawBoxSelectionThumbCentered(thumb,boxSelectionDex,CX,247);
-    }
-
-    if(boxSelectionId) {
-      char detail[24];
-      StoredPetProfile profile{};
-      pet.readCaptureProfile(boxSelectionId,boxSelectionDex,profile);
-      unsigned level=min(uint32_t(MAX_LEVEL),1u+profile.ageMinutes/MINUTES_PER_LEVEL);
-      snprintf(detail,sizeof(detail),"Nv.%u",level);
-      gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
-      if(profile.nick[0]) { profile.nick[sizeof(profile.nick)-1]=0; gfx->setCursor(CX-int(strlen(profile.nick))*3,248); gfx->print(profile.nick); }
-      gfx->setCursor(CX-int(strlen(detail))*3,265); gfx->print(detail);
-      gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);
-      printCentered(tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),154,318,1);
-      gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);
-      gfx->setTextColor(uiContrastText(UI_BAR_OK)); gfx->setCursor(282,318); gfx->print(T(S_CARE_ACTION));
-      return;
-    }
-    uint16_t f1=pet.isBoxFavorite(0,boxSelectionDex)?UI_BAR_WARN:UI_TRACK;
-    uint16_t f2=pet.isBoxFavorite(1,boxSelectionDex)?UI_BAR_WARN:UI_TRACK;
-    gfx->fillRoundRect(82,254,144,40,11,f1);
-    gfx->fillRoundRect(240,254,144,40,11,f2);
-    gfx->setTextSize(1);
-    gfx->setTextColor(uiContrastText(f1));
-    printCentered(tr6("EQUIPO 1","TEAM 1","FAVORI 1","TEAM 1","TEAM 1","EQUIPE 1"),154,270,1);
-    gfx->setTextColor(uiContrastText(f2));
-    printCentered(tr6("EQUIPO 2","TEAM 2","FAVORI 2","TEAM 2","TEAM 2","EQUIPE 2"),312,270,1);
-
-    gfx->fillRoundRect(82,302,144,44,12,UI_TRACK);
-    gfx->fillRoundRect(240,302,144,44,12,UI_BAR_OK);
-    gfx->setTextSize(1);
-    const char *back=T(S_LAN_BACK);
-    gfx->setTextColor(uiContrastText(UI_TRACK));
-    gfx->setCursor(154-(int)strlen(back)*3,318); gfx->print(back);
-    const char *care=T(S_CARE_ACTION);
-    gfx->setTextColor(uiContrastText(UI_BAR_OK));
-    gfx->setCursor(312-(int)strlen(care)*3,318); gfx->print(care);
-  }
-}
 
 // pagina 3: combate (4 barras + botones)
 
@@ -6386,7 +6200,8 @@ void renderCard() {
   const uint8_t *family;
   const uint8_t familyCount = cardFamily(cardPage, family);
   const bool arenaDetail = cardPage == 3 && (kantoArenaDetail >= 0 || arenaRequirementInfo >= 0);
-  cardNav(familyCount > 1 && !arenaDetail);
+  const bool boxArrows = cardPage == 1 && boxSelectionDex <= 0 && boxFavoriteView != 1 && boxFavoriteView != 2 && boxPageCount() > 1;
+  if (cardPage != 1 || boxSelectionDex <= 0) cardNav(boxArrows || (familyCount > 1 && !arenaDetail));
   if (familyCount > 1 && !arenaDetail) cardDots(cardFamilyIndex(cardPage), familyCount);
   gfx->flush();
 }
