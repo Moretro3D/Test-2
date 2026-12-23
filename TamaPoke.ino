@@ -3668,8 +3668,14 @@ BattleStats petBattleStats() {
   if (!pet.isEgg() && pet.speciesId >= 1 && pet.speciesId <= DEX_COUNT) {
     stats.type1 = DEX_TBL[pet.speciesId].type1;
     stats.type2 = DEX_TBL[pet.speciesId].type2;
+    stats.baseHp = DEX_TBL[pet.speciesId].bHp;
   }
   return stats;
+}
+
+// Entrainement moyen (0..100) : les adversaires en tiennent compte.
+uint8_t petTraining() {
+  return (uint8_t)(((uint16_t)pet.trAtk + pet.trDef + pet.trSpe) / 3);
 }
 
 void scheduleNextWild(uint32_t now) {
@@ -3814,6 +3820,7 @@ void startBattleWith(int16_t forcedDex, uint8_t forcedLevel, int8_t forcedShiny)
   }
   battlePlayer = petBattleStats();
   battleEnemy = wildBattleStats(battleDex, battleLevel);
+  trainOpponent(battleEnemy, petTraining(), 0);
   battlePlayerSex=(uint8_t)((pet.geneAtk+pet.geneDef+pet.geneSpe)&1);
   battleEnemySex=(uint8_t)random(2);
   battleEnemyShiny=(forcedShiny >= 0) ? (forcedShiny != 0) : (random(128)==0);
@@ -3821,7 +3828,7 @@ void startBattleWith(int16_t forcedDex, uint8_t forcedLevel, int8_t forcedShiny)
   battleShinyFxUntil=battleEnemyShiny ? millis()+1800 : 0;
   battleEnemy.hp = 0;
   battleResult = {};
-  battleRun = beginBattleRuntime(battlePlayer, battleEnemy);
+  battleRun = beginBattleRuntime(battlePlayer, battleEnemy, battleTierFor(battleLevel, false));
   battleTurn = {};
   battleReward = {};
   battleMsg[0] = 0;
@@ -3867,6 +3874,9 @@ void startArenaBattle(uint8_t region, uint8_t index) {
   startBattleWith(region ? JOHTO_LEADER_DEX[index] : KANTO_LEADER_DEX[index],
                   region ? JOHTO_LEADER_LEVEL[index] : KANTO_LEADER_LEVEL[index], 0);
   if (!battleOpen) return;
+  battleEnemy = wildBattleStats(battleDex, battleLevel);
+  trainOpponent(battleEnemy, petTraining(), region * 8 + index);
+  battleRun = beginBattleRuntime(battlePlayer, battleEnemy, BATTLE_TIER_ARENA);
   battleArena = true;
   battleArenaIndex = index;
   battleArenaRegion = region;
@@ -3915,6 +3925,11 @@ void performBattleAction(BattleAction action) {
     char healMsg[18];
     snprintf(healMsg, sizeof(healMsg), T(S_RESTED_FMT), battleTurn.playerHeal);
     snprintf(battleMsg, sizeof(battleMsg), "%s %s", healMsg, T(S_GUARD));
+  } else if (battleTurn.playerDamage > 0 && battleTurn.enemyDid == ENEMY_GUARD) {
+    snprintf(battleMsg, sizeof(battleMsg), "%s %u",
+             battleTurn.guardPierced ? tr6("Guardia rota!","Guard broken!","Garde brisee !","Deckung weg!","Guardia rotta!","Guarda quebrada!")
+                                     : tr6("Bloqueado:","Blocked:","Bloque :","Geblockt:","Bloccato:","Bloqueado:"),
+             battleTurn.playerDamage);
   } else if (battleTurn.playerDamage > 0) {
     if (battleTurn.playerTypePct > 100) snprintf(battleMsg, sizeof(battleMsg), "%s %u", T(S_EFFECTIVE), battleTurn.playerDamage);
     else if (battleTurn.playerTypePct < 100) snprintf(battleMsg, sizeof(battleMsg), "%s %u", T(S_NOT_EFFECTIVE), battleTurn.playerDamage);
@@ -3923,6 +3938,8 @@ void performBattleAction(BattleAction action) {
     snprintf(battleMsg, sizeof(battleMsg), T(S_ENEMY_DODGED));
   } else if (battleTurn.playerDodged) {
     snprintf(battleMsg, sizeof(battleMsg), T(S_DODGED));
+  } else if (action == BATTLE_DODGE && battleTurn.enemyDamage == 0) {
+    snprintf(battleMsg, sizeof(battleMsg), "%s", tr6("Nada que esquivar","Nothing to dodge","Rien a esquiver","Kein Angriff","Niente da schivare","Nada a esquivar"));
   } else {
     snprintf(battleMsg, sizeof(battleMsg), T(S_MISSED));
   }
@@ -4654,19 +4671,30 @@ static void renderLocalDuel() {
     snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
     panelText(64,68,176,21,stats,cyan);
     gfx->fillRoundRect(64,91,224,22,7,UI_WHITE);
-    drawBattleHpInfo(71,98,theirHp,maxHp(peerDuel.level),UI_BAR_OK);
+    drawBattleHpInfo(71,98,theirHp,maxHp(peerDuel),UI_BAR_OK);
     snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(own.dex),unsigned(own.level));
     panelText(210,232,176,21,stats,cyan);
     gfx->fillRoundRect(210,255,224,22,7,UI_WHITE);
-    drawBattleHpInfo(217,262,myHp,maxHp(own.level),UI_BAR_OK);
+    drawBattleHpInfo(217,262,myHp,maxHp(own),UI_BAR_OK);
   }
   bool active=joined && myHp && theirHp && !lost;
   bool anim=active && turn>1 && millis()-actionAt<1050;
+  char hit[44];
+  if(anim && lastAction==Attack) {
+    // Message court : qui a frappe, combien, et pourquoi le coup est fort ou faible.
+    const char *why=lastCritical?tr6("Critico","Critical","Critique","Volltreffer","Critico","Critico"):
+      lastTypePct>100?tr6("Super eficaz","Super effective","Super efficace","Sehr effektiv","Superefficace","Super eficaz"):
+      lastTypePct<100?tr6("Poco eficaz","Not very effective","Peu efficace","Wenig effektiv","Poco efficace","Pouco eficaz"):
+      lastMine?tr6("Tu ataque","Your attack","Ton attaque","Dein Angriff","Il tuo attacco","Seu ataque"):
+               tr6("Ataque enemigo","Enemy attack","Attaque ennemie","Gegnerangriff","Attacco nemico","Ataque inimigo");
+    snprintf(hit,sizeof(hit),"%s : -%u %s",why,unsigned(lastDamage),T(S_HP));
+  }
   const char *status=!ready?tr6("Radio no disponible","Radio unavailable","Radio indisponible","Funk nicht verfuegbar","Radio non disponibile","Radio indisponivel"):lost?tr6("Conexion perdida","Connection lost","Connexion perdue","Verbindung verloren","Connessione persa","Conexao perdida"):
     !joined?(own.target?(own.consent?tr6("Esperando su respuesta","Waiting for their answer","En attente de son accord","Warte auf Zustimmung","In attesa di risposta","Aguardando resposta"):selectedPeerName()):tr6("Conectando...","Connecting...","Connexion au partenaire...","Verbinde...","Connessione...","Conectando...")):
     !myHp?tr6("Derrota","Defeat","Defaite","Niederlage","Sconfitta","Derrota"):!theirHp?tr6("Victoria","Victory","Victoire","Sieg","Vittoria","Vitoria"):
     anim?(lastAction==Heal?tr6("Curando...","Healing...","Soin en cours...","Heilung...","Cura in corso...","Curando..."):lastAction==Dodge?tr6("Esquiva preparada","Dodge ready","Esquive preparee","Ausweichen bereit","Schivata pronta","Esquiva pronta"):
-           lastAction==Miss?tr6("Ataque esquivado","Attack dodged","Attaque esquivee","Angriff ausgewichen","Attacco schivato","Ataque esquivado"):myTurn()?tr6("Ataque enemigo...","Enemy attack...","Attaque ennemie en cours...","Gegner greift an...","Attacco nemico...","Ataque inimigo..."):tr6("Tu ataque...","Your attack...","Ton attaque est en cours...","Dein Angriff...","Il tuo attacco...","Seu ataque...")):
+           lastAction==Miss?tr6("Ataque esquivado","Attack dodged","Attaque esquivee","Angriff ausgewichen","Attacco schivato","Ataque esquivado"):hit):
+    myTurn()&&myCounter?tr6("Tu turno - contraataque listo","Your turn - counter ready","A toi - contre-attaque prete","Du bist dran - Konter bereit","Tocca a te - contrattacco","Sua vez - contra-ataque"):
     myTurn()?tr6("Tu turno","Your turn","A toi de jouer","Du bist dran","Tocca a te","Sua vez"):tr6("Turno del rival","Opponent's turn","Tour de l'adversaire","Gegner ist dran","Turno dell'avversario","Vez do rival");
   panelText(99,joined?302:308,268,26,status,cyan);
   if(joined) {
@@ -4680,7 +4708,7 @@ static void renderLocalDuel() {
     snprintf(heal,sizeof(heal),tr6("CURA %u","HEAL %u","SOIN %u","HEILEN %u","CURA %u","CURA %u"),unsigned(myHeals));
     key(68,330,tr6("ATAQUE","ATTACK","ATTAQUE","ANGRIFF","ATTACCO","ATAQUE"),UI_BAR_BAD,enabled);
     key(240,330,tr6("ESQUIVA","DODGE","ESQUIVE","AUSWEICHEN","SCHIVATA","ESQUIVA"),C565(45,115,185),enabled&&!myDodge);
-    key(68,383,heal,UI_BAR_WARN,enabled&&myHeals&&myHp<maxHp(own.level));
+    key(68,383,heal,UI_BAR_WARN,enabled&&myHeals&&myHp<maxHp(own));
     key(240,383,tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),UI_WHITE,true);
   } else {
     if(ready && own.target && !lost)
@@ -4994,6 +5022,21 @@ void renderBattle() {
     // Chevauche le décor et le bandeau pour qu'aucun filet clair ne puisse
     // apparaître entre les deux zones, même pendant un rafraîchissement.
     gfx->fillRect(0,318,466,9,UI_INK);
+
+    // L'adversaire annonce son prochain geste : au joueur d'y repondre.
+    if (battleRun.enemyPlan != ENEMY_ATTACK) {
+      const EnemyPlan plan = battleRun.enemyPlan;
+      const char *hint = plan == ENEMY_POWER ? tr6("GOLPE FUERTE","POWER HIT","GROS COUP !","STARKER HIEB","COLPO FORTE","GOLPE FORTE")
+                       : plan == ENEMY_CHARGE ? tr6("SE CONCENTRA","FOCUSING","SE CONCENTRE","LAEDT AUF","SI CONCENTRA","CONCENTRANDO")
+                       : plan == ENEMY_GUARD ? tr6("EN GUARDIA","GUARDING","EN GARDE","IN DECKUNG","IN GUARDIA","EM GUARDA")
+                                             : tr6("SE CURA","HEALING","SE SOIGNE","HEILT SICH","SI CURA","SE CURA");
+      const uint16_t tone = plan == ENEMY_POWER ? UI_BAR_BAD : plan == ENEMY_CHARGE ? UI_BAR_WARN
+                          : plan == ENEMY_GUARD ? C565(0x2d,0x73,0xb9) : UI_BAR_OK;
+      const int hintW = (int)strlen(hint) * 12 + 16;
+      gfx->fillRoundRect(118, 126, hintW, 24, 8, tone);
+      gfx->setTextColor(uiContrastText(tone));
+      printCentered(hint, 118 + hintW / 2, 131, 2);
+    }
 
     if (battleMsg[0]) {
       // Retour d'action au-dessus du bandeau : il ne recouvre plus Attaque,

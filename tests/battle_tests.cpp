@@ -347,9 +347,9 @@ static void testTypeAdvantageLightlyChangesDamage() {
 }
 
 static void testTypeEffectHelperHandlesDualTypes() {
-  EXPECT_EQ(battleTypeEffectPct(TYPE_FIRE, TYPE_GRASS, TYPE_NONE), 120);
-  EXPECT_EQ(battleTypeEffectPct(TYPE_GRASS, TYPE_FIRE, TYPE_NONE), 85);
-  EXPECT_EQ(battleTypeEffectPct(TYPE_FIRE, TYPE_GRASS, TYPE_ICE), 144);
+  EXPECT_EQ(battleTypeEffectPct(TYPE_FIRE, TYPE_GRASS, TYPE_NONE), 150);
+  EXPECT_EQ(battleTypeEffectPct(TYPE_GRASS, TYPE_FIRE, TYPE_NONE), 67);
+  EXPECT_EQ(battleTypeEffectPct(TYPE_FIRE, TYPE_GRASS, TYPE_ICE), 225);
 }
 
 static void testCounterDamageStillUsesTurnCap() {
@@ -416,6 +416,70 @@ static void testStressHpAndDamageInvariants() {
   }
 }
 
+static void testEnemyTelegraphsPowerHitAndDodgeBeatsIt() {
+  BattleStats a = wildBattleStats(25, 30), b = wildBattleStats(143, 30);
+  BattleRuntime open = beginBattleRuntime(a, b, 2);
+  open.enemyPlan = ENEMY_CHARGE;
+  BattleTurnResult charge = stepBattle(open, BATTLE_ATTACK, 50);
+  EXPECT_EQ(charge.enemyDamage, 0);
+  EXPECT_EQ(open.enemyPlan, ENEMY_POWER);
+  BattleRuntime dodge = open, plain = beginBattleRuntime(a, b, 2);
+  BattleTurnResult power = stepBattle(open, BATTLE_ATTACK, 50);
+  BattleTurnResult normal = stepBattle(plain, BATTLE_ATTACK, 50);
+  EXPECT_TRUE(power.enemyDamage > normal.enemyDamage);
+  EXPECT_TRUE(open.playerHp > 0);
+  EXPECT_EQ(stepBattle(dodge, BATTLE_DODGE, 50).enemyDamage, 0);
+}
+
+static void testHeavyAttackPiercesGuard() {
+  BattleRuntime heavy = beginBattleRuntime(wildBattleStats(6, 40), wildBattleStats(9, 40), 3);
+  heavy.enemyPlan = ENEMY_GUARD;
+  BattleRuntime light = heavy;
+  BattleTurnResult pierced = stepBattle(heavy, BATTLE_ATTACK_HEAVY, 50);
+  BattleTurnResult blocked = stepBattle(light, BATTLE_ATTACK, 50);
+  EXPECT_TRUE(pierced.guardPierced && !blocked.guardPierced);
+  EXPECT_TRUE(pierced.playerDamage > blocked.playerDamage * 2);
+}
+
+static void testRepeatedDodgeGetsUnreliable() {
+  BattleRuntime battle = beginBattleRuntime(wildBattleStats(25, 30), wildBattleStats(143, 30), 2);
+  EXPECT_TRUE(stepBattle(battle, BATTLE_DODGE, 60).playerDodged);
+  battle.enemyPlan = ENEMY_ATTACK;
+  EXPECT_TRUE(!stepBattle(battle, BATTLE_DODGE, 60).playerDodged);
+}
+
+static void testEnemyHealsAreLimited() {
+  for (uint8_t luck = 0; luck < 100; luck++) {
+    BattleRuntime battle = beginBattleRuntime(wildBattleStats(143, 60), wildBattleStats(242, 60), BATTLE_TIER_ARENA);
+    int heals = 0;
+    BattleTurnResult turn = {};
+    for (int i = 0; i < 60 && !turn.battleEnded; i++) {
+      turn = stepBattle(battle, i % 3 ? BATTLE_ATTACK : BATTLE_ATTACK_QUICK, (luck + i * 37) % 100);
+      if (turn.enemyHeal) heals++;
+      EXPECT_TRUE(battle.enemyHp <= battle.enemyMaxHp);
+    }
+    EXPECT_TRUE(turn.battleEnded);
+    EXPECT_TRUE(heals <= 2);
+  }
+}
+
+static void testDuelUsesSpeciesStatsAndTypes() {
+  bool critical = false;
+  uint8_t type = 0;
+  uint16_t strong = duelDamage(150, 50, 143, 50, 7, false, critical, type);
+  uint16_t weak = duelDamage(129, 50, 143, 50, 7, false, critical, type);
+  EXPECT_TRUE(strong > weak * 2);
+  duelDamage(7, 50, 4, 50, 7, false, critical, type);
+  EXPECT_TRUE(type > 100);
+  EXPECT_TRUE(duelMaxHp(143, 50) > duelMaxHp(25, 50));
+  EXPECT_TRUE(duelSpeed(25, 50) > duelSpeed(143, 50));
+  for (int a = 1; a <= DEX_COUNT; a += 5)
+    for (int b = 1; b <= DEX_COUNT; b += 7) {
+      uint16_t damage = duelDamage(a, 100, b, 1, a * 977 + b, true, critical, type);
+      EXPECT_TRUE(damage > 0 && damage < duelMaxHp(b, 1));
+    }
+}
+
 int main() {
   testStrongerPlayerWins();
   testStrongerEnemyWins();
@@ -445,6 +509,11 @@ int main() {
   testCounterDamageStillUsesTurnCap();
   testTurnBattleEndsAtRoundLimitByRemainingHp();
   testStressHpAndDamageInvariants();
+  testEnemyTelegraphsPowerHitAndDodgeBeatsIt();
+  testHeavyAttackPiercesGuard();
+  testRepeatedDodgeGetsUnreliable();
+  testEnemyHealsAreLimited();
+  testDuelUsesSpeciesStatsAndTypes();
 
   if (failures) {
     std::cerr << failures << " Testfehler\n";

@@ -4,6 +4,7 @@
 namespace {
 constexpr uint8_t MAX_BATTLE_ROUNDS = 50;
 constexpr uint8_t MAX_TURN_ROUNDS = 20;
+constexpr uint8_t MAX_TIER_ROUNDS = 40;
 
 uint16_t hpFor(const BattleStats &stats) {
   if (stats.hp > 0) return stats.hp;
@@ -112,16 +113,24 @@ uint8_t effectPctFor(uint8_t attackType, uint8_t defendType1, uint8_t defendType
   const uint8_t defendTypes[2] = { defendType1, defendType2 };
   for (uint8_t i = 0; i < 2; i++) {
     int8_t relation = typeRelation(attackType, defendTypes[i]);
-    if (relation > 0) pct = pct * 120 / 100;
-    else if (relation == -1) pct = pct * 85 / 100;
-    else if (relation == -2) pct = pct * 70 / 100;
+    if (relation > 0) pct = pct * 150 / 100;
+    else if (relation == -1) pct = pct * 67 / 100;
+    else if (relation == -2) pct = pct * 40 / 100;
   }
   if (pct < 1) pct = 1;
   return pct > 255 ? 255 : (uint8_t)pct;
 }
 
+// Un Pokemon a double type attaque avec le plus efficace des deux.
+uint8_t bestEffectPct(const BattleStats &attacker, const BattleStats &defender) {
+  uint8_t first = effectPctFor(attacker.type1, defender.type1, defender.type2);
+  if (attacker.type2 == TYPE_NONE) return first;
+  uint8_t second = effectPctFor(attacker.type2, defender.type1, defender.type2);
+  return second > first ? second : first;
+}
+
 uint16_t applyTypeMultiplier(uint16_t damage, const BattleStats &attacker, const BattleStats &defender) {
-  uint32_t scaled = (uint32_t)damage * effectPctFor(attacker.type1, defender.type1, defender.type2) / 100;
+  uint32_t scaled = (uint32_t)damage * bestEffectPct(attacker, defender) / 100;
   if (scaled < 1) scaled = 1;
   return scaled > 65535 ? 65535 : (uint16_t)scaled;
 }
@@ -146,8 +155,13 @@ void applyHit(uint16_t &hpLeft, uint16_t damage, uint16_t &damageTotal) {
 
 uint16_t turnHpFor(const BattleStats &stats) {
   uint16_t level = stats.level > 0 ? stats.level : 1;
-  uint32_t scaled = 30 + (uint32_t)level * 5 + stats.def;
-  uint16_t legacy = hpFor(stats);
+  int32_t scaled = 30 + (int32_t)level * 5 + stats.def;
+  if (stats.baseHp) {
+    scaled += ((int32_t)stats.baseHp - 65) * (20 + level) / 60;
+    if (scaled < 20 + level) scaled = 20 + level;
+    return (uint16_t)scaled;
+  }
+  int32_t legacy = hpFor(stats);
   if (scaled < legacy) scaled = legacy;
   return scaled > 65535 ? 65535 : (uint16_t)scaled;
 }
@@ -157,24 +171,26 @@ uint16_t cappedTurnDamage(const BattleStats &attacker,
                           uint16_t defenderMaxHp,
                           uint8_t luck,
                           bool counter,
-                          uint8_t powerPct) {
+                          uint16_t powerPct,
+                          uint8_t capPct = 35) {
   uint16_t damage = damageFor(attacker, defender, luck);
   damage = (uint16_t)((uint32_t)damage * powerPct / 100);
   if (damage == 0) damage = 1;
   if (counter) damage = (uint16_t)((uint32_t)damage * 3 / 2);
-  uint16_t cap = (uint16_t)((uint32_t)defenderMaxHp * 35 / 100);
+  uint16_t cap = (uint16_t)((uint32_t)defenderMaxHp * capPct / 100);
   if (cap < 1) cap = 1;
   if (damage > cap) damage = cap;
   return damage;
 }
 
 bool finished(const BattleRuntime &battle) {
-  return battle.playerHp == 0 || battle.enemyHp == 0 || battle.round >= MAX_TURN_ROUNDS;
+  return battle.playerHp == 0 || battle.enemyHp == 0 || battle.round >= (battle.tier ? MAX_TIER_ROUNDS : MAX_TURN_ROUNDS);
 }
 
 bool winner(const BattleRuntime &battle) {
   if (battle.enemyHp == 0) return true;
   if (battle.playerHp == 0) return false;
+  if (battle.tier) return (uint32_t)battle.playerHp * battle.enemyMaxHp >= (uint32_t)battle.enemyHp * battle.playerMaxHp;
   return battle.playerHp >= battle.enemyHp;
 }
 
@@ -196,7 +212,52 @@ uint8_t enemyDodgeChance(const BattleRuntime &battle, BattleAction action) {
   if (chance > 45) chance = 45;
   return (uint8_t)chance;
 }
+
+// Tirage independant de luckRoll, reproductible dans les tests.
+uint8_t planRoll(const BattleRuntime &battle, uint8_t luck) {
+  uint32_t x = (uint32_t)luck * 2654435761u ^ ((uint32_t)battle.round * 40503u + battle.playerHp * 97u + battle.enemyHp);
+  x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 13;
+  return (uint8_t)(x % 100);
+}
+
+EnemyPlan nextEnemyPlan(const BattleRuntime &battle, EnemyPlan done, uint8_t luck) {
+  if (battle.tier == 0) return ENEMY_ATTACK;
+  if (done == ENEMY_CHARGE) return ENEMY_POWER;
+  static const uint8_t charge[5] = { 0, 14, 20, 24, 26 };
+  static const uint8_t guard[5]  = { 0, 0, 10, 14, 14 };
+  uint8_t roll = planRoll(battle, luck);
+  if (battle.enemyHealsLeft && battle.enemyHp * 100UL <= battle.enemyMaxHp * 35UL && roll < 55) return ENEMY_HEAL;
+  if (done == ENEMY_GUARD || done == ENEMY_POWER) return ENEMY_ATTACK;
+  if (roll < charge[battle.tier]) return ENEMY_CHARGE;
+  if (roll < charge[battle.tier] + guard[battle.tier]) return ENEMY_GUARD;
+  return ENEMY_ATTACK;
+}
 }  // namespace
+
+uint8_t battleTierFor(uint8_t level, bool arena) {
+  if (arena) return BATTLE_TIER_ARENA;
+  return level < 12 ? 1 : level < 40 ? 2 : 3;
+}
+
+void trainOpponent(BattleStats &enemy, uint8_t playerTraining, uint8_t minimum) {
+  uint8_t bonus = (uint16_t)(playerTraining > 100 ? 100 : playerTraining) * 65 / 100;
+  if (bonus < minimum) bonus = minimum;
+  enemy.atk += bonus; enemy.def += bonus; enemy.spe += bonus;
+}
+
+uint16_t duelMaxHp(int16_t dex, uint8_t level) { return turnHpFor(wildBattleStats(dex, level)); }
+uint16_t duelSpeed(int16_t dex, uint8_t level) { return wildBattleStats(dex, level).spe; }
+
+uint16_t duelDamage(int16_t attackerDex, uint8_t attackerLevel, int16_t defenderDex, uint8_t defenderLevel,
+                    uint32_t seed, bool counter, bool &critical, uint8_t &typePct) {
+  seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15; seed *= 0x846CA68Bu; seed ^= seed >> 16;
+  BattleStats attacker = wildBattleStats(attackerDex, attackerLevel);
+  BattleStats defender = wildBattleStats(defenderDex, defenderLevel);
+  typePct = bestEffectPct(attacker, defender);
+  critical = (seed >> 8) % 100 < 7;
+  uint16_t power = critical ? 290 : 195;
+  return cappedTurnDamage(attacker, defender, turnHpFor(defender), seed % 100, counter, power, critical ? 55 : 45);
+}
 
 uint8_t battleTypeEffectPct(uint8_t attackType, uint8_t defendType1, uint8_t defendType2) {
   return effectPctFor(attackType, defendType1, defendType2);
@@ -286,15 +347,21 @@ BattleStats wildBattleStats(int16_t dex, uint8_t level) {
   stats.level = lvl;
   stats.type1 = entry.type1;
   stats.type2 = entry.type2;
+  stats.baseHp = entry.bHp;
   return stats;
 }
 
-BattleRuntime beginBattleRuntime(const BattleStats &player, const BattleStats &enemy) {
+BattleRuntime beginBattleRuntime(const BattleStats &player, const BattleStats &enemy, uint8_t tier) {
   BattleRuntime battle = {};
   battle.player = player;
   battle.enemy = enemy;
   battle.playerMaxHp = turnHpFor(player);
   battle.enemyMaxHp = turnHpFor(enemy);
+  battle.tier = tier > BATTLE_TIER_ARENA ? BATTLE_TIER_ARENA : tier;
+  battle.enemyPlan = ENEMY_ATTACK;
+  battle.enemyHealsLeft = tier >= 4 && enemy.level >= 40 ? 2 : tier >= 2 ? 1 : 0;
+  // Les champions tiennent un peu plus longtemps au fil des arenes.
+  if (tier >= 4) battle.enemyMaxHp = (uint16_t)((uint32_t)battle.enemyMaxHp * (100 + enemy.level / 8) / 100);
   battle.playerHp = battle.playerMaxHp;
   battle.enemyHp = battle.enemyMaxHp;
   battle.restUsesLeft = 2;
@@ -311,8 +378,8 @@ BattleTurnResult stepBattle(BattleRuntime &battle, BattleAction action, uint8_t 
   }
 
   uint8_t luck = clampedLuck(luckRoll);
-  turn.playerTypePct = battleTypeEffectPct(battle.player.type1, battle.enemy.type1, battle.enemy.type2);
-  turn.enemyTypePct = battleTypeEffectPct(battle.enemy.type1, battle.player.type1, battle.player.type2);
+  turn.playerTypePct = bestEffectPct(battle.player, battle.enemy);
+  turn.enemyTypePct = bestEffectPct(battle.enemy, battle.player);
   if (action == BATTLE_REST && battle.restUsesLeft == 0) {
     turn.playerRested = true;
     turn.restFailed = true;
@@ -320,6 +387,12 @@ BattleTurnResult stepBattle(BattleRuntime &battle, BattleAction action, uint8_t 
   }
 
   battle.round++;
+  const EnemyPlan plan = battle.enemyPlan;
+  turn.enemyDid = plan;
+  // Combats plus courts et plus tranchants que l'ancien moteur.
+  const uint8_t pace = battle.tier ? 145 : 100;
+  const uint8_t dodgeChance = !battle.tier || battle.dodgeStreak == 0 ? 85 : battle.dodgeStreak == 1 ? 50 : 25;
+  battle.dodgeStreak = action == BATTLE_DODGE ? battle.dodgeStreak + 1 : 0;
 
   if (action == BATTLE_REST) {
     turn.playerRested = true;
@@ -330,12 +403,19 @@ BattleTurnResult stepBattle(BattleRuntime &battle, BattleAction action, uint8_t 
     turn.playerHeal = heal > missing ? missing : heal;
     battle.playerHp += turn.playerHeal;
   } else if (isAttackAction(action)) {
-    uint8_t dodgeChance = enemyDodgeChance(battle, action);
-    turn.enemyDodged = ((uint16_t)luck + battle.enemy.spe / 2) % 100 < dodgeChance;
+    // Occupe a se concentrer, se soigner ou se proteger, il ne peut pas esquiver.
+    uint8_t evade = plan == ENEMY_ATTACK || plan == ENEMY_POWER ? enemyDodgeChance(battle, action) : 0;
+    if (battle.tier && action == BATTLE_ATTACK_HEAVY && evade > 12) evade -= 12;
+    turn.enemyDodged = ((uint16_t)luck + battle.enemy.spe / 2) % 100 < evade;
     if (!turn.enemyDodged) {
       turn.counterUsed = battle.counterReady;
       turn.playerDamage = cappedTurnDamage(battle.player, battle.enemy, battle.enemyMaxHp,
-                                           luck, battle.counterReady, attackPowerPct(action));
+                                           luck, battle.counterReady,
+                                           (uint16_t)attackPowerPct(action) * pace / 100, battle.tier ? 45 : 35);
+      if (plan == ENEMY_GUARD) {
+        turn.guardPierced = action == BATTLE_ATTACK_HEAVY;
+        if (!turn.guardPierced) turn.playerDamage = turn.playerDamage > 2 ? turn.playerDamage * 2 / 5 : 1;
+      }
       // Le nombre affiché doit être exactement le nombre de PV réellement retirés.
       if (turn.playerDamage > battle.enemyHp) turn.playerDamage = battle.enemyHp;
       battle.counterReady = false;
@@ -343,11 +423,21 @@ BattleTurnResult stepBattle(BattleRuntime &battle, BattleAction action, uint8_t 
     }
   }
 
-  bool enemyActs = battle.enemyHp > 0 && (!turn.enemyDodged || action == BATTLE_ATTACK_HEAVY);
+  if (battle.enemyHp > 0 && plan == ENEMY_HEAL && battle.enemyHealsLeft) {
+    battle.enemyHealsLeft--;
+    uint16_t heal = (uint16_t)((uint32_t)battle.enemyMaxHp * 25 / 100);
+    uint16_t missing = battle.enemyMaxHp - battle.enemyHp;
+    turn.enemyHeal = heal > missing ? missing : heal;
+    battle.enemyHp += turn.enemyHeal;
+  }
+  const bool strikes = plan == ENEMY_ATTACK || plan == ENEMY_POWER;
+  bool enemyActs = strikes && battle.enemyHp > 0 &&
+                   (!turn.enemyDodged || action == BATTLE_ATTACK_HEAVY || battle.tier);
   if (enemyActs) {
-    uint16_t enemyHit = cappedTurnDamage(battle.enemy, battle.player, battle.playerMaxHp, 99 - luck, false, 100);
+    uint16_t enemyHit = cappedTurnDamage(battle.enemy, battle.player, battle.playerMaxHp, 99 - luck, false,
+                                         plan == ENEMY_POWER ? pace * 19 / 10 : pace, plan == ENEMY_POWER ? 60 : battle.tier ? 40 : 35);
     if (action == BATTLE_DODGE) {
-      if (luck < 85) {
+      if (luck < dodgeChance) {
         turn.playerDodged = true;
         battle.counterReady = true;
         turn.counterReady = true;
@@ -374,6 +464,7 @@ BattleTurnResult stepBattle(BattleRuntime &battle, BattleAction action, uint8_t 
     }
   }
 
+  battle.enemyPlan = nextEnemyPlan(battle, plan, luck);
   turn.battleEnded = finished(battle);
   turn.playerWon = turn.battleEnded ? winner(battle) : false;
   return turn;

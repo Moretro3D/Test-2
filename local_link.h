@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstring>
 #include "pet.h"
+#include "battle.h"
 
 namespace LocalLink {
 inline bool open=false, ready=false;
@@ -51,8 +52,9 @@ struct DuelPacket {
   char deviceName[16];
 };
 static_assert(sizeof(DuelPacket)<=250,"ESP-NOW packet too large");
-// Version 7 : echange en etapes. Une version 6 est ignoree plutot que melangee.
-inline constexpr uint32_t duelMagic=0x374C4450;
+// Version 8 : combat selon l'espece, les stats et les types. Les versions plus
+// anciennes sont ignorees plutot que melangees : les calculs doivent etre identiques.
+inline constexpr uint32_t duelMagic=0x384C4450;
 // Echange : Ready = Pokemon recu et microSD testee, rien n'est encore ecrit ;
 // Stored = Pokemon recu enregistre ; Done = Pokemon envoye retire. Un appareil
 // ne retire le sien qu'apres la preuve que l'autre l'a enregistre : une coupure
@@ -213,12 +215,27 @@ inline const char *selectedPeerName() {
 inline uint16_t turn=1, myHp=0, theirHp=0;
 inline uint8_t myHeals=2,theirHeals=2;
 inline bool myDodge=false,theirDodge=false;
+inline bool myCounter=false,theirCounter=false;
+inline uint8_t myDodgeRun=0,theirDodgeRun=0;
 inline Move lastAction=Attack;
+inline bool lastMine=false,lastCritical=false;
+inline uint8_t lastTypePct=100;
+inline uint16_t lastDamage=0;
 inline uint32_t actionAt=0, duelLast=0;
 inline constexpr uint32_t exchangeCheckMs=2000, exchangePacketGapMs=1100;
 inline bool exchangeChecking=false;
 inline uint32_t exchangeCheckStart=0, exchangeCheckLast=0;
-inline uint16_t maxHp(uint8_t level) { return 45+level*2; }
+inline uint16_t maxHp(const DuelPacket &p) { return duelMaxHp(p.dex,p.level); }
+// Tirage commun aux deux appareils : il ne depend que des deux combats et du tour.
+inline uint32_t duelSeed() {
+  uint32_t low=min(own.id,peerDuel.id), high=max(own.id,peerDuel.id);
+  return low*2654435761u ^ (high+turn*0x9E3779B9u);
+}
+// Le plus rapide commence ; a vitesse egale, le plus petit identifiant.
+inline bool iStart() {
+  uint16_t mine=duelSpeed(own.dex,own.level), theirs=duelSpeed(peerDuel.dex,peerDuel.level);
+  return mine==theirs?own.id<peerDuel.id:mine>theirs;
+}
 inline bool duelOver() { return joined && !own.reserved && (!myHp || !theirHp); }
 inline bool committing() {
   return duel && own.reserved && joined && !lost && own.receipt!=Idle && own.receipt!=Done;
@@ -240,31 +257,48 @@ inline bool canLeave(uint32_t now) {
   }
   return !duelOver() || theirHp || peerStage!=Idle || now-actionAt>=3000;
 }
-inline bool myTurn() { return joined && ((turn%2!=0)==(own.id<peerDuel.id)); }
+inline bool myTurn() { return joined && ((turn%2!=0)==iStart()); }
 inline bool canAttack(uint32_t now) {
   return myTurn() && !lost && myHp && theirHp && now-actionAt>=1050;
 }
 inline bool applyMove(bool mine,Move move,uint32_t now) {
-  uint8_t level=mine?own.level:peerDuel.level;
+  const DuelPacket &from=mine?own:peerDuel, &to=mine?peerDuel:own;
+  bool &counter=mine?myCounter:theirCounter, &targetCounter=mine?theirCounter:myCounter;
+  uint8_t &dodgeRun=mine?myDodgeRun:theirDodgeRun, &targetRun=mine?theirDodgeRun:myDodgeRun;
   uint16_t &self=mine?myHp:theirHp, &hp=mine?theirHp:myHp;
   uint8_t &heals=mine?myHeals:theirHeals;
   bool &guard=mine?myDodge:theirDodge, &targetGuard=mine?theirDodge:myDodge;
-  lastAction=move;
   if(move==Heal) {
-    uint16_t cap=maxHp(level);
+    uint16_t cap=maxHp(from);
     if(!heals || self>=cap) return false;
     --heals;
     self=min(cap,uint16_t(self+(cap+3)/4));
   } else if(move==Dodge) {
     if(guard) return false;
     guard=true;
-  } else if(targetGuard) {
-    targetGuard=false;
-    lastAction=Miss;
+    if(dodgeRun<3) ++dodgeRun;
   } else {
-    unsigned damage=12+level/4;
-    hp=hp>damage?hp-damage:0;
+    // L'esquive reussit 8 fois sur 10, de moins en moins si on ne fait que ca ;
+    // reussie, elle prepare une contre-attaque.
+    const uint32_t seed=duelSeed();
+    const uint8_t chance=targetRun<=1?80:targetRun==2?60:35;
+    bool dodged=targetGuard && ((seed^(seed>>13))*0x5BD1E995u>>16)%100<chance;
+    targetGuard=false;
+    dodgeRun=0;
+    if(dodged) {
+      targetCounter=true;
+      move=Miss;
+    } else {
+      bool critical=false;
+      uint16_t damage=duelDamage(from.dex,from.level,to.dex,to.level,seed,counter,critical,lastTypePct);
+      lastCritical=critical;
+      lastDamage=damage>hp?hp:damage;
+      hp-=lastDamage;
+    }
+    counter=false;
   }
+  lastAction=move;
+  lastMine=mine;
   ++turn;
   actionAt=now;
   return true;
@@ -311,12 +345,14 @@ inline void setupDuel(uint16_t dex,uint8_t level,bool shiny,bool exchange=false)
   duel=true;
   turn=1;
   myHeals=theirHeals=2;
-  myDodge=theirDodge=false;
+  myDodge=theirDodge=myCounter=theirCounter=false;
+  myDodgeRun=theirDodgeRun=0;
+  lastDamage=0;
   duelLast=0;
   exchangeChecking=false;
   peerStage=Idle; urgent=true;
   saveTries=0; saveRetryAt=commitAt=millis();
-  myHp=maxHp(level);
+  myHp=maxHp(own);
 }
 inline void receive(const esp_now_recv_info_t *info,const uint8_t *data,int len) {
   if(!info || !info->src_addr) return;
@@ -441,7 +477,7 @@ inline bool tick(uint32_t now) {
           exchangeCheckLast=now;
         }
         if(!own.reserved || now-exchangeCheckStart>=exchangeCheckMs) {
-          joined=true; theirHp=maxHp(peerDuel.level); actionAt=now; changed=true;
+          joined=true; theirHp=maxHp(peerDuel); actionAt=now; changed=true;
         }
       }
       if(joined && !own.reserved && p.target==own.id && p.consent && (p.move>>2)==turn &&
