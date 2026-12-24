@@ -379,6 +379,8 @@ static const uint8_t HOENN_LEADER_LEVEL[8] = { 15, 18, 23, 28, 31, 33, 42, 43 };
 static const uint8_t HOENN_REQUIRED_LEVEL[8] = { 13, 16, 21, 26, 29, 31, 40, 41 };
 static const uint8_t HOENN_REQUIRED_CAUGHT[8] = { 3, 8, 15, 24, 34, 46, 60, 75 };
 constexpr uint8_t ARENA_REGIONS = 3;
+// Badges de Kanto a gagner pour ouvrir chaque region.
+static const uint8_t REGION_KANTO_BADGES[ARENA_REGIONS] = { 0, 8, 2 };
 static const int16_t *const LEADER_DEX[ARENA_REGIONS] = { KANTO_LEADER_DEX, JOHTO_LEADER_DEX, HOENN_LEADER_DEX };
 static const uint8_t *const LEADER_LEVEL[ARENA_REGIONS] = { KANTO_LEADER_LEVEL, JOHTO_LEADER_LEVEL, HOENN_LEADER_LEVEL };
 static const uint8_t *const REQUIRED_LEVEL[ARENA_REGIONS] = { KANTO_REQUIRED_LEVEL, JOHTO_REQUIRED_LEVEL, HOENN_REQUIRED_LEVEL };
@@ -5873,7 +5875,7 @@ uint8_t arenaCaughtCount(uint8_t region) {
 }
 // Kanto et Hoenn sont ouverts des le debut ; Johto suit les huit badges Kanto.
 bool regionOpen(uint8_t region) {
-  return region!=1 || kantoBadgeCount()==8;
+  return region<ARENA_REGIONS && kantoBadgeCount()>=REGION_KANTO_BADGES[region];
 }
 
 void drawKantoArenaBackground(uint8_t index) {

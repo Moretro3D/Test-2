@@ -341,10 +341,10 @@ ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
-   "drawJohtoArenaBackground" in ino and '{ "KANTO", "JOHTO", "HOENN" }' in ino and 'arenaBadgeCount(region - 1)' in ino and
+   "drawJohtoArenaBackground" in ino and '{ "KANTO", "JOHTO", "HOENN" }' in ino and 'REGION_NAMES[0],' in ino and
    'arenaGoal(272, regionOpen(region), v)' in ino and
-   "return region!=1 || kantoBadgeCount()==8;" in ino and "arena < 8 && regionOpen(arenaRegion)" in ino,
-   "Johto consultable avec conditions propres et combats verrouilles avant Kanto")
+   "kantoBadgeCount()>=REGION_KANTO_BADGES[region]" in ino and "REGION_KANTO_BADGES[ARENA_REGIONS] = { 0, 8, 2 }" in ino and "arena < 8 && regionOpen(arenaRegion)" in ino,
+   "Johto et Hoenn consultables avec conditions propres et combats verrouilles avant Kanto")
 ok("UI_ACCENT" not in ino and
    "const bool on = region == r" in ino,
    "onglets Kanto Johto Hoenn compiles avec les couleurs UI existantes")
