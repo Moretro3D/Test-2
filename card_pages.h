@@ -439,6 +439,148 @@ void renderCardProgress() {
   }
 }
 
+// ---- combat : fiches de vie et boutons d'action ----
+void battlePanel(const char *name, uint8_t level, uint8_t sex, uint8_t type, bool shiny, int x, int y, int w, uint16_t hp, uint16_t maxHp) {
+  if (!maxHp) maxHp = 1;
+  if (hp > maxHp) hp = maxHp;
+  const uint16_t edge = battleTypeColor(type);
+  cardPanel(x, y, w, 58, edge);
+  gfx->drawRoundRect(x + 1, y + 1, w - 2, 56, 12, edge);
+  cardText(name, x + 13, y + 9, cardFit(name, w - 44, 2), shiny ? C565(0xe8,0xa2,0x2c) : uiInk());
+  drawBattleSex(sex, x + w - 22, y + 16);
+  cardGauge(x + 12, y + 29, w - 24, 10, hp, maxHp, hp * 2 > maxHp ? UI_BAR_OK : hp * 4 > maxHp ? C565(0xf0,0xb0,0x30) : C565(0xe8,0x40,0x38));
+  char v[16];
+  snprintf(v, sizeof(v), T(S_LVL_FMT), (unsigned)level); cardText(v, x + 13, y + 44, 1, cardSub());
+  snprintf(v, sizeof(v), "%u/%u", (unsigned)hp, (unsigned)maxHp); cardTextR(v, x + w - 13, y + 44, 1, uiInk());
+}
+static void battleKey(int x, int y, int w, int h, const char *label, uint16_t c, const char *sub = nullptr) {
+  gfx->fillRoundRect(x, y + 4, w, h - 4, 14, cardDeep(c, 5));
+  gfx->fillRoundRect(x, y, w, h - 4, 14, c);
+  gfx->fillRoundRect(x + 10, y + 3, w - 20, 3, 1, lerp565(c, UI_WHITE, 5, 10));
+  if (sub) { cardTextC(label, x + w / 2, y + 13, cardFit(label, w - 8, 2), UI_WHITE); cardTextC(sub, x + w / 2, y + 36, 2, lerp565(c, UI_WHITE, 13, 18)); return; }
+  cardTextC(label, x + w / 2, y + h / 2 - 9, cardFit(label, w - 12, 2), UI_WHITE);
+}
+void battleKeys(bool attacks, uint8_t rests) {
+  gfx->fillRect(0, 320, 466, 146, darkMode ? uiBg() : C565(0xf2,0xec,0xdc));
+  gfx->fillRect(0, 317, 466, 4, darkMode ? cardGlow() : C565(0x24,0x28,0x3c));
+  const uint16_t red = C565(0xd8,0x48,0x40), blue = C565(0x34,0x78,0xc4), amber = C565(0xd8,0x8a,0x20);
+  if (attacks) {
+    battleKey(68, 344, 104, 64, T(S_QUICK_ATTACK), blue, "85%");
+    battleKey(181, 344, 104, 64, T(S_NORMAL_ATTACK), red, "100%");
+    battleKey(294, 344, 104, 64, T(S_HEAVY_ATTACK), amber, "125%");
+    return;
+  }
+  char rest[18]; snprintf(rest, sizeof(rest), "%s %u", T(S_REST), rests);
+  battleKey(68, 330, 158, 50, T(S_ATTACK), red);
+  battleKey(240, 330, 158, 50, T(S_DODGE), blue);
+  battleKey(92, 383, 134, 50, rest, amber);
+  battleKey(240, 383, 134, 50, T(S_RUN_BATTLE), C565(0x66,0x70,0x88));
+}
+
+// Couleurs de chaque Ball : bandeau puis lisere.
+static uint16_t ballTone(uint8_t ball) {
+  return ball == 0 ? C565(0xd6,0x40,0x3c) : ball == 1 ? C565(0x2c,0x70,0xc8) : ball == 2 ? C565(0x34,0x36,0x42) : C565(0x74,0x3c,0xae);
+}
+static uint16_t ballTrim(uint8_t ball) {
+  return ball == 0 ? C565(0xff,0xff,0xff) : ball == 1 ? C565(0xf0,0x58,0x50) : ball == 2 ? C565(0xf6,0xc6,0x34) : C565(0xf0,0x78,0xc0);
+}
+// Bandeau de titre sur toute la largeur, suivi de la zone des boutons.
+static void battleRibbon(const char *title, uint16_t tone, uint16_t trim, int y, int h) {
+  gfx->fillRect(0, y, 466, h, tone);
+  gfx->fillRect(0, y, 466, 3, trim);
+  gfx->fillRect(0, y + h - 3, 466, 3, cardDeep(tone, 5));
+  const uint8_t s = cardFit(title, 280, 3);
+  const int ty = y + (h - 8 * s) / 2 + 1;
+  cardTextC(title, CX + 2, ty + 2, s, cardDeep(tone, 6));
+  cardTextC(title, CX, ty, s, UI_WHITE);
+}
+static void battleSheet() { gfx->fillRect(0, 336, 466, 130, darkMode ? uiBg() : C565(0xf2,0xec,0xdc)); }
+// Resultat du combat et de la capture : victoire doree, defaite ardoise,
+// capture aux couleurs de la Ball lancee.
+void battleResult() {
+  const uint16_t gold = C565(0xd2,0x92,0x1c), slate = C565(0x58,0x64,0x80), green = C565(0x34,0x96,0x58);
+  const bool thrown = battleCatchTried && battleCatchAnimPhase;
+  const bool flying = battleCatchAnimPhase == 1 || battleCatchAnimPhase == 2;
+  const bool won = battleTurn.playerWon;
+  char line[48]; line[0] = 0;
+  uint16_t lineColor = uiInk();
+  battleSheet();
+  if (thrown) {
+    const uint8_t b = battleBallUsed < 4 ? battleBallUsed : 0;
+    const bool ok = battleCatchSuccess && !flying;
+    const bool lost = !battleCatchSuccess && !flying;
+    const char *title = flying ? CAPTURE_BALL_NAMES[b] : ok ? T(S_CAUGHT_OK) : tr6("SE ESCAPO!","IT ESCAPED!","ECHAPPE !","ENTKOMMEN!","SCAPPATO!","ESCAPOU!");
+    battleRibbon(title, lost ? slate : ballTone(b), ballTrim(b), 296, 44);
+    const int half = (int)strlen(title) * 3 * cardFit(title, 280, 3);
+    drawBonusBall(CX - half - 30, 318, b, 34, 36);
+    if (!flying) drawBonusBall(CX + half + 30, 318, b, 34, 36);
+    if (flying) {
+      // Un point s'allume a chaque secousse de la Ball.
+      const uint32_t e = millis() - battleCatchAnimStart;
+      const int lit = e < 650UL ? 0 : min(3, 1 + (int)((e - 650UL) / 1000UL));
+      for (int i = 0; i < 3; i++) {
+        gfx->fillCircle(CX - 38 + i * 38, 384, 11, i < lit ? (b == 2 ? ballTrim(b) : ballTone(b)) : cardTrack());
+        if (i < lit) gfx->fillCircle(CX - 41 + i * 38, 380, 3, UI_WHITE);
+      }
+      return;
+    }
+    if (ok) snprintf(line, sizeof(line), tr6("%s es tuyo!","%s is yours!","%s est a toi !","%s gehoert dir!","%s e tuo!","%s e seu!"), dexName(battleDex));
+    else snprintf(line, sizeof(line), tr6("%s ha huido","%s ran away","%s s'est enfui","%s ist weg","%s e fuggito","%s fugiu"), dexName(battleDex));
+  } else {
+    battleRibbon(won ? T(S_WIN) : T(S_LOSS), won ? gold : slate, won ? C565(0xff,0xe6,0x8c) : C565(0x9a,0xa6,0xc0), 296, 44);
+    if (won && battleArena && battleArenaBadgeWon) {
+      snprintf(line, sizeof(line), "%s", tr6("INSIGNIA GANADA","BADGE EARNED","BADGE OBTENU","ORDEN ERHALTEN","MEDAGLIA OTTENUTA","INSIGNIA OBTIDA"));
+      lineColor = darkMode ? C565(0xff,0xd4,0x60) : C565(0x9a,0x62,0x08);
+    } else if (won) {
+      battleRewardText(line, sizeof(line));
+      lineColor = darkMode ? C565(0x78,0xdc,0x98) : C565(0x1e,0x7c,0x40);
+      if (!line[0]) { snprintf(line, sizeof(line), tr6("%s vencido","%s fainted","%s est K.O.","%s besiegt","%s e K.O.","%s derrotado"), dexName(battleDex)); lineColor = uiInk(); }
+    } else if (battleRespectCatch && battleCatchOffered && !battleCatchDone) snprintf(line, sizeof(line), "%s", T(S_CLOSE_CHANCE));
+    else snprintf(line, sizeof(line), "%s", tr6("Intentalo otra vez !","Try again !","Retente ta chance !","Versuch es nochmal!","Riprova !","Tente de novo !"));
+  }
+  cardTextC(line, CX, 353, cardFit(line, 330, 2), lineColor);
+  if (battleCatchOffered && !battleCatchDone) {
+    battleKey(92, 382, 136, 50, T(S_CATCH_WILD), ballTone(0));
+    battleKey(238, 382, 136, 50, T(S_LEAVE_WILD), C565(0x66,0x70,0x88));
+  } else battleKey(148, 382, 170, 50, T(S_OK), green);
+}
+// Choix de la Ball : une ligne par Ball, a ses couleurs, avec la chance de
+// capture en grand et le stock. Une Ball absente est grisee.
+void battlePicker() {
+  gfx->fillScreen(uiBg());
+  if (battleMasterConfirm) {
+    battleRibbon("MASTER BALL", ballTone(3), ballTrim(3), 76, 48);
+    drawBonusBall(CX, 192, 3, 84, 88);
+    cardTextC("100%", CX, 252, 4, darkMode ? ballTrim(3) : ballTone(3));
+    cardTextC(tr6("Usarla ?","Use it ?","L'utiliser ?","Benutzen ?","Usarla ?","Usar ?"), CX, 300, 2, uiInk());
+    battleKey(101, 342, 129, 50, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+    battleKey(236, 342, 129, 50, tr6("LANZAR","THROW","LANCER","WERFEN","LANCIA","LANCAR"), ballTone(3));
+    return;
+  }
+  cardTextC(tr6("ELIGE UNA BALL","CHOOSE A BALL","CHOISIS TA BALL","BALL WAEHLEN","SCEGLI LA BALL","ESCOLHA A BALL"), CX, 78, 2, uiInk());
+  cardTextC(dexName(battleDex), CX, 104, 2, cardSub());
+  for (uint8_t i = 0; i < 4; i++) {
+    const int y = 131 + i * 48;
+    const uint8_t stock = i ? pet.captureBalls[i - 1] : 1;
+    const uint16_t tone = stock ? ballTone(i) : cardTrack();
+    const uint8_t chance = i ? Pet::boostedCatchChance(battleCatchChance, i) : battleCatchChance;
+    gfx->fillRoundRect(80, y + 3, 306, 41, 13, cardShadow());
+    gfx->fillRoundRect(80, y, 306, 41, 13, uiPanel());
+    gfx->fillRoundRect(80, y, 50, 41, 13, tone);
+    gfx->fillRect(116, y, 14, 41, tone);
+    gfx->fillRect(130, y, 3, 41, stock ? ballTrim(i) : cardTrack());
+    gfx->drawRoundRect(80, y, 306, 41, 13, tone);
+    drawBonusBall(106, y + 20, i, 29, 30);
+    cardText(CAPTURE_BALL_NAMES[i], 143, y + 4, 2, stock ? uiInk() : cardSub());
+    char v[18];
+    if (i) { snprintf(v, sizeof(v), "x%u", (unsigned)stock); cardText(v, 143, y + 22, 2, stock ? uiInk() : cardSub()); }
+    cardGauge(i ? 184 : 143, y + 27, i ? 117 : 158, 8, stock ? chance : 0, 100, i == 2 ? ballTrim(2) : tone);
+    snprintf(v, sizeof(v), "%u%%", (unsigned)chance);
+    cardTextR(v, 376, y + 13, 2, stock ? uiInk() : cardSub());
+  }
+  battleKey(153, 342, 160, 48, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+}
+
 // ---- accueil : les cinq boutons du bas et le choix de nourriture ----
 static void homeTile(int cx, int cy, int size, uint8_t icon, uint16_t c, bool night) {
   const int x = cx - size / 2, y = cy - size / 2;

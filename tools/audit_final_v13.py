@@ -424,8 +424,8 @@ ok("void drawBattlePmd" in ino and "visibleW" in ino and
    "drawBattlePmd(wildPmd, battleDex, 354, 190, 84" in ino and
    "drawBattlePmd(pmd, playerDex, 110, 302, 104" in ino,
    "sprites PMD et miniatures de combat normalises")
-ok("drawBattleStatusBar(enemyName,battleLevel,enemySex,82,66,190" in ino and
-   "battlePlayer.level,playerSex,220,234,220" in ino,
+ok("battlePanel(dexName(battleDex),battleLevel,enemySex,foe.type1,battleEnemyShiny,80,64,196" in ino and
+   "battlePlayer.level,playerSex,mine.type1,pet.shiny,214,230,226" in ino,
    "informations combat opposees aux sprites")
 ok("if(type1==TYPE_FIRE||type2==TYPE_FIRE) return 2" in ino and
    "if(type1==TYPE_STEEL||type2==TYPE_STEEL) return 4" in ino and
@@ -434,7 +434,7 @@ ok("if(type1==TYPE_FIRE||type2==TYPE_FIRE) return 2" in ino and
    "return 3;" in ino,
    "priorites des sept familles de sols explicites")
 ok("void drawBattleCaughtBall(int cx, int cy, int outW=27, int outH=29)" in ino and
-   "drawBattleCaughtBall(102,137)" in ino and
+   "drawBattleCaughtBall(236,80,18,19)" in ino and
    "drawBattleCaughtBall(cx, cy, 29, 31)" in ino,
    "Pokeball pixel art transparente en combat et sur le bouton d'accueil")
 boxbg=(ROOT/"box_backgrounds.h").read_text(encoding="utf-8")
@@ -637,10 +637,10 @@ ok("#define MAX_LEVEL 100" in pet_h and
    "if (top) snprintf(v, sizeof(v), \"MAX\")" in ino,
    "niveau reel plafonne a 100 et page Progres adaptee")
 ok("gfx->fillRect(0, 320, 466, 146" in ino and
-   "gfx->fillRect(0,318,466,9,UI_INK)" in ino and
-   "drawBattleButtonLabel(240,399,158,T(S_RUN_BATTLE))" in ino,
+   "battleKeys(battleAttackMenuUntil!=0,battleRun.restUsesLeft)" in ino and
+   "battleKey(240, 383, 134, 50, T(S_RUN_BATTLE)" in ino,
    "bandeau combat sans filet clair, barre noire et menu 2x2")
-ok("gfx->setCursor(msgX,306); gfx->print(battleMsg);" in ino and
+ok("gfx->setCursor(msgX,302); gfx->print(battleMsg);" in ino and
    "int msgX=396-msgW;" in ino and "if (msgX < 238) msgX=238;" in ino and
    "x >= 40 && x <= 232 && y >= 326 && y <= 381" in ino and
    "x >= 233 && x <= 426 && y >= 382 && y <= 452" in ino,
@@ -671,12 +671,12 @@ ok('#include "radar_forest.h"' in ino and
    "i<runCount" in ino and
    "gfx->fillRect(x*2,y*2,length*2,2" in ino,
    "sept fonds Canvas plein cadre partages entre radar et combats")
-ok("void drawBattleStatusBar" in ino and
+ok("void battlePanel(" in ino and
    "void drawBattleSex" in ino and
    "battleSpeciesGenderless" in ino and
-   "drawBattleStatusBar(enemyName,battleLevel,enemySex,82,66,190" in ino and
-   "drawBattleStatusBar(pet.nick[0]?pet.nick:dexName(pet.speciesId),battlePlayer.level,playerSex,220,234,220" in ino and
-   "(phase==3||biome==2||biome==3)?UI_WHITE:UI_INK" in ino,
+   "battlePanel(dexName(battleDex),battleLevel,enemySex,foe.type1,battleEnemyShiny,80,64,196" in ino and
+   "battlePanel(pet.nick[0]?pet.nick:dexName(pet.speciesId),battlePlayer.level,playerSex,mine.type1,pet.shiny,214,230,226" in ino and
+   "void battleResult()" in ino and "void battlePicker()" in ino,
    "barres HP DS sans EXP, nom niveau sexe dans zone sure ronde")
 ok('#include "battle_ball_icon.h"' in ino and "BATTLE_BALL_MASK" in ino and
    (ROOT/"battle_ball_icon.h").exists(), "Pokeball pixel art transparente embarquee")
