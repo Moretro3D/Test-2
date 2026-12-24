@@ -676,7 +676,7 @@ ok("void battlePanel(" in ino and
    "battleSpeciesGenderless" in ino and
    "battlePanel(dexName(battleDex),battleLevel,enemySex,foe.type1,battleEnemyShiny,80,64,196" in ino and
    "battlePanel(pet.nick[0]?pet.nick:dexName(pet.speciesId),battlePlayer.level,playerSex,mine.type1,pet.shiny,214,230,226" in ino and
-   "void battleResult()" in ino and "void battlePicker()" in ino,
+   "void drawBattleResult()" in ino and "void drawBallPicker()" in ino,
    "barres HP DS sans EXP, nom niveau sexe dans zone sure ronde")
 ok('#include "battle_ball_icon.h"' in ino and "BATTLE_BALL_MASK" in ino and
    (ROOT/"battle_ball_icon.h").exists(), "Pokeball pixel art transparente embarquee")

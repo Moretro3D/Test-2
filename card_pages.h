@@ -497,7 +497,7 @@ static void battleRibbon(const char *title, uint16_t tone, uint16_t trim, int y,
 static void battleSheet() { gfx->fillRect(0, 336, 466, 130, darkMode ? uiBg() : C565(0xf2,0xec,0xdc)); }
 // Resultat du combat et de la capture : victoire doree, defaite ardoise,
 // capture aux couleurs de la Ball lancee.
-void battleResult() {
+void drawBattleResult() {
   const uint16_t gold = C565(0xd2,0x92,0x1c), slate = C565(0x58,0x64,0x80), green = C565(0x34,0x96,0x58);
   const bool thrown = battleCatchTried && battleCatchAnimPhase;
   const bool flying = battleCatchAnimPhase == 1 || battleCatchAnimPhase == 2;
@@ -546,7 +546,7 @@ void battleResult() {
 }
 // Choix de la Ball : une ligne par Ball, a ses couleurs, avec la chance de
 // capture en grand et le stock. Une Ball absente est grisee.
-void battlePicker() {
+void drawBallPicker() {
   gfx->fillScreen(uiBg());
   if (battleMasterConfirm) {
     battleRibbon("MASTER BALL", ballTone(3), ballTrim(3), 76, 48);

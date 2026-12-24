@@ -63,8 +63,8 @@ void renderHelp();
 void drawButtons();
 void battlePanel(const char *name, uint8_t level, uint8_t sex, uint8_t type, bool shiny, int x, int y, int w, uint16_t hp, uint16_t maxHp);
 void battleKeys(bool attacks, uint8_t rests);
-void battleResult();
-void battlePicker();
+void drawBattleResult();
+void drawBallPicker();
 void drawFeedMenu();
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette);
 void drawMapSized(const char *const *map, int n, int cx, int cy, int target, bool silhouette);
@@ -4894,7 +4894,7 @@ void drawBonusBall(int x,int y,uint8_t ball,int w,int h) {
 void renderBattle() {
   if (battleBallPicker) {
     battleDirty=false;
-    battlePicker();
+    drawBallPicker();
     gfx->flush();
     return;
   }
@@ -4936,7 +4936,7 @@ void renderBattle() {
   drawBattleCatchAnimation();
 
   if (battleResolved) {
-    battleResult();
+    drawBattleResult();
   } else {
     battleKeys(battleAttackMenuUntil!=0,battleRun.restUsesLeft);
 
