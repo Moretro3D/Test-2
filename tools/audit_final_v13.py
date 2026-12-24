@@ -629,8 +629,8 @@ ok('Serial.println("ERRFULL")' in sdmon and "freeBytes" in sdmon,
    "reserve d'espace controlee avant chaque ecriture SD")
 ok("ARRÊT SÉCURISÉ" in ino or "ARRÊT SÉCURISÉ" in (ROOT/"web/index.html").read_text(encoding="utf-8"),
    "installateur web stoppe des la premiere erreur")
-ok("void drawBattleName" in ino, "noms combat auto-ajustés")
-ok("drawBattleHpInfo" in ino, "PV courant/max affichés")
+ok("cardText(name, x + 13, y + 9, cardFit(name, w - 44, 2)" in ino, "noms combat auto-ajustés")
+ok('snprintf(v, sizeof(v), "%u/%u", (unsigned)hp, (unsigned)maxHp)' in ino, "PV courant/max affichés")
 pet_h=(ROOT/"pet.h").read_text(encoding="utf-8")
 ok("#define MAX_LEVEL 100" in pet_h and
    "calculated > MAX_LEVEL ? MAX_LEVEL" in pet_h and
@@ -702,11 +702,11 @@ ok("battle.playerHp += turn.playerHeal;" in battle, "soin borné par PV max")
 
 # Legendary captures must remain difficult but never impossible.
 ok("const bool legendary = wild.rarity == R_LEGENDARIO" in pet and
-   "legendary ? 14" in pet and
-   "legendary && chance > 30" in pet and
-   "legendary ? 6 : 10" in pet and
+   "legendary ? 10 : (wild.rarity == R_RARO ? 15 : 25)" in pet and
+   "legendary && chance > 14" in pet and
+   "legendary ? 5 :" in pet and "chance*(ball+1U)" in pet and "value>95 ? 95" in pet and
    "wild.rarity == R_LEGENDARIO) return 0" not in pet,
-   "légendaires capturables entre 6 et 30 pour cent selon le combat")
+   "légendaires capturables entre 5 et 14 pour cent à la Poke Ball, seule la Master Ball garantit")
 
 # Chirps 386
 ok("clampPitch(160 + dex * 6)" in chirp, "cris synthétiques 001-386 dans plage sûre")

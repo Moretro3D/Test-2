@@ -686,8 +686,8 @@ static void testCatchChanceAndRolls() {
   EXPECT_TRUE(common > rare);
   EXPECT_TRUE(highLevel < common);
   EXPECT_TRUE(close > common);
-  EXPECT_TRUE(legendary >= 6 && legendary <= 30);
-  EXPECT_TRUE(legendaryHard >= 6 && legendaryHard < legendary);
+  EXPECT_TRUE(legendary >= 10 && legendary <= 14);
+  EXPECT_TRUE(legendaryHard >= 5 && legendaryHard < legendary);
 
   EXPECT_TRUE(pet.tryCatchWild(66, 5, 5, false, common - 1));
   EXPECT_TRUE(pet.isCaught(66));
@@ -925,8 +925,10 @@ int main() {
   }
   {
     Pet pet = hatchedPet(7);
-    EXPECT_EQ(Pet::boostedCatchChance(20,1),30);
-    EXPECT_EQ(Pet::boostedCatchChance(70,2),100);
+    EXPECT_EQ(Pet::boostedCatchChance(25,1),50);
+    EXPECT_EQ(Pet::boostedCatchChance(25,2),75);
+    EXPECT_EQ(Pet::boostedCatchChance(60,2),95);
+    EXPECT_EQ(Pet::boostedCatchChance(10,3),100);
     EXPECT_EQ(Pet::boostedCatchChance(0,3),0);
     EXPECT_TRUE(!pet.throwCaptureBall(3,25,false,10,0,false));
     pet.captureBalls[0]=1;

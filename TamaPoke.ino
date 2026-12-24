@@ -65,6 +65,11 @@ void battlePanel(const char *name, uint8_t level, uint8_t sex, uint8_t type, boo
 void battleKeys(bool attacks, uint8_t rests);
 void drawBattleResult();
 void drawBallPicker();
+enum DuelMood : uint8_t { DUEL_WAIT, DUEL_TURN, DUEL_HEAL, DUEL_HIT, DUEL_HURT };
+void drawDuelStatus(const char *status, DuelMood mood);
+void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals);
+void drawDuelEnd(bool won, const char *beaten);
+void drawDuelWait(bool confirm, bool confirmed);
 void drawFeedMenu();
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette);
 void drawMapSized(const char *const *map, int n, int cx, int cy, int target, bool silhouette);
@@ -1516,7 +1521,10 @@ void onTap(int16_t x, int16_t y) {
 #ifdef POKETAMA_LOCAL_PLAY
   if(localPage) {
     bool back=localPage==4 ? (x>=99 && x<222 && y>=305 && y<345)
-             : localPage==3 && LocalLink::joined ? (x>=240 && x<398 && y>=383 && y<431)
+             : localPage==3 && LocalLink::joined && !LocalLink::lost && (!LocalLink::myHp || !LocalLink::theirHp)
+                                                ? (x>=140 && x<326 && y>=376 && y<450)
+             : localPage==3 && LocalLink::joined ? (x>=234 && x<398 && y>=383 && y<440)
+             : localPage==3 ? (x>=155 && x<311 && y>=394 && y<446)
              : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
                            : (x>=160 && x<306 && y>=304 && y<348);
     if(back) {
@@ -1558,7 +1566,7 @@ void onTap(int16_t x, int16_t y) {
         if(y>=330 && y<378 && x>=68 && x<226) LocalLink::attack(millis());
         if(y>=330 && y<378 && x>=240 && x<398) LocalLink::attack(millis(),LocalLink::Dodge);
         if(y>=383 && y<431 && x>=68 && x<226) LocalLink::attack(millis(),LocalLink::Heal);
-      } else if(x>=135 && x<=331 && y>=343 && y<389 && LocalLink::own.target && !LocalLink::lost)
+      } else if(x>=118 && x<=348 && y>=335 && y<391 && LocalLink::own.target && !LocalLink::lost)
         LocalLink::own.consent=1;
     } else if(localPage==4) {
       bool second=LocalLink::seen && LocalLink::haveBlePeer &&
@@ -4080,35 +4088,12 @@ void launchCaptureBall(uint8_t ball) {
   sfxPlay(SFX_TAP);
 }
 
-void drawBattleHpBar(int x, int y, uint16_t cur, uint16_t maxHp, uint16_t color) {
-  if (maxHp == 0) maxHp = 1;
-  int w = 150;
-  int fw = (int)((uint32_t)cur * w / maxHp);
-  if (fw > w) fw = w;
-  gfx->fillRoundRect(x, y, w, 14, 4, UI_TRACK);
-  if (fw > 2) gfx->fillRoundRect(x, y, fw, 14, 4, color);
-}
-
 void battleRewardText(char *buf, size_t len) {
   if (battleReward.amount == 0) { buf[0] = 0; return; }
   StrId fmt = S_SPD_GAIN_FMT;
   if (battleReward.stat == BATTLE_REWARD_ATK) fmt = S_ATK_GAIN_FMT;
   else if (battleReward.stat == BATTLE_REWARD_DEF) fmt = S_DEF_GAIN_FMT;
   snprintf(buf, len, T(fmt), battleReward.amount);
-}
-
-void drawBattleButtonLabel(int x, int y, int w, const char *label) {
-  int px = (int)strlen(label) * 12;
-  if (px <= w - 8) {
-    gfx->setTextSize(2);
-    gfx->setCursor(x + (w - px) / 2, y);
-    gfx->print(label);
-  } else {
-    gfx->setTextSize(1);
-    gfx->setCursor(x + (w - (int)strlen(label) * 6) / 2, y + 3);
-    gfx->print(label);
-    gfx->setTextSize(2);
-  }
 }
 
 const char *battleTypeName(uint8_t type) {
@@ -4342,17 +4327,6 @@ void drawBattleThumb(const uint8_t *b,int16_t dex,int cx,int groundY,int target,
                  cx-visibleW*zoom/512,groundY-visibleH*zoom/256,zoom,sil,INK_K);
 }
 
-void drawBattleName(const char *name, uint8_t level, int x, int y, int maxW) {
-  char line[28];
-  snprintf(line,sizeof(line),"%s Lv.%u",name,(unsigned)level);
-  int len=(int)strlen(line);
-  uint8_t ts=(len*12<=maxW)?2:1;
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(ts);
-  gfx->setCursor(x,y+(ts==1?3:0));
-  gfx->print(line);
-}
-
 void drawBattleCaughtBall(int cx, int cy, int outW=27, int outH=29) {
   // Le meme sprite transparent sert au combat et au bouton de l'accueil.
   int left=cx-outW/2, top=cy-outH/2;
@@ -4365,20 +4339,6 @@ void drawBattleCaughtBall(int cx, int cy, int outW=27, int outH=29) {
       gfx->drawPixel(left+x,top+y,pgm_read_word(&BATTLE_BALL_PIXELS[pos]));
     }
   }
-}
-
-void drawBattleHpInfo(int x,int y,uint16_t cur,uint16_t maxHp,uint16_t color) {
-  if (maxHp==0) maxHp=1;
-  if (cur>maxHp) cur=maxHp;
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(1);
-  gfx->setCursor(x,y);
-  gfx->print(T(S_HP));
-  drawBattleHpBar(x+22,y-1,cur,maxHp,color);
-  char hp[18];
-  snprintf(hp,sizeof(hp),"%u/%u",(unsigned)cur,(unsigned)maxHp);
-  gfx->setCursor(x+176,y);
-  gfx->print(hp);
 }
 
 bool battleSpeciesGenderless(int16_t dex) {
@@ -4662,28 +4622,14 @@ static void renderLocalDuel() {
     gfx->fillRoundRect(302,184,106,26,13,C565(74,120,164));
     gfx->fillRoundRect(42,276,150,34,17,C565(74,120,164));
   }
-  auto panelText=[](int x,int y,int w,int h,const char *label,uint16_t edge) {
-    gfx->fillRoundRect(x,y,w,h,8,C565(12,24,44));
-    gfx->drawRoundRect(x,y,w,h,8,edge);
-    gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
-    gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
-  };
-  const uint16_t cyan=C565(94,219,239);
   if(!drawBattleView(own.dex,own.shiny,false,STAGE_LOCAL_PLAYER) &&
      pmd.loaded && pet.speciesId==own.dex && pet.shiny==bool(own.shiny))
     drawBattlePmd(pmd,own.dex,110,302,104,true,false,&STAGE_LOCAL_PLAYER);
   if(own.target && !drawBattleView(peerDuel.dex,peerDuel.shiny,true,STAGE_LOCAL_ENEMY) && localOpponent.loaded)
     drawBattlePmd(localOpponent,peerDuel.dex,354,190,84,false,false,&STAGE_LOCAL_ENEMY);
   if(joined) {
-    char stats[44];
-    snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(peerDuel.dex),unsigned(peerDuel.level));
-    panelText(64,68,176,21,stats,cyan);
-    gfx->fillRoundRect(64,91,224,22,7,UI_WHITE);
-    drawBattleHpInfo(71,98,theirHp,maxHp(peerDuel),UI_BAR_OK);
-    snprintf(stats,sizeof(stats),"%.14s  Nv.%u",dexName(own.dex),unsigned(own.level));
-    panelText(210,232,176,21,stats,cyan);
-    gfx->fillRoundRect(210,255,224,22,7,UI_WHITE);
-    drawBattleHpInfo(217,262,myHp,maxHp(own),UI_BAR_OK);
+    battlePanel(dexName(peerDuel.dex),peerDuel.level,2,DEX_TBL[peerDuel.dex].type1,peerDuel.shiny,80,64,196,theirHp,maxHp(peerDuel));
+    battlePanel(dexName(own.dex),own.level,2,DEX_TBL[own.dex].type1,own.shiny,214,230,226,myHp,maxHp(own));
   }
   bool active=joined && myHp && theirHp && !lost;
   bool anim=active && turn>1 && millis()-actionAt<1050;
@@ -4704,25 +4650,14 @@ static void renderLocalDuel() {
            lastAction==Miss?tr6("Ataque esquivado","Attack dodged","Attaque esquivee","Angriff ausgewichen","Attacco schivato","Ataque esquivado"):hit):
     myTurn()&&myCounter?tr6("Tu turno - contraataque listo","Your turn - counter ready","A toi - contre-attaque prete","Du bist dran - Konter bereit","Tocca a te - contrattacco","Sua vez - contra-ataque"):
     myTurn()?tr6("Tu turno","Your turn","A toi de jouer","Du bist dran","Tocca a te","Sua vez"):tr6("Turno del rival","Opponent's turn","Tour de l'adversaire","Gegner ist dran","Turno dell'avversario","Vez do rival");
-  panelText(99,joined?302:308,268,26,status,cyan);
+  if(joined && !lost && (!myHp || !theirHp)) { drawDuelEnd(myHp>0,dexName(myHp?peerDuel.dex:own.dex)); return; }
+  const DuelMood mood=anim&&lastAction==Attack?(lastMine?DUEL_HIT:DUEL_HURT):anim&&lastAction==Heal?DUEL_HEAL:
+    active&&!anim&&myTurn()?DUEL_TURN:DUEL_WAIT;
+  drawDuelStatus(status,mood);
   if(joined) {
-    bool enabled=active && canAttack(millis());
-    auto key=[&](int x,int y,const char *label,uint16_t color,bool on) {
-      gfx->fillRoundRect(x,y,158,48,11,on?color:C565(52,63,82));
-      gfx->setTextColor(on?uiContrastText(color):UI_WHITE);
-      drawBattleButtonLabel(x,y+16,158,label);
-    };
-    char heal[18];
-    snprintf(heal,sizeof(heal),tr6("CURA %u","HEAL %u","SOIN %u","HEILEN %u","CURA %u","CURA %u"),unsigned(myHeals));
-    key(68,330,tr6("ATAQUE","ATTACK","ATTAQUE","ANGRIFF","ATTACCO","ATAQUE"),UI_BAR_BAD,enabled);
-    key(240,330,tr6("ESQUIVA","DODGE","ESQUIVE","AUSWEICHEN","SCHIVATA","ESQUIVA"),C565(45,115,185),enabled&&!myDodge);
-    key(68,383,heal,UI_BAR_WARN,enabled&&myHeals&&myHp<maxHp(own));
-    key(240,383,tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"),UI_WHITE,true);
-  } else {
-    if(ready && own.target && !lost)
-      panelText(135,343,196,46,own.consent?tr6("Confirmado","Confirmed","Confirme","Bestaetigt","Confermato","Confirmado"):tr6("Confirmar combate","Confirm the battle","Confirmer le combat","Kampf bestaetigen","Conferma la lotta","Confirmar a batalha"),!own.consent?cyan:C565(79,98,120));
-    panelText(173,398,120,36,tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"),C565(176,192,209));
-  }
+    const bool enabled=active && canAttack(millis());
+    drawDuelKeys(enabled,enabled&&!myDodge,enabled&&myHeals&&myHp<maxHp(own),myHeals);
+  } else drawDuelWait(ready && own.target && !lost,own.consent);
 }
 #endif
 

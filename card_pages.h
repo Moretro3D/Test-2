@@ -559,6 +559,7 @@ void drawBallPicker() {
   }
   cardTextC(tr6("ELIGE UNA BALL","CHOOSE A BALL","CHOISIS TA BALL","BALL WAEHLEN","SCEGLI LA BALL","ESCOLHA A BALL"), CX, 78, 2, uiInk());
   cardTextC(dexName(battleDex), CX, 104, 2, cardSub());
+  cardTextR(tr6("PROB.","CHANCE","CHANCE","CHANCE","PROB.","CHANCE"), 376, 119, 1, cardSub());
   for (uint8_t i = 0; i < 4; i++) {
     const int y = 131 + i * 48;
     const uint8_t stock = i ? pet.captureBalls[i - 1] : 1;
@@ -579,6 +580,46 @@ void drawBallPicker() {
     cardTextR(v, 376, y + 13, 2, stock ? uiInk() : cardSub());
   }
   battleKey(153, 342, 160, 48, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+}
+
+// Bas du combat entre deux appareils. Le bandeau change de couleur selon la
+// situation, puis montre la victoire ou la defaite comme en combat sauvage.
+uint16_t duelTone(DuelMood mood) {
+  return mood == DUEL_TURN || mood == DUEL_HEAL ? C565(0x2c,0x86,0x4e) : mood == DUEL_HIT ? C565(0x2c,0x70,0xc8)
+       : mood == DUEL_HURT ? C565(0xc8,0x3c,0x38) : C565(0x4a,0x56,0x72);
+}
+void drawDuelStatus(const char *status, DuelMood mood) {
+  const uint16_t tone = duelTone(mood);
+  gfx->fillRect(0, 320, 466, 146, darkMode ? uiBg() : C565(0xf2,0xec,0xdc));
+  gfx->fillRect(0, 297, 466, 25, tone);
+  gfx->fillRect(0, 297, 466, 2, lerp565(tone, UI_WHITE, 5, 10));
+  gfx->fillRect(0, 320, 466, 2, cardDeep(tone, 5));
+  const uint8_t s = cardFit(status, 410, 2);
+  cardTextC(status, CX, s == 2 ? 302 : 306, s, UI_WHITE);
+}
+void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals) {
+  const uint16_t off = darkMode ? C565(0x34,0x3e,0x56) : C565(0xa8,0xa8,0xae);
+  char h[18];
+  snprintf(h, sizeof(h), tr6("CURA %u","HEAL %u","SOIN %u","HEILEN %u","CURA %u","CURA %u"), (unsigned)heals);
+  battleKey(68, 330, 158, 50, T(S_ATTACK), attack ? C565(0xd8,0x48,0x40) : off);
+  battleKey(240, 330, 158, 50, T(S_DODGE), dodge ? C565(0x34,0x78,0xc4) : off);
+  battleKey(92, 383, 134, 50, h, heal ? C565(0xd8,0x8a,0x20) : off);
+  battleKey(240, 383, 134, 50, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+}
+void drawDuelEnd(bool won, const char *beaten) {
+  battleSheet();
+  battleRibbon(won ? T(S_WIN) : T(S_LOSS), won ? C565(0xd2,0x92,0x1c) : C565(0x58,0x64,0x80),
+               won ? C565(0xff,0xe6,0x8c) : C565(0x9a,0xa6,0xc0), 296, 44);
+  char line[48];
+  snprintf(line, sizeof(line), tr6("%s vencido","%s fainted","%s est K.O.","%s besiegt","%s e K.O.","%s derrotado"), beaten);
+  cardTextC(line, CX, 353, cardFit(line, 330, 2), uiInk());
+  battleKey(148, 382, 170, 50, T(S_OK), C565(0x34,0x96,0x58));
+}
+void drawDuelWait(bool confirm, bool confirmed) {
+  if (confirm) battleKey(118, 337, 230, 52, confirmed ? tr6("CONFIRMADO","CONFIRMED","CONFIRME","BESTAETIGT","CONFERMATO","CONFIRMADO")
+                                       : tr6("CONFIRMAR","CONFIRM","CONFIRMER","BESTAETIGEN","CONFERMA","CONFIRMAR"),
+                         confirmed ? C565(0x66,0x70,0x88) : C565(0x34,0x96,0x58));
+  battleKey(163, 395, 140, 44, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
 }
 
 // ---- accueil : les cinq boutons du bas et le choix de nourriture ----

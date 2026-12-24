@@ -758,16 +758,18 @@ uint8_t Pet::catchChanceForWild(int16_t wildDex, uint8_t wildLevel, uint8_t petL
   if (wildDex < 1 || wildDex > DEX_COUNT) return 0;
   const DexEntry &wild = DEX_TBL[wildDex];
   const bool legendary = wild.rarity == R_LEGENDARIO;
-  int chance = legendary ? 14 : (wild.rarity == R_RARO ? 28 : 55);
-  int levelGap = (int)wildLevel - (int)(petLevel ? petLevel : 1);
-  if (levelGap > 0) chance -= levelGap * (legendary ? 2 : 4);
-  else if (levelGap < 0) chance += (-levelGap) * (legendary ? 1 : 2);
-  if (closeWin) chance += 8;
-  chance += bond / 20;
-  if (legendary && chance > 30) chance = 30;
-  if (wild.rarity == R_RARO && chance > 60) chance = 60;
-  if (chance > 75) chance = 75;
-  if (chance < (legendary ? 6 : 10)) chance = legendary ? 6 : 10;
+  // Poke Ball : 25 % commun, 15 % rare, 10 % legendaire. Super x2, Hyper x3,
+  // Master 100 % (boostedCatchChance). Le reste ne joue que sur quelques points.
+  const int base = legendary ? 10 : (wild.rarity == R_RARO ? 15 : 25);
+  int chance = base;
+  const int levelGap = (int)wildLevel - (int)(petLevel ? petLevel : 1);
+  if (levelGap > 0) chance -= min(levelGap / 2, 8);
+  else chance += min(-levelGap / 5, 3);
+  if (closeWin) chance += 3;
+  chance += bond / 50;
+  if (legendary && chance > 14) chance = 14;
+  const int floorChance = legendary ? 5 : (wild.rarity == R_RARO ? 7 : 12);
+  if (chance < floorChance) chance = floorChance;
   return (uint8_t)chance;
 }
 
@@ -783,8 +785,9 @@ uint8_t Pet::respectCatchChanceForWild(int16_t wildDex, uint8_t wildLevel, uint8
 uint8_t Pet::boostedCatchChance(uint8_t chance, uint8_t ball) {
   if (!chance || ball>3) return 0;
   if (ball==3) return 100;
-  unsigned value=ball==2 ? chance*2U : ball==1 ? chance*3U/2U : chance;
-  return value>100 ? 100 : value;
+  // Seule la Master Ball garantit la capture.
+  const unsigned value=chance*(ball+1U);
+  return value>95 ? 95 : value;
 }
 
 bool Pet::throwCaptureBall(uint8_t ball, int16_t dex, bool shiny, uint8_t chance, uint8_t roll, bool respect, bool deferSave) {
