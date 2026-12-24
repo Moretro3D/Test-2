@@ -213,8 +213,7 @@ static void renderArenaGoals(uint8_t region, uint8_t i) {
   snprintf(v, sizeof(v), "%s %u/%u", tr6("NIVEL","LEVEL","NIVEAU","LEVEL","LIVELLO","NIVEL"), pet.level(), level); arenaGoal(172, pet.level() >= level, v);
   snprintf(v, sizeof(v), "%s %s %u/%u", tr6("CAPTURAS","CAUGHT","CAPTURES","FANG","CATTURE","CAPTURAS"), REGION_NAMES[region], have, need); arenaGoal(222, have >= need, v);
   if (region && i == 0) {
-    snprintf(v, sizeof(v), "%s %s %u/%u", tr6("INSIGNIAS","BADGES","BADGES","ORDEN","MEDAGLIE","INSIGNIAS"), REGION_NAMES[0],
-             min((unsigned)arenaBadgeCount(0), (unsigned)REGION_KANTO_BADGES[region]), (unsigned)REGION_KANTO_BADGES[region]);
+    snprintf(v, sizeof(v), "%s %s %u/8", tr6("INSIGNIAS","BADGES","BADGES","ORDEN","MEDAGLIE","INSIGNIAS"), REGION_NAMES[region - 1], arenaBadgeCount(region - 1));
     arenaGoal(272, regionOpen(region), v);
   } else arenaGoal(272, i == 0 || hasArenaBadge(region, i - 1),
                    tr6("INSIGNIA ANTERIOR","PREVIOUS BADGE","BADGE PRECEDENT","VORHERIGER ORDEN","MEDAGLIA PRIMA","INSIGNIA ANTERIOR"));
@@ -402,12 +401,11 @@ void renderArenaPopup() {
     char v[12]; snprintf(v, sizeof(v), "%u/8", n);
     cardTextR(v, 380, y + 10, 2, cardSub());
     if (open) cardGauge(132, y + 36, 248, 10, n, 8, cols[i]);
-    else if (REGION_KANTO_BADGES[i] < 8) {
+    else {
       char need[40];
-      snprintf(need, sizeof(need), tr6("Medallas de Kanto: %u/%u","Kanto badges: %u/%u","Badges de Kanto : %u/%u","Kanto-Orden: %u/%u","Medaglie di Kanto: %u/%u","Insignias de Kanto: %u/%u"),
-               (unsigned)arenaBadgeCount(0), (unsigned)REGION_KANTO_BADGES[i]);
+      snprintf(need, sizeof(need), tr6("Termina %s primero","Finish %s first","Termine %s d'abord","Erst %s abschliessen","Prima completa %s","Termina %s primeiro"), i == 1 ? "Kanto" : "Johto");
       cardText(need, 132, y + 36, 1, cardSub());
-    } else cardText(tr6("Termina Kanto primero","Finish Kanto first","Termine Kanto d'abord","Erst Kanto abschliessen","Prima completa Kanto","Termina Kanto primeiro"), 132, y + 36, 1, cardSub());
+    }
   }
   if (darkMode) { cardPanel(148, 344, 170, 38, edge); cardTextC(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), CX, 356, 2, edge); }
   else {

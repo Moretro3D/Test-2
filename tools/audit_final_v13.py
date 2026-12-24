@@ -341,9 +341,9 @@ ok('drawArenaSprite("johto",large?"badge64":"badge32",index' in ino and
    (ROOT/"assets/design/badges-johto-integres.png").exists() and
    (ROOT/"assets/design/champions-johto-integres.png").exists() and
    "drawJohtoBadge" in ino and "drawJohtoLeaderSprite" in ino and
-   "drawJohtoArenaBackground" in ino and '{ "KANTO", "JOHTO", "HOENN" }' in ino and 'REGION_NAMES[0],' in ino and
+   "drawJohtoArenaBackground" in ino and '{ "KANTO", "JOHTO", "HOENN" }' in ino and 'arenaBadgeCount(region - 1)' in ino and
    'arenaGoal(272, regionOpen(region), v)' in ino and
-   "kantoBadgeCount()>=REGION_KANTO_BADGES[region]" in ino and "REGION_KANTO_BADGES[ARENA_REGIONS] = { 0, 8, 2 }" in ino and "arena < 8 && regionOpen(arenaRegion)" in ino,
+   "region==0 || arenaBadgeCount(region-1)==8" in ino and "arena < 8 && regionOpen(arenaRegion)" in ino,
    "Johto et Hoenn consultables avec conditions propres et combats verrouilles avant Kanto")
 ok("UI_ACCENT" not in ino and
    "const bool on = region == r" in ino,
@@ -353,7 +353,7 @@ ok("-DPOKETAMA_LOCAL_PLAY=1 -DPOKETAMA_TEST_MENU=1" in build_sh and '== "Moretro
    "mode test compile sur Test-2 et jamais sur le depot officiel")
 ok("HOENN_LEADER_DEX[8] = { 299, 296, 82, 324, 289, 334, 338, 350 }" in ino and
    "for(int16_t dex=252;dex<=386;dex++) if(pet.isCaught(dex))" in ino and
-   "HOENN_LEADER_LEVEL[8] = { 15, 18, 23, 28, 31, 33, 42, 43 }" in ino and
+   "HOENN_LEADER_LEVEL[8] = { 100, 100, 100, 100, 100, 100, 100, 100 }" in ino and "HOENN_TUNING[8] = { 14, 60, 6, -8, -26, 6, 26, 56 }" in ino and
    'prefs.putUChar("hbadge", hoennBadges)' in pet and 'prefs.getUChar("hbadge", 0)' in pet and
    "if (battleArenaRegion == 2) pet.awardHoennBadge" in ino and
    all((ROOT/"assets/design"/f).exists() for f in ("hoenn-arenes.png", "champions-hoenn-integres.png", "badges-hoenn-integres.png")),

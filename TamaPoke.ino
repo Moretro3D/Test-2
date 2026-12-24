@@ -372,15 +372,16 @@ static const int16_t JOHTO_LEADER_DEX[8] = { 17, 123, 241, 94, 62, 208, 221, 230
 static const uint8_t JOHTO_LEADER_LEVEL[8] = { 58, 64, 70, 76, 82, 88, 94, 100 };
 static const uint8_t JOHTO_REQUIRED_LEVEL[8] = { 55, 61, 67, 73, 79, 85, 92, 100 };
 static const uint8_t JOHTO_REQUIRED_CAUGHT[8] = { 5, 12, 20, 30, 42, 56, 72, 90 };
-// Hoenn : Roche, Combat, Electrik, Feu, Normal, Vol, Psy, Eau. Le Pokemon
-// le plus fort de chaque champion dans Rubis/Saphir, a son niveau d'origine.
+// Hoenn : Roche, Combat, Electrik, Feu, Normal, Vol, Psy, Eau. Le Pokemon le
+// plus fort de chaque champion dans Rubis/Saphir. La region s'ouvre apres Johto,
+// donc tout se joue au niveau 100 ; HOENN_TUNING regle la force de chacun, par
+// simulation, pour que la difficulte monte jusqu'a Marc.
 static const int16_t HOENN_LEADER_DEX[8] = { 299, 296, 82, 324, 289, 334, 338, 350 };
-static const uint8_t HOENN_LEADER_LEVEL[8] = { 15, 18, 23, 28, 31, 33, 42, 43 };
-static const uint8_t HOENN_REQUIRED_LEVEL[8] = { 13, 16, 21, 26, 29, 31, 40, 41 };
+static const uint8_t HOENN_LEADER_LEVEL[8] = { 100, 100, 100, 100, 100, 100, 100, 100 };
+static const uint8_t HOENN_REQUIRED_LEVEL[8] = { 100, 100, 100, 100, 100, 100, 100, 100 };
+static const int8_t HOENN_TUNING[8] = { 14, 60, 6, -8, -26, 6, 26, 56 };
 static const uint8_t HOENN_REQUIRED_CAUGHT[8] = { 3, 8, 15, 24, 34, 46, 60, 75 };
 constexpr uint8_t ARENA_REGIONS = 3;
-// Badges de Kanto a gagner pour ouvrir chaque region.
-static const uint8_t REGION_KANTO_BADGES[ARENA_REGIONS] = { 0, 8, 2 };
 static const int16_t *const LEADER_DEX[ARENA_REGIONS] = { KANTO_LEADER_DEX, JOHTO_LEADER_DEX, HOENN_LEADER_DEX };
 static const uint8_t *const LEADER_LEVEL[ARENA_REGIONS] = { KANTO_LEADER_LEVEL, JOHTO_LEADER_LEVEL, HOENN_LEADER_LEVEL };
 static const uint8_t *const REQUIRED_LEVEL[ARENA_REGIONS] = { KANTO_REQUIRED_LEVEL, JOHTO_REQUIRED_LEVEL, HOENN_REQUIRED_LEVEL };
@@ -3927,7 +3928,10 @@ void startArenaBattle(uint8_t region, uint8_t index) {
   startBattleWith(LEADER_DEX[region][index], LEADER_LEVEL[region][index], 0);
   if (!battleOpen) return;
   battleEnemy = wildBattleStats(battleDex, battleLevel);
-  trainOpponent(battleEnemy, petTraining(), region == 1 ? 8 + index : index);
+  trainOpponent(battleEnemy, petTraining(), region == 1 ? 8 + index : region == 2 ? 0 : index);
+  if (region == 2) {
+    battleEnemy.atk += HOENN_TUNING[index]; battleEnemy.def += HOENN_TUNING[index]; battleEnemy.spe += HOENN_TUNING[index];
+  }
   battleRun = beginBattleRuntime(battlePlayer, battleEnemy, BATTLE_TIER_ARENA);
   battleArena = true;
   battleArenaIndex = index;
@@ -5874,8 +5878,9 @@ uint8_t arenaCaughtCount(uint8_t region) {
   return region==2 ? hoennCaughtCount() : region ? johtoCaughtCount() : kantoCaughtCount();
 }
 // Kanto et Hoenn sont ouverts des le debut ; Johto suit les huit badges Kanto.
+// Chaque region s'ouvre avec les 8 badges de la precedente : Kanto, Johto, Hoenn.
 bool regionOpen(uint8_t region) {
-  return region<ARENA_REGIONS && kantoBadgeCount()>=REGION_KANTO_BADGES[region];
+  return region<ARENA_REGIONS && (region==0 || arenaBadgeCount(region-1)==8);
 }
 
 void drawKantoArenaBackground(uint8_t index) {
