@@ -624,6 +624,51 @@ void drawDuelWait(bool confirm, bool confirmed) {
   battleKey(163, 395, 140, 44, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
 }
 
+// ---- echange entre deux appareils ----
+// Fiche d'un Pokemon propose : nom, types et niveau (0 : pas encore connu).
+void drawTradeCard(int16_t dex, uint8_t level, bool shiny, int x, int y) {
+  const DexEntry &e = DEX_TBL[dex >= 1 && dex <= DEX_COUNT ? dex : 0];
+  const int w = 158;
+  const uint16_t edge = battleTypeColor(e.type1);
+  cardPanel(x, y, w, 56, edge);
+  gfx->drawRoundRect(x + 1, y + 1, w - 2, 54, 12, edge);
+  const char *name = dexName(dex);
+  cardTextC(name, x + w / 2, y + 9, cardFit(name, w - 14, 2), shiny ? C565(0xe8,0xa2,0x2c) : uiInk());
+  const uint8_t types[2] = { e.type1, e.type2 };
+  const int n = e.type2 == TYPE_NONE ? 1 : 2, tw = level ? 48 : 58, total = n * tw + (n - 1) * 4 + (level ? 44 : 0);
+  int px = x + (w - total) / 2;
+  for (int i = 0; i < n; i++, px += tw + 4) {
+    const uint16_t c = battleTypeColor(types[i]);
+    gfx->fillRoundRect(px, y + 32, tw, 15, 7, c);
+    cardTextC(battleTypeName(types[i]), px + tw / 2, y + 36, 1, uiContrastText(c));
+  }
+  if (level) { char v[12]; snprintf(v, sizeof(v), T(S_LVL_FMT), (unsigned)level); cardText(v, px + 2, y + 36, 1, cardSub()); }
+}
+void drawTradeStart() {
+  battleKey(118, 337, 230, 52, tr6("EMPEZAR","START","COMMENCER","STARTEN","INIZIA","COMECAR"), C565(0x34,0x96,0x58));
+  drawDuelWait(false, false);
+}
+void drawTradePick(bool available) {
+  const uint16_t blue = C565(0x34,0x78,0xc4), off = darkMode ? C565(0x34,0x3e,0x56) : C565(0xa8,0xa8,0xae);
+  battleKey(82, 337, 56, 52, "<", available ? blue : off);
+  battleKey(328, 337, 56, 52, ">", available ? blue : off);
+  battleKey(146, 337, 174, 52, tr6("ELEGIR","CHOOSE","CHOISIR","WAEHLEN","SCEGLI","ESCOLHER"), available ? C565(0x34,0x96,0x58) : off);
+  drawDuelWait(false, false);
+}
+// Avancement de l'echange, de 0 a 100.
+void drawTradeProgress(uint8_t percent) {
+  cardGauge(CX - 110, 352, 220, 18, percent, 100, C565(0x2c,0x70,0xc8));
+}
+void drawTradeEnd(const char *received, bool canLeave) {
+  battleSheet();
+  battleRibbon(tr6("INTERCAMBIO HECHO","TRADE COMPLETE","ECHANGE REUSSI","TAUSCH FERTIG","SCAMBIO RIUSCITO","TROCA FEITA"),
+               C565(0x2c,0x86,0x4e), C565(0xa8,0xec,0xb8), 296, 44);
+  char line[48];
+  snprintf(line, sizeof(line), tr6("%s es tuyo!","%s is yours!","%s est a toi !","%s gehoert dir!","%s e tuo!","%s e seu!"), received);
+  cardTextC(line, CX, 353, cardFit(line, 330, 2), uiInk());
+  battleKey(148, 382, 170, 50, T(S_OK), canLeave ? C565(0x34,0x96,0x58) : darkMode ? C565(0x34,0x3e,0x56) : C565(0xa8,0xa8,0xae));
+}
+
 // ---- choix du biome : une fenetre sur chaque paysage ----
 static uint16_t biomeTone(uint8_t biome) {
   static const uint16_t tone[7] = { C565(0x3c,0x92,0x48), C565(0x24,0x80,0xb8), C565(0x22,0x66,0x3e), C565(0xb8,0x44,0x28),

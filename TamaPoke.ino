@@ -70,6 +70,11 @@ void drawDuelStatus(const char *status, DuelMood mood);
 void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals);
 void drawDuelEnd(bool won, const char *beaten);
 void drawDuelWait(bool confirm, bool confirmed);
+void drawTradeCard(int16_t dex, uint8_t level, bool shiny, int x, int y);
+void drawTradeStart();
+void drawTradePick(bool available);
+void drawTradeProgress(uint8_t percent);
+void drawTradeEnd(const char *received, bool canLeave);
 void drawBiomeLabel(uint8_t biome, const char *name, int cx, int cy);
 void drawBiomeMap(uint8_t biome);
 bool drawBattleNight(uint8_t biome);
@@ -1530,8 +1535,8 @@ void onTap(int16_t x, int16_t y) {
              : localPage==3 && LocalLink::joined && !LocalLink::lost && (!LocalLink::myHp || !LocalLink::theirHp)
                                                 ? (x>=140 && x<326 && y>=376 && y<450)
              : localPage==3 && LocalLink::joined ? (x>=234 && x<398 && y>=383 && y<440)
-             : localPage==3 ? (x>=155 && x<311 && y>=394 && y<446)
-             : localPage>=2 ? (x>=173 && x<293 && y>=398 && y<434)
+             : localPage==2 && exchangeStage==2 && exchangeRetired ? (x>=140 && x<326 && y>=376 && y<450)
+             : localPage>=2 ? (x>=155 && x<311 && y>=394 && y<446)
                            : (x>=160 && x<306 && y>=304 && y<348);
     if(back) {
       if(LocalLink::open && !exchangeSaveFailed && !LocalLink::canLeave(millis())) {
@@ -1541,13 +1546,13 @@ void onTap(int16_t x, int16_t y) {
       localOpponent.unload();
       localOffer.unload();
       localPage=localPage==1?0:1;
-    } else if(localPage==2 && y>=335 && y<385) {
-      if(exchangeStage==0 && x>=135 && x<=331) {
+    } else if(localPage==2 && y>=333 && y<392) {
+      if(exchangeStage==0 && x>=118 && x<=348) {
         exchangeStage=1; exchangeDex=0; exchangeIndex=-1; exchangeShinyTab=false; stepExchangeDex(1);
       } else if(exchangeStage==1) {
-        if(x>=92 && x<142) stepExchangeDex(-1);
-        else if(x>=324 && x<374) stepExchangeDex(1);
-        else if(x>=151 && x<=315 && exchangeDex) {
+        if(x>=78 && x<142) stepExchangeDex(-1);
+        else if(x>=324 && x<388) stepExchangeDex(1);
+        else if(x>=144 && x<=322 && exchangeDex) {
           StoredPetProfile profile{};
           uint64_t id=exchangeOfferId;
           if((id && id==pet.activeCaptureId) || (!id && exchangeDex==pet.speciesId)) {
@@ -1564,7 +1569,7 @@ void onTap(int16_t x, int16_t y) {
           LocalLink::own.captureId=id;
           LocalLink::own.profile=profile;
         }
-      } else if(exchangeStage==2 && x>=135 && x<=331 && LocalLink::own.target && !LocalLink::lost) {
+      } else if(exchangeStage==2 && x>=118 && x<=348 && LocalLink::own.target && !LocalLink::lost) {
         LocalLink::own.consent=1;
       }
     } else if(localPage==3) {
@@ -4510,22 +4515,19 @@ static void stepExchangeDex(int direction) {
 static void renderLocalExchange() {
   using namespace LocalLink;
   if(!drawArenaArt(gfx,"local",0)) gfx->fillScreen(C565(12,25,48));
-  const uint16_t cyan=C565(94,219,239);
-  auto tile=[&](int x,int y,int w,int h,const char *label) {
-    gfx->fillRoundRect(x,y,w,h,7,C565(12,24,44));
-    gfx->drawRoundRect(x,y,w,h,7,cyan);
-    gfx->setTextSize(1); gfx->setTextColor(UI_WHITE);
-    gfx->setCursor(x+(w-int(strlen(label))*6)/2,y+(h-8)/2); gfx->print(label);
-  };
+  // Une fiche au-dessus de chaque plateau, l'etat dans le bandeau.
+  constexpr int LEFT=68, RIGHT=240, CARD_Y=84;
   if(exchangeStage==0) {
-    tile(112,302,242,27,tr6("Intercambio local","Local trade","Echange local","Lokaler Tausch","Scambio locale","Troca local"));
-    tile(135,335,196,50,tr6("Iniciar intercambio","Start a trade","Lancer un echange","Tausch starten","Avvia uno scambio","Iniciar uma troca"));
+    drawDuelStatus(tr6("Cambia un Pokemon con un amigo","Trade a Pokemon with a friend","Echange un Pokemon avec un ami","Tausche ein Pokemon","Scambia un Pokemon con un amico","Troque um Pokemon com um amigo"),DUEL_HIT);
+    drawTradeStart();
   } else if(exchangeStage==1) {
-    tile(100,302,266,27,exchangeSaveFailed?tr6("No se puede leer la microSD","Cannot read the microSD","Impossible de lire la microSD","microSD nicht lesbar","Impossibile leggere la microSD","Erro ao ler o microSD"):
-         exchangeDex?dexName(exchangeDex):tr6("Ningun Pokemon disponible","No Pokemon available","Aucun Pokemon disponible","Kein Pokemon verfuegbar","Nessun Pokemon disponibile","Nenhum Pokemon disponivel"));
-    tile(92,335,50,50,"<"); tile(324,335,50,50,">");
-    tile(151,335,164,50,tr6("Elegir","Choose","Choisir","Waehlen","Scegli","Escolher"));
+    if(exchangeDex) drawTradeCard(exchangeDex,0,exchangeShiny,LEFT,CARD_Y);
     if(localOffer.loaded) drawBattlePmd(localOffer,exchangeDex,147,244,72,true,false);
+    drawDuelStatus(exchangeSaveFailed?tr6("No se puede leer la microSD","Cannot read the microSD","Impossible de lire la microSD","microSD nicht lesbar","Impossibile leggere la microSD","Erro ao ler o microSD"):
+      exchangeDex?tr6("Que Pokemon das?","Which Pokemon do you give?","Quel Pokemon donnes-tu ?","Welches Pokemon gibst du?","Quale Pokemon dai?","Qual Pokemon voce da?"):
+      tr6("Ningun Pokemon disponible","No Pokemon available","Aucun Pokemon disponible","Kein Pokemon verfuegbar","Nessun Pokemon disponibile","Nenhum Pokemon disponivel"),
+      exchangeSaveFailed?DUEL_HURT:exchangeDex?DUEL_TURN:DUEL_WAIT);
+    drawTradePick(exchangeDex!=0);
   } else {
     uint32_t elapsed=millis()-actionAt;
     if(!joined || !exchangeRetired) elapsed=0;
@@ -4550,23 +4552,30 @@ static void renderLocalExchange() {
         if(localOpponent.loaded) drawBattlePmd(localOpponent,peerDuel.dex,147,244,size,false,false);
       }
     }
-    if(exchangeSaveFailed) tile(100,302,266,27,tr6("Error microSD - Pokemon conservado","microSD error - Pokemon kept","Echec microSD - envoi conserve","microSD-Fehler - Pokemon behalten","Errore microSD - Pokemon conservato","Erro microSD - Pokemon mantido"));
-    else if(lost && !exchangeRetired) tile(100,302,266,27,own.receipt>=Stored?tr6("Copia recibida - Pokemon conservado","Copy received - Pokemon kept","Copie recue - envoi conserve","Kopie erhalten - Pokemon behalten","Copia ricevuta - Pokemon conservato","Copia recebida - Pokemon mantido"):tr6("Intercambio anulado - sin cambios","Trade cancelled - nothing changed","Echange annule - rien n'a change","Tausch abgebrochen - nichts geaendert","Scambio annullato - nulla e cambiato","Troca cancelada - nada mudou"));
-    else if(!ready) tile(100,302,266,27,tr6("Radio no disponible","Radio unavailable","Radio indisponible","Funk nicht verfuegbar","Radio non disponibile","Radio indisponivel"));
-    else if(joined) tile(100,302,266,27,!exchangeRetired?(own.receipt?tr6("Intercambiando - no apagar","Trading - do not turn off","Echange en cours - ne pas eteindre","Tausch laeuft - nicht ausschalten","Scambio in corso - non spegnere","Trocando - nao desligar"):tr6("Comprobando los Pokemon...","Checking the Pokemon...","Verification des Pokemon...","Pokemon werden geprueft...","Controllo dei Pokemon...","Verificando os Pokemon...")):
-      elapsed>=2850?tr6("Intercambio terminado","Trade complete","Echange termine","Tausch abgeschlossen","Scambio completato","Troca concluida"):
-      elapsed>=2350?tr6("Los Pokemon salen...","The Pokemon come out...","Les Pokemon ressortent...","Die Pokemon kommen heraus...","I Pokemon escono...","Os Pokemon saem..."):elapsed>=1150?tr6("Intercambiando Poke Balls...","Swapping Poke Balls...","Echange des Poke Balls...","Pokebaelle werden getauscht...","Scambio delle Poke Ball...","Trocando as Poke Balls..."):
-      elapsed>=650?tr6("Vuelven a las Poke Balls...","Back into the Poke Balls...","Retour dans les Poke Balls...","Zurueck in die Pokebaelle...","Rientro nelle Poke Ball...","De volta as Poke Balls..."):tr6("Los dos jugadores estan listos","Both players are ready","Les deux joueurs sont prets","Beide Spieler sind bereit","I due giocatori sono pronti","Os dois jogadores prontos"));
-    else {
-      char peer[40];
-      snprintf(peer,sizeof(peer),tr6("Con %s","With %s","Avec %s","Mit %s","Con %s","Com %s"),selectedPeerName());
-      tile(100,302,266,27,exchangeChecking?tr6("Prueba de radio - 2 s","Radio check - 2 s","Verification radio - 2 s","Funktest - 2 s","Controllo radio - 2 s","Teste de radio - 2 s"):
-           own.target?peer:tr6("Buscando un PokeTama...","Looking for a PokeTama...","Recherche d'un PokeTama...","Suche ein PokeTama...","Ricerca di un PokeTama...","Procurando um PokeTama..."));
-      if(own.target && !exchangeChecking)
-        tile(135,335,196,50,own.consent?tr6("Esperando su respuesta","Waiting for their answer","En attente de son accord","Warte auf Zustimmung","In attesa di risposta","Aguardando resposta"):tr6("Confirmar intercambio","Confirm the trade","Confirmer l'echange","Tausch bestaetigen","Conferma lo scambio","Confirmar a troca"));
+    if(exchangeRetired && elapsed>=2850) {
+      drawTradeCard(peerDuel.dex,peerDuel.level,peerDuel.shiny,LEFT,CARD_Y);
+      drawTradeCard(exchangeDex,own.level,exchangeShiny,RIGHT,CARD_Y);
+      drawTradeEnd(dexName(peerDuel.dex),canLeave(millis()));
+      return;
     }
+    if(!exchangeRetired) {
+      drawTradeCard(exchangeDex,own.level,exchangeShiny,LEFT,CARD_Y);
+      if(joined) drawTradeCard(peerDuel.dex,peerDuel.level,peerDuel.shiny,RIGHT,CARD_Y);
+    }
+    char peer[40];
+    snprintf(peer,sizeof(peer),tr6("Con %s","With %s","Avec %s","Mit %s","Con %s","Com %s"),selectedPeerName());
+    const bool failed=exchangeSaveFailed || !ready || (lost && !exchangeRetired);
+    const char *status=exchangeSaveFailed?tr6("Error microSD - Pokemon conservado","microSD error - Pokemon kept","Echec microSD - envoi conserve","microSD-Fehler - Pokemon behalten","Errore microSD - Pokemon conservato","Erro microSD - Pokemon mantido"):
+      lost && !exchangeRetired?(own.receipt>=Stored?tr6("Copia recibida - Pokemon conservado","Copy received - Pokemon kept","Copie recue - envoi conserve","Kopie erhalten - Pokemon behalten","Copia ricevuta - Pokemon conservato","Copia recebida - Pokemon mantido"):tr6("Intercambio anulado - sin cambios","Trade cancelled - nothing changed","Echange annule - rien n'a change","Tausch abgebrochen - nichts geaendert","Scambio annullato - nulla e cambiato","Troca cancelada - nada mudou")):
+      !ready?tr6("Radio no disponible","Radio unavailable","Radio indisponible","Funk nicht verfuegbar","Radio non disponibile","Radio indisponivel"):
+      joined && !exchangeRetired?(own.receipt?tr6("Intercambiando - no apagar","Trading - do not turn off","Echange en cours - ne pas eteindre","Tausch laeuft - nicht ausschalten","Scambio in corso - non spegnere","Trocando - nao desligar"):tr6("Comprobando los Pokemon...","Checking the Pokemon...","Verification des Pokemon...","Pokemon werden geprueft...","Controllo dei Pokemon...","Verificando os Pokemon...")):
+      joined?(elapsed>=2350?tr6("Los Pokemon salen...","The Pokemon come out...","Les Pokemon ressortent...","Die Pokemon kommen heraus...","I Pokemon escono...","Os Pokemon saem..."):elapsed>=1150?tr6("Intercambiando Poke Balls...","Swapping Poke Balls...","Echange des Poke Balls...","Pokebaelle werden getauscht...","Scambio delle Poke Ball...","Trocando as Poke Balls..."):elapsed>=650?tr6("Vuelven a las Poke Balls...","Back into the Poke Balls...","Retour dans les Poke Balls...","Zurueck in die Pokebaelle...","Rientro nelle Poke Ball...","De volta as Poke Balls..."):tr6("Los dos jugadores estan listos","Both players are ready","Les deux joueurs sont prets","Beide Spieler sind bereit","I due giocatori sono pronti","Os dois jogadores prontos")):
+      exchangeChecking?tr6("Prueba de radio - 2 s","Radio check - 2 s","Verification radio - 2 s","Funktest - 2 s","Controllo radio - 2 s","Teste de radio - 2 s"):own.consent?tr6("Esperando su respuesta","Waiting for their answer","En attente de son accord","Warte auf Zustimmung","In attesa di risposta","Aguardando resposta"):own.target?peer:tr6("Buscando un PokeTama...","Looking for a PokeTama...","Recherche d'un PokeTama...","Suche ein PokeTama...","Ricerca di un PokeTama...","Procurando um PokeTama...");
+    const bool ask=!failed && !joined && own.target && !exchangeChecking;
+    drawDuelStatus(status,failed?DUEL_HURT:joined?DUEL_HIT:ask&&!own.consent?DUEL_TURN:DUEL_WAIT);
+    if(joined && !failed) drawTradeProgress(exchangeRetired?80+min(elapsed,2850UL)*20/2850:10+own.receipt*23);
+    if(exchangeSaveFailed || canLeave(millis())) drawDuelWait(ask,own.consent);
   }
-  tile(173,398,120,36,exchangeSaveFailed || canLeave(millis())?tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"):tr6("Espera...","Wait...","Patiente...","Warten...","Attendi...","Aguarde..."));
 }
 
 static void renderLocalDuel() {
