@@ -129,32 +129,12 @@ static bool drawArenaArt(Arduino_GFX *display, const char *region, uint8_t index
 }
 constexpr int ARENA_FEET_Y=299;  // pieds du champion et de son Pokemon
 #ifdef POKETAMA_LOCAL_PLAY
-// Popup Mode local : visuel PTT2 (RGB565, 1 pixel = 1 pixel ecran) garde en
-// PSRAM tant qu'il est ouvert. Taille identique dans tools/pack_arena_art.py.
-constexpr int LOCAL_POPUP_W=244, LOCAL_POPUP_H=241, LOCAL_POPUP_X=111, LOCAL_POPUP_Y=112;
-constexpr uint16_t LOCAL_POPUP_KEY=0xF81F;
-static uint16_t *localPopupPixels=nullptr;
-static void releaseLocalPopup() {
-  if(localPopupPixels) { free(localPopupPixels); localPopupPixels=nullptr; }
-}
-static bool drawLocalPopup(Arduino_GFX *display) {
-  constexpr size_t bytes=size_t(LOCAL_POPUP_W)*LOCAL_POPUP_H*2;
-  if(!localPopupPixels) {
-    if(!sdReady) return false;
-    File f=SD_MMC.open("/backgrounds/arena_local_3.art",FILE_READ);
-    uint8_t header[8];
-    if(!f || f.size()!=sizeof(header)+bytes || f.read(header,sizeof(header))!=sizeof(header) ||
-       memcmp(header,"PTT2",4) || (header[4]|(header[5]<<8))!=LOCAL_POPUP_W ||
-       (header[6]|(header[7]<<8))!=LOCAL_POPUP_H) return false;
-    localPopupPixels=static_cast<uint16_t*>(ps_malloc(bytes));
-    if(!localPopupPixels) return false;
-    if(f.read(reinterpret_cast<uint8_t*>(localPopupPixels),bytes)!=bytes) { releaseLocalPopup(); return false; }
-  }
-  const uint16_t *pixel=localPopupPixels;
-  for(int y=0;y<LOCAL_POPUP_H;y++) for(int x=0;x<LOCAL_POPUP_W;x++,pixel++)
-    if(*pixel!=LOCAL_POPUP_KEY) display->drawPixel(LOCAL_POPUP_X+x,LOCAL_POPUP_Y+y,*pixel);
-  return true;
-}
+// Fenetres du mode local (menu_pages.h) : memes reperes pour le dessin et le toucher.
+constexpr int LOCAL_TRADE_Y=150, LOCAL_DUEL_Y=226, LOCAL_ROW_H=62, LOCAL_CLOSE_Y=312;
+constexpr int LOCAL_PEER_Y1=176, LOCAL_PEER_Y2=236, LOCAL_PEER_H=50;
+constexpr int LOCAL_KEYS_Y=305, LOCAL_KEY_W=152, LOCAL_BACK_X=76, LOCAL_OK_X=238;
+void renderLocalMenu();
+void renderLocalLobby(bool trade,const char *first,const char *second,const char *selection);
 #endif
 #include "radar_forest.h"
 
@@ -1534,13 +1514,13 @@ void startGameMenuChoice(uint8_t idx) {
 void onTap(int16_t x, int16_t y) {
 #ifdef POKETAMA_LOCAL_PLAY
   if(localPage) {
-    bool back=localPage==4 ? (x>=99 && x<222 && y>=305 && y<345)
+    bool back=localPage==4 ? (x>=LOCAL_BACK_X && x<LOCAL_BACK_X+LOCAL_KEY_W && y>=LOCAL_KEYS_Y && y<LOCAL_KEYS_Y+50)
              : localPage==3 && LocalLink::joined && !LocalLink::lost && (!LocalLink::myHp || !LocalLink::theirHp)
                                                 ? (x>=140 && x<326 && y>=376 && y<450)
              : localPage==3 && LocalLink::joined ? (x>=234 && x<398 && y>=383 && y<440)
              : localPage==2 && exchangeStage==2 && exchangeRetired ? (x>=140 && x<326 && y>=376 && y<450)
              : localPage>=2 ? (x>=155 && x<311 && y>=394 && y<446)
-                           : (x>=160 && x<306 && y>=304 && y<348);
+                           : (x>=140 && x<326 && y>=LOCAL_CLOSE_Y-6 && y<LOCAL_CLOSE_Y+46);
     if(back) {
       if(LocalLink::open && !exchangeSaveFailed && !LocalLink::canLeave(millis())) {
         markUiDirty(); lockTouchBrief(); return;  // quelques instants, le temps de conclure
@@ -1587,22 +1567,23 @@ void onTap(int16_t x, int16_t y) {
                   strcmp(LocalLink::seenName,LocalLink::blePeerName)!=0;
       const char *first=LocalLink::seen?LocalLink::seenName:
                         LocalLink::haveBlePeer?LocalLink::blePeerName:"";
-      if(x>=89 && x<378 && y>=181 && y<227) {
+      if(x>=72 && x<394 && y>=LOCAL_PEER_Y1 && y<LOCAL_PEER_Y1+LOCAL_PEER_H) {
         snprintf(lobbySelection,sizeof(lobbySelection),"%s",first);
-      } else if(x>=89 && x<378 && y>=236 && y<279 && second) {
+      } else if(x>=72 && x<394 && y>=LOCAL_PEER_Y2 && y<LOCAL_PEER_Y2+LOCAL_PEER_H && second) {
         snprintf(lobbySelection,sizeof(lobbySelection),"%s",LocalLink::blePeerName);
       }
       bool firstSelected=*first && strcmp(lobbySelection,first)==0;
       bool secondSelected=second && strcmp(lobbySelection,LocalLink::blePeerName)==0;
-      if(x>=244 && x<368 && y>=305 && y<345 && (firstSelected||secondSelected) &&
+      if(x>=LOCAL_OK_X && x<LOCAL_OK_X+LOCAL_KEY_W && y>=LOCAL_KEYS_Y && y<LOCAL_KEYS_Y+50 && (firstSelected||secondSelected) &&
          LocalLink::selectSeenPeer(secondSelected)) {
         localPage=localDestination;
         if(localPage==2) { exchangeStage=0; exchangeDex=0; exchangeSaveFailed=false; }
         else LocalLink::setupDuel(pet.speciesId,pet.level(),pet.shiny);
       }
-    } else if(localPage==1 && x>=122 && x<344) {
-      if(y>=186 && y<304) {
-        localDestination=y<244?2:3;
+    } else if(localPage==1 && x>=72 && x<394) {
+      const bool trade=y>=LOCAL_TRADE_Y && y<LOCAL_TRADE_Y+LOCAL_ROW_H;
+      if(trade || (y>=LOCAL_DUEL_Y && y<LOCAL_DUEL_Y+LOCAL_ROW_H)) {
+        localDestination=trade?2:3;
         lobbySelection[0]=0;
         localPage=4;
         LocalLink::start();
@@ -2540,7 +2521,7 @@ void render() {
   }
 
 #ifdef POKETAMA_LOCAL_PLAY
-  if (!localPage && !pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind && !pet.ceremony) {
+  if (localPage!=2 && localPage!=3 && !pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind && !pet.ceremony) {
     auto drawTab=[&](const HomeTabPixel *pixels,size_t count,int x,int y) {
       for (size_t i=0;i<count;i++) {
         HomeTabPixel pixel;
@@ -2553,70 +2534,15 @@ void render() {
     drawTab(HOME_TAB_SHINYDEX,sizeof(HOME_TAB_SHINYDEX)/sizeof(HomeTabPixel),0,224);
     if(gymPlace==1) drawTab(HOME_TAB_ARENA,sizeof(HOME_TAB_ARENA)/sizeof(HomeTabPixel),0,89);
   }
-  if(localPage!=1) releaseLocalPopup();
   if(localPage==2) { renderLocalExchange(); gfx->flush(); return; }
   if(localPage==3) { renderLocalDuel(); gfx->flush(); return; }
-  if(localPage==1) {
-    if(!drawLocalPopup(gfx)) {
-      gfx->fillRoundRect(111,140,244,213,14,C565(12,25,48));
-      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      printCentered(tr6("MODO LOCAL","LOCAL MODE","MODE LOCAL","LOKALMODUS","LOCALE","MODO LOCAL"),233,158,2);
-      gfx->fillRoundRect(127,190,212,50,8,C565(17,128,151));
-      printCentered(tr6("INTERCAMBIO","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA"),233,208,2);
-      gfx->fillRoundRect(127,248,212,51,8,C565(180,45,57));
-      printCentered(tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"),233,266,2);
-      gfx->fillRoundRect(174,308,118,32,7,C565(68,88,111));
-      printCentered(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"),233,317,2);
-    }
-    else if(gLang!=LANG_FR) {
-      // Le texte francais fait partie de l'image : on le recouvre.
-      auto cover=[](int x,int y,int w,int h,uint16_t color,const char *label) {
-        gfx->fillRect(x,y,w,h,color); gfx->setTextColor(UI_WHITE);
-        printCentered(label,x+w/2,y+h/2-8,int(strlen(label))*12<=w?2:1);
-      };
-      cover(152,151,162,20,C565(12,38,78),tr6("MODO LOCAL","LOCAL MODE","MODE LOCAL","LOKALMODUS","LOCALE","MODO LOCAL"));
-      cover(203,196,130,36,C565(0,172,200),tr6("CAMBIAR","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA"));
-      cover(203,256,130,34,C565(243,50,56),tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"));
-      cover(182,312,102,22,C565(61,89,126),tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"));
-    }
-    gfx->flush(); return;
-  }
+  if(localPage==1) { renderLocalMenu(); gfx->flush(); return; }
   if(localPage==4) {
-    bool art=drawArenaArt(gfx,"local",2);
-    uint16_t navy=C565(22,39,65), teal=C565(25,159,182), gold=C565(255,215,95);
-    if(!art) {
-      gfx->fillScreen(C565(245,231,200));
-      gfx->fillRoundRect(67,130,332,228,16,navy);
-      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      
-    }
-    if(!art || gLang!=LANG_FR) {
-      if(art) gfx->fillRect(124,129,218,25,C565(8,36,74));
-      gfx->setTextColor(UI_WHITE); printCentered(tr6("SALA LOCAL","LOCAL LOBBY","SALON LOCAL","LOKALE LOBBY","SALA LOCALE","SALA LOCAL"),CX,134,2);
-    }
     const char *first=LocalLink::seen?LocalLink::seenName:
                       LocalLink::haveBlePeer?LocalLink::blePeerName:"";
-    bool second=LocalLink::seen && LocalLink::haveBlePeer &&
-                strcmp(LocalLink::seenName,LocalLink::blePeerName)!=0;
-    auto row=[&](int y,const char *name) {
-      bool chosen=*name && strcmp(lobbySelection,name)==0;
-      gfx->fillRoundRect(88,y,290,45,6,chosen?teal:navy);
-      gfx->drawRoundRect(88,y,290,45,6,chosen?gold:UI_WHITE);
-      if(chosen) gfx->fillTriangle(101,y+12,101,y+32,115,y+22,gold);
-      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      gfx->setCursor(CX-int(strlen(name))*6,y+14); gfx->print(name);
-      return chosen;
-    };
-    bool chosen=row(181,*first?first:tr6("Buscando...","Searching...","Recherche...","Suche...","Ricerca...","Procurando..."));
-    chosen=row(235,second?LocalLink::blePeerName:"")||chosen;
-    auto key=[&](int x,int w,const char *label,uint16_t color) {
-      gfx->fillRoundRect(x,305,w,39,6,color);
-      gfx->drawRoundRect(x,305,w,39,6,UI_WHITE);
-      gfx->setTextSize(2); gfx->setTextColor(UI_WHITE);
-      gfx->setCursor(x+(w-int(strlen(label))*12)/2,317); gfx->print(label);
-    };
-    key(98,124,tr6("Volver","Back","Retour","Zurueck","Indietro","Voltar"),C565(62,81,101));
-    key(244,125,tr6("Aceptar","Confirm","Confirmer","Okay","Conferma","Confirmar"),chosen?C565(211,43,52):C565(62,81,101));
+    const bool second=LocalLink::seen && LocalLink::haveBlePeer &&
+                      strcmp(LocalLink::seenName,LocalLink::blePeerName)!=0;
+    renderLocalLobby(localDestination==2,first,second?LocalLink::blePeerName:"",lobbySelection);
     gfx->flush(); return;
   }
 #endif

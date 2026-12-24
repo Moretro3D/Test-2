@@ -377,19 +377,28 @@ int8_t arenaPopupHit(int16_t x, int16_t y) {   // 0 Kanto, 1 Johto, 2 Hoenn, 3 f
   for (uint8_t i = 0; i < 3; i++) if (y >= arenaRowY(i) && y < arenaRowY(i) + 60) return i;
   return -1;
 }
-void renderArenaPopup() {
+// Cadre commun des fenetres : fond assombri, bandeau colore avec son objet.
+static void menuPopup(int y, int h, const char *title, uint8_t item) {
   uint16_t *fb = gfx->getFramebuffer();
   for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * LCD_HEIGHT; i++) fb[i] = ((fb[i] >> 1) & 0x7BEF);
-  const uint16_t edge = darkMode ? cardGlow() : cardAccent();
-  gfx->fillRoundRect(56, 80, 354, 316, 26, cardShadow());
-  gfx->fillRoundRect(56, 76, 354, 316, 26, uiBg());
-  gfx->fillRoundRect(56, 76, 354, 50, 26, darkMode ? uiPanel2() : cardDeep(cardAccent(), 1));
-  gfx->fillRect(56, 102, 354, 24, darkMode ? uiPanel2() : cardDeep(cardAccent(), 1));
-  if (darkMode) gfx->fillRect(56, 124, 354, 3, edge);
-  gfx->drawRoundRect(56, 76, 354, 316, 26, edge); gfx->drawRoundRect(57, 77, 352, 314, 25, edge);
-  const char *title = displayArenaLabel(); const int tw = strlen(title) * 18 + 34;
-  cardItem(CX - tw / 2 + 12, 101, IT_GYM, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, 91, 3, UI_WHITE);
-
+  const uint16_t edge = darkMode ? cardGlow() : cardAccent(), head = darkMode ? uiPanel2() : cardDeep(cardAccent(), 1);
+  gfx->fillRoundRect(56, y + 4, 354, h, 26, cardShadow());
+  gfx->fillRoundRect(56, y, 354, h, 26, uiBg());
+  gfx->fillRoundRect(56, y, 354, 50, 26, head);
+  gfx->fillRect(56, y + 26, 354, 24, head);
+  if (darkMode) gfx->fillRect(56, y + 48, 354, 3, edge);
+  gfx->drawRoundRect(56, y, 354, h, 26, edge); gfx->drawRoundRect(57, y + 1, 352, h - 2, 25, edge);
+  const int tw = strlen(title) * 18 + 34;
+  cardItem(CX - tw / 2 + 12, y + 25, item, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, y + 15, 3, UI_WHITE);
+}
+static void menuPopupClose(int y) {
+  const char *label = tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR");
+  if (darkMode) { const uint16_t edge = cardGlow(); cardPanel(148, y + 2, 170, 38, edge); cardTextC(label, CX, y + 14, 2, edge); return; }
+  gfx->fillRoundRect(148, y + 4, 170, 38, 13, cardDeep(cardAccent(), 5)); gfx->fillRoundRect(148, y, 170, 38, 13, cardDeep(cardAccent(), 1));
+  cardTextC(label, CX, y + 12, 2, UI_WHITE);
+}
+void renderArenaPopup() {
+  menuPopup(76, 316, displayArenaLabel(), IT_GYM);
   const uint16_t cols[3] = { C565(0xe0,0x50,0x3c), C565(0xe0,0x9c,0x24), C565(0x3c,0x9c,0x60) };
   for (uint8_t i = 0; i < 3; i++) {
     const int y = arenaRowY(i);
@@ -407,12 +416,49 @@ void renderArenaPopup() {
       cardText(need, 132, y + 36, 1, cardSub());
     }
   }
-  if (darkMode) { cardPanel(148, 344, 170, 38, edge); cardTextC(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), CX, 356, 2, edge); }
-  else {
-    gfx->fillRoundRect(148, 346, 170, 38, 13, cardDeep(cardAccent(), 5)); gfx->fillRoundRect(148, 342, 170, 38, 13, cardDeep(cardAccent(), 1));
-    cardTextC(tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), CX, 354, 2, UI_WHITE);
-  }
+  menuPopupClose(342);
 }
+
+#ifdef POKETAMA_LOCAL_PLAY
+// ---- mode local ---- (zones tactiles : LOCAL_* dans TamaPoke.ino)
+static void localRow(int y, uint8_t icon, uint16_t c, const char *label, const char *sub) {
+  cardPanel(72, y, 322, LOCAL_ROW_H, c);
+  cardBadge(82, y + 8, 46, icon, c);
+  cardText(label, 142, y + 13, 2, uiInk());
+  cardText(sub, 142, y + 38, 1, cardSub());
+  for (int i = 0; i < 3; i++) gfx->drawLine(366 + i, y + 22, 375 + i, y + 31, c), gfx->drawLine(375 + i, y + 31, 366 + i, y + 40, c);
+}
+void renderLocalMenu() {
+  menuPopup(88, 278, tr6("MODO LOCAL","LOCAL MODE","MODE LOCAL","LOKALMODUS","MODO LOCALE","MODO LOCAL"), IT_GLOBE);
+  localRow(LOCAL_TRADE_Y, IC_BALL, C565(0x34,0x78,0xc4), tr6("INTERCAMBIO","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA"),
+           tr6("Cambia un Pokemon","Swap a Pokemon","Echange un Pokemon","Tausche ein Pokemon","Scambia un Pokemon","Troque um Pokemon"));
+  localRow(LOCAL_DUEL_Y, IC_FIST, C565(0xe0,0x50,0x3c), tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"),
+           tr6("Desafia a un amigo","Challenge a friend","Defie un ami","Fordere Freunde heraus","Sfida un amico","Desafie um amigo"));
+  menuPopupClose(LOCAL_CLOSE_Y);
+}
+// Salon : les PokeTama trouvees autour, celle choisie est cochee.
+static void localPeer(int y, const char *name, bool chosen) {
+  const uint16_t c = chosen ? C565(0x34,0x96,0x58) : *name ? C565(0x34,0x78,0xc4) : cardTrack();
+  cardPanel(72, y, 322, LOCAL_PEER_H, c);
+  if (!*name) return;
+  if (chosen) gfx->drawRoundRect(73, y + 1, 320, LOCAL_PEER_H - 2, 13, c);
+  cardBadge(80, y + 7, 36, chosen ? IC_CHECK : IC_BALL, c);
+  const uint8_t s = cardFit(name, 252, 2);
+  cardText(name, 128, y + LOCAL_PEER_H / 2 - 4 * s, s, uiInk());
+}
+void renderLocalLobby(bool trade, const char *first, const char *second, const char *selection) {
+  menuPopup(88, 278, trade ? tr6("INTERCAMBIO","TRADE","ECHANGE","TAUSCH","SCAMBIO","TROCA") : tr6("COMBATE","BATTLE","COMBAT","KAMPF","LOTTA","BATALHA"),
+            trade ? IT_GLOBE : IT_GLOVE);
+  cardTextC(*first ? tr6("Elige a tu amigo","Choose your friend","Choisis ton ami","Waehle deinen Freund","Scegli il tuo amico","Escolha seu amigo")
+                   : tr6("Buscando...","Searching...","Recherche...","Suche...","Ricerca...","Procurando..."), CX, 150, 2, uiInk());
+  const bool one = *first && !strcmp(selection, first), two = *second && !strcmp(selection, second);
+  localPeer(LOCAL_PEER_Y1, first, one);
+  localPeer(LOCAL_PEER_Y2, second, two);
+  battleKey(LOCAL_BACK_X, LOCAL_KEYS_Y, LOCAL_KEY_W, 46, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+  battleKey(LOCAL_OK_X, LOCAL_KEYS_Y, LOCAL_KEY_W, 46, tr6("CONFIRMAR","CONFIRM","CONFIRMER","OKAY","CONFERMA","CONFIRMAR"),
+            one || two ? C565(0x34,0x96,0x58) : darkMode ? C565(0x34,0x3e,0x56) : C565(0xa8,0xa8,0xae));
+}
+#endif
 
 // ---- Boite ----
 // Onglets TOUS / FAVORI 1 / FAVORI 2 / SHINY ; l'ordre suit boxFavoriteView.
