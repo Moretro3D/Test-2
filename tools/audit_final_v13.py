@@ -113,7 +113,7 @@ ok(all(name in audio_h for name in ("SFX_NEED_SLEEP", "SFX_NEED_HUNGER", "SFX_NE
 ok("void drawBiomeCanvasBackground(uint8_t biome)" in ino and
    '#include "radar_forest.h"' in ino and "sceneArt(SceneBiome,index)" in ino and
    "radarRadius[4]={32,58,87,116}" in ino and
-   "drawBiomeCanvasBackground(biomeSelected);" in ino and
+   "drawBiomeMap(biomeSelected);" in ino and "drawBiomeSearchLabels(biomeSearchText()" in ino and
    "if (biomeSelected<6) drawBattleBackgroundBiome" not in ino,
    "radar de recherche sur les sept pixel arts de biomes sans ancien fond")
 ok("drawBiomeCanvasBackground(biome);" in ino and
@@ -586,25 +586,23 @@ ok("pickWildSpeciesForBiome" in battle and
    "testBiomeSelectionAlwaysMatchesChosenBiome" in (ROOT/"tests/battle_tests.cpp").read_text(encoding="utf-8"),
    "tirage sauvage filtre et teste sur six habitats plus le biome Ciel reserve au type Vol")
 ok("biomeSelectOpen" in ino and "renderBiomeSelection" in ino and
-   "drawBiomeCanvasBackground(biomeSelected)" in ino and
+   "drawBiomeMap(biomeSelected)" in ino and
    "battleEnvironmentBiome" in ino and
    "biomeSearchUntil=millis()+2400UL" in ino and
    "startBattleWith(foundDex, foundLevel, -1)" in ino,
    "selection de biome et exploration animee avant revelation")
-ok("void biomeBubblePosition" in ino and
-   "gfx->fillCircle(cx,cy,44,colors[biome])" in ino and
-   "dx*dx+dy*dy>58L*58L" in ino and
+ok("void biomeZoneCenter" in ino and
+   "drawBiomeLabel(biome,battleBiomeName(biome),LX[biome],LY[biome]);" in ino and
+   "if(d<nearest) { nearest=d; biome=i; }" in ino and (ROOT/"biome_maps.h").exists() and
    "UI_BLACK" not in ino,
-   "sept petites bulles de biome avec zones tactiles circulaires")
+   "carte de region a sept zones tactiles sans chevauchement")
 thumb=(ROOT/"biome_thumbnails.h").read_text(encoding="utf-8")
-ok("sceneArt(SceneThumbs,0)" in ino and
-   "#define BIOME_THUMB_W 88" in thumb and "#define BIOME_THUMB_H 88" in thumb and
-   "drawBiomeIcon(biome,cx,cy);" in ino and
+ok(   "#define BIOME_THUMB_W 88" in thumb and "#define BIOME_THUMB_H 88" in thumb and
    all(f"BIOME_{name}_PIXELS" in thumb for name in
        ("PRAIRIE","PLAGE","FORET","VOLCAN","MONTAGNE","NEIGE","CIEL")) and
    all((ROOT/"assets/biome_thumbnails_canva"/f"{name}.png").exists() for name in
        ("prairie","plage","foret","volcan","montagne","neige","ciel")),
-   "sept images Canva etirees bord a bord dans leurs bulles")
+   "sources des sept vignettes de biome conservees")
 music=ROOT/"tools/sdcard/music"
 for filename in ("morning.wav", "lofi.wav", "night.wav"):
     with wave.open(str(music/filename), "rb") as wav:

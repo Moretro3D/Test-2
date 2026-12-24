@@ -70,6 +70,11 @@ void drawDuelStatus(const char *status, DuelMood mood);
 void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals);
 void drawDuelEnd(bool won, const char *beaten);
 void drawDuelWait(bool confirm, bool confirmed);
+void drawBiomeLabel(uint8_t biome, const char *name, int cx, int cy);
+void drawBiomeMap(uint8_t biome);
+void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, bool found);
+void drawBiomePage(const char *title);
+void drawBiomeBack();
 void drawFeedMenu();
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette);
 void drawMapSized(const char *const *map, int n, int cx, int cy, int target, bool silhouette);
@@ -4394,53 +4399,32 @@ const char *battleBiomeName(uint8_t biome) {
   return L[gLang<LANG_COUNT?gLang:LANG_EN][biome<7?biome:0];
 }
 
-void biomeBubblePosition(uint8_t biome,int &cx,int &cy) {
-  static const int16_t X[7]={112,233,354,72,179,287,394};
-  static const int16_t Y[7]={126,126,126,252,252,252,252};
+// Centre tactile de chaque zone sur la carte de la region.
+void biomeZoneCenter(uint8_t biome,int &x,int &y) {
+  static const int16_t X[7]={163,318,93,358,233,160,323};
+  static const int16_t Y[7]={338,338,233,238,218,148,118};
   uint8_t i=biome<7?biome:0;
-  cx=X[i]; cy=Y[i];
+  x=X[i]; y=Y[i];
 }
 
-void drawBiomeIcon(uint8_t biome,int cx,int cy) {
-  uint8_t index=biome<7?biome:0;
-  constexpr int BIOME_THUMB_W=88, BIOME_THUMB_H=88, BIOME_THUMB_COLORS=31, BIOME_THUMB_TRANSPARENT=255;
-  const SceneArt art=sceneArt(SceneThumbs,0);
-  if(art.size!=7UL*BIOME_THUMB_W*BIOME_THUMB_H || art.colors!=7*BIOME_THUMB_COLORS) {
-    static const uint16_t plain[7]={C565(0x6c,0xb8,0x48),C565(0x3a,0x8f,0xd0),C565(0x3f,0x8a,0x3c),C565(0xb0,0x40,0x30),
-                                    C565(0x9a,0x86,0x6c),C565(0xe4,0xee,0xf6),C565(0x86,0xc8,0xf0)};
-    gfx->fillCircle(cx,cy,40,plain[index]);
-    return;
-  }
-  const uint8_t *pixels=art.data+uint32_t(index)*BIOME_THUMB_W*BIOME_THUMB_H;
-  const uint16_t *palette=art.pal+index*BIOME_THUMB_COLORS;
-  int left=cx-BIOME_THUMB_W/2;
-  int top=cy-BIOME_THUMB_H/2;
-  for(int y=0;y<BIOME_THUMB_H;y++) {
-    int x=0;
-    while(x<BIOME_THUMB_W) {
-      uint8_t color=pgm_read_byte(&pixels[(uint16_t)y*BIOME_THUMB_W+x]);
-      int start=x++;
-      while(x<BIOME_THUMB_W && pgm_read_byte(&pixels[(uint16_t)y*BIOME_THUMB_W+x])==color) x++;
-      if(color!=BIOME_THUMB_TRANSPARENT)
-        gfx->fillRect(left+start,top+y,x-start,1,pgm_read_word(&palette[color]));
+static uint32_t biomeRuns(uint8_t index,const uint16_t *&runs,const uint16_t *&palette) {
+  // La foret est dans le firmware ; elle remplace aussi un decor absent.
+  runs=RADAR_FORET_RUNS; palette=RADAR_FORET_PALETTE;
+  if(index!=2) {
+    const SceneArt art=sceneArt(SceneBiome,index);
+    if(art && art.colors==RADAR_BIOME_COLORS) {
+      runs=reinterpret_cast<const uint16_t*>(art.data); palette=art.pal; return art.size/2;
     }
   }
+  return sizeof(RADAR_FORET_RUNS)/2;
 }
 
 void drawBiomeCanvasBackground(uint8_t biome) {
   // Sept decors originaux, composes specialement pour le cadran rond. Chaque
   // ressource 233x233 est affichee en pixel-perfect x2 sur les 466x466 pixels.
   // Aucune petite vignette n'est etiree et aucun ancien sol n'est superpose.
-  uint8_t index=biome<7?biome:0;
-  // La foret est dans le firmware ; elle remplace aussi un decor absent.
-  const uint16_t *runs=RADAR_FORET_RUNS, *palette=RADAR_FORET_PALETTE;
-  uint32_t runCount=sizeof(RADAR_FORET_RUNS)/2;
-  if(index!=2) {
-    const SceneArt art=sceneArt(SceneBiome,index);
-    if(art && art.colors==RADAR_BIOME_COLORS) {
-      runs=reinterpret_cast<const uint16_t*>(art.data); palette=art.pal; runCount=art.size/2;
-    }
-  }
+  const uint16_t *runs,*palette;
+  const uint32_t runCount=biomeRuns(biome<7?biome:0,runs,palette);
   uint16_t x=0,y=0;
   for(uint32_t i=0;i<runCount && y<RADAR_BIOME_H;i++) {
     uint16_t packed=pgm_read_word(&runs[i]);
@@ -4455,75 +4439,45 @@ void drawBiomeCanvasBackground(uint8_t biome) {
 void renderBiomeSelection() {
   biomeDirty=false;
   if (biomeSearchUntil) {
-    drawBiomeCanvasBackground(biomeSelected);
-    gfx->fillRoundRect(76,24,314,58,18,C565(0x12,0x20,0x35));
-    gfx->drawRoundRect(76,24,314,58,18,C565(0x61,0xda,0xf2));
-    gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
-    const char *search=biomeSearchText();
-    gfx->setCursor(CX-(int)strlen(search)*6,46); gfx->print(search);
+    drawBiomeMap(biomeSelected);
     uint8_t pulse=(millis()/260)%4;
     static constexpr int16_t radarRadius[4]={32,58,87,116};
     constexpr int16_t radarSpan=radarRadius[3];
     for(uint8_t i=0;i<4;i++) {
       gfx->drawCircle(CX,CY,radarRadius[i]+1,C565(0x08,0x12,0x20));
       gfx->drawCircle(CX,CY,radarRadius[i],(i==pulse)?UI_WHITE:C565(0x61,0xda,0xf2));
+      if(i==pulse) { gfx->drawCircle(CX,CY,radarRadius[i]-1,UI_WHITE); gfx->drawCircle(CX,CY,radarRadius[i]-2,UI_WHITE); }
     }
     gfx->drawFastHLine(CX-radarSpan,CY+1,radarSpan*2,C565(0x08,0x12,0x20));
     gfx->drawFastVLine(CX+1,CY-radarSpan,radarSpan*2,C565(0x08,0x12,0x20));
     gfx->drawFastHLine(CX-radarSpan,CY,radarSpan*2,C565(0x61,0xda,0xf2));
     gfx->drawFastVLine(CX,CY-radarSpan,radarSpan*2,C565(0x61,0xda,0xf2));
-    gfx->fillRoundRect(104,354,258,54,16,C565(0x12,0x20,0x35));
-    gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
-    const char *name=battleBiomeName(biomeSelected);
-    gfx->setCursor(CX-(int)strlen(name)*6,373); gfx->print(name);
+    drawBiomeSearchLabels(biomeSearchText(),battleBiomeName(biomeSelected),biomeSelected,(int32_t)(biomeSearchUntil-millis())<700);
     gfx->flush();
     return;
   }
-
-  gfx->fillScreen(C565(0x0a,0x12,0x22));
-  // Halo discret adapte a l'ecran rond : les choix restent lisibles sans
-  // recreer de grands cadres rectangulaires.
-  gfx->drawCircle(CX,CY,214,C565(0x18,0x2b,0x42));
-  gfx->drawCircle(CX,CY,213,C565(0x10,0x20,0x35));
-  gfx->setTextColor(UI_WHITE); gfx->setTextSize(2);
-  const char *title=biomeChooseTitle();
-  gfx->setCursor(CX-(int)strlen(title)*6,40); gfx->print(title);
-  const uint16_t colors[7]={C565(0x36,0x8e,0x45),C565(0x2f,0x83,0xc7),C565(0x20,0x69,0x3b),C565(0xb8,0x48,0x28),C565(0x70,0x69,0x62),C565(0x88,0xb8,0xd8),C565(0x4f,0x98,0xd8)};
+  drawBiomePage(biomeChooseTitle());
   for(uint8_t biome=0;biome<7;biome++) {
-    int cx,cy; biomeBubblePosition(biome,cx,cy);
-    uint16_t dark=lerp565(colors[biome],C565(0x00,0x00,0x00),5,16);
-    uint16_t light=lerp565(colors[biome],UI_WHITE,4,16);
-    // Ombre, double contour et reflet donnent une vraie petite bulle.
-    gfx->fillCircle(cx+3,cy+5,48,C565(0x04,0x09,0x12));
-    gfx->fillCircle(cx,cy,48,dark);
-    gfx->fillCircle(cx,cy,44,colors[biome]);
-    gfx->drawCircle(cx,cy,47,C565(0x80,0xd9,0xf0));
-    gfx->drawCircle(cx,cy,43,light);
-    gfx->drawArc(cx,cy,35,38,205,315,light);
-    drawBiomeIcon(biome,cx,cy);
-    const char *name=battleBiomeName(biome);
-    gfx->setTextColor(UI_WHITE); gfx->setTextSize(1);
-    int labelW=max(54,(int)strlen(name)*6+14);
-    gfx->fillRoundRect(cx-labelW/2,cy+29,labelW,21,10,C565(0x0d,0x18,0x29));
-    gfx->drawRoundRect(cx-labelW/2,cy+29,labelW,21,10,light);
-    gfx->setCursor(cx-(int)strlen(name)*3,cy+36); gfx->print(name);
+    static const int16_t LX[7]={148,316,90,358,234,158,322},LY[7]={344,376,252,290,268,184,162};
+    drawBiomeLabel(biome,battleBiomeName(biome),LX[biome],LY[biome]);
   }
-  gfx->fillRoundRect(136,358,194,42,12,UI_TRACK);
-  gfx->setTextColor(uiContrastText(UI_TRACK)); gfx->setTextSize(2);
-  const char *back=T(S_LAN_BACK);
-  gfx->setCursor(CX-(int)strlen(back)*6,372); gfx->print(back);
+  drawBiomeBack();
   gfx->flush();
 }
 
 void biomeTap(int16_t x,int16_t y) {
   if (!biomeSelectOpen || biomeSearchUntil) return;
-  if (y>=352) {
+  if (y>=400) {
     biomeSelectOpen=false; biomeDirty=true; markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); return;
   }
-  for(uint8_t biome=0;biome<7;biome++) {
-    int bx,by; biomeBubblePosition(biome,bx,by);
-    int32_t dx=x-bx,dy=y-by;
-    if(dx*dx+dy*dy>58L*58L) continue;
+  // La zone la plus proche du doigt : aucun recouvrement possible.
+  int32_t nearest=90L*90L; uint8_t biome=7;
+  for(uint8_t i=0;i<7;i++) {
+    int bx,by; biomeZoneCenter(i,bx,by);
+    const int32_t dx=x-bx,dy=y-by,d=dx*dx+dy*dy;
+    if(d<nearest) { nearest=d; biome=i; }
+  }
+  if(biome<7) {
     biomeSelected=biome;
     biomeSearchDex=pickWildSpeciesForBiome(biome,(uint32_t)random(0x7FFFFFFF));
     biomeSearchLevel=wildLevelFor(pet.level(),(uint8_t)random(100));
