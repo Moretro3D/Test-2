@@ -1,6 +1,6 @@
 #pragma once
 #include "mini_inflate.h"
-#include "biome_maps.h"
+#include "region_map.h"
 // Habillage commun des pages de la fiche : bandeau a la couleur du Pokemon,
 // cartes avec ombre, badges d'icones et jauges. Chaque couleur a sa version
 // claire et sombre ; aucun texte d'information n'est plus petit que la taille 2
@@ -631,30 +631,51 @@ static uint16_t biomeTone(uint8_t biome) {
   return tone[biome < 7 ? biome : 0];
 }
 static bool isNightHour() { const int h = sceneHour(); return h < 6 || h >= 20; }
-// Cartes 233x233 affichees x2. La derniere ouverte reste decompressee en PSRAM :
-// l'ecran de recherche la redessine quatre fois par seconde.
-static void drawMap2x(uint8_t map) {
-  static uint8_t *view = nullptr; static int16_t loaded = -1;
-  if (!view) view = (uint8_t *)ps_malloc(233 * 233);
-  if (view && loaded != map) {
-    loaded = MiniInflate::inflate(BIOME_MAP_DATA + BIOME_MAP_PART[map][0], BIOME_MAP_PART[map][1], view, 233 * 233) ? map : -1;
+// Cartes 233x233 affichees x2, lues sur la microSD (scene_map_N.art) :
+// 0-6 recherche de jour, 7-13 de nuit, 14 region de jour, 15 de nuit, 16-22
+// combats de nuit. La derniere ouverte reste decompressee en PSRAM, car la
+// recherche et les combats la redessinent plusieurs fois par seconde.
+static constexpr uint8_t MAP_REGION = 14;
+static bool drawMap2x(uint8_t map) {
+  static uint8_t *view = nullptr; static int16_t loaded = -1; static uint16_t pal[64];
+  if (loaded != map) {
+    const SceneArt art = sceneArt(SceneMap, map);
+    const bool onCard = art && art.colors == 64;
+    if (!onCard && map != MAP_REGION) return false;
+    if (!view) view = (uint8_t *)ps_malloc(233 * 233);
+    if (!view) return false;
+    loaded = -1;
+    bool ok = onCard && MiniInflate::inflate(art.data, art.size, view, 233 * 233);
+    if (ok) memcpy(pal, art.pal, sizeof(pal));
+    else if (map == MAP_REGION) {
+      ok = MiniInflate::inflate(REGION_DATA, sizeof(REGION_DATA), view, 233 * 233);
+      memcpy(pal, REGION_PALETTE, sizeof(pal));
+    }
+    if (!ok) return false;
+    loaded = map;
   }
-  if (!view || loaded < 0) { gfx->fillScreen(uiBg()); return; }
-  const uint16_t *pal = BIOME_MAP_PALETTES[map];
   for (int y = 0; y < 233; y++) {
     const uint8_t *row = view + y * 233;
     for (int x = 0; x < 233;) {
       const uint8_t c = row[x]; const int from = x;
       while (x < 233 && row[x] == c) x++;
-      gfx->fillRect(from * 2, y * 2, (x - from) * 2, 2, pgm_read_word(&pal[c & 63]));
+      gfx->fillRect(from * 2, y * 2, (x - from) * 2, 2, pal[c & 63]);
     }
   }
+  return true;
 }
-// Decor du biome pendant la recherche, de jour ou de nuit selon l'heure du jeu.
-void drawBiomeMap(uint8_t biome) { drawMap2x((biome < 7 ? biome : 0) + (isNightHour() ? 7 : 0)); }
+// Decor du biome pendant la recherche, selon l'heure du jeu. Carte pas a jour :
+// le decor de jour, puis l'ancien paysage.
+void drawBiomeMap(uint8_t biome) {
+  const uint8_t b = biome < 7 ? biome : 0;
+  if (isNightHour() && drawMap2x(7 + b)) return;
+  if (!drawMap2x(b)) drawBiomeCanvasBackground(b);
+}
+// Decor de combat de nuit. De jour, renvoie false : le decor habituel est utilise.
+bool drawBattleNight(uint8_t biome) { return isNightHour() && drawMap2x(16 + (biome < 7 ? biome : 0)); }
 // Choix du biome : la carte de la region, elle aussi selon l'heure du jeu.
 void drawBiomePage(const char *title) {
-  drawMap2x(isNightHour() ? 15 : 14);
+  if (!(isNightHour() && drawMap2x(MAP_REGION + 1)) && !drawMap2x(MAP_REGION)) gfx->fillScreen(uiBg());
   cardTextC(title, CX + 1, 37, 2, C565(0x2c,0x18,0x18));
   cardTextC(title, CX - 1, 35, 2, C565(0xff,0xf4,0xd8));
 }
@@ -668,20 +689,6 @@ void drawBiomeLabel(uint8_t biome, const char *name, int cx, int cy) {
   cardText(name, x + 8, y + 5, 2, UI_WHITE);
 }
 void drawBiomeBack() { battleKey(165, 408, 136, 42, T(S_LAN_BACK), C565(0x66,0x70,0x88)); }
-// Types que l'on croise le plus dans chaque biome (compte sur les 386).
-static void biomeTypes(uint8_t biome, int y) {
-  static const uint8_t TYPES[7][2] = { { TYPE_NORMAL, TYPE_PSYCHIC }, { TYPE_WATER, TYPE_ROCK }, { TYPE_GRASS, TYPE_BUG }, { TYPE_FIRE, TYPE_FLYING },
-                                       { TYPE_GROUND, TYPE_ROCK }, { TYPE_ICE, TYPE_WATER }, { TYPE_FLYING, TYPE_NORMAL } };
-  for (int i = 0; i < 2; i++) {
-    const uint8_t type = TYPES[biome < 7 ? biome : 0][i];
-    const uint16_t c = battleTypeColor(type);
-    const int x = CX - 104 + i * 106;
-    gfx->fillRoundRect(x, y, 102, 24, 12, C565(0x18,0x1c,0x2c));
-    gfx->fillRoundRect(x + 2, y + 2, 98, 20, 10, c);
-    const char *n = battleTypeName(type);
-    cardTextC(n, x + 51, y + (cardFit(n, 90, 2) == 2 ? 5 : 9), cardFit(n, 90, 2), uiContrastText(c));
-  }
-}
 // Radar en forme de Ball : le bouton central hesite « ? » puis trouve « ! ».
 void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, bool found) {
   const uint16_t ink = C565(0x18,0x1c,0x2c);
@@ -694,7 +701,6 @@ void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, 
   cardTextC(found ? "!" : "?", CX + 3, CY - 17, 5, found ? UI_WHITE : ink);
   battleRibbon(found ? tr6("ENCONTRADO!","FOUND ONE!","TROUVE !","GEFUNDEN!","TROVATO!","ENCONTRADO!") : search, found ? C565(0xd8,0x40,0x3c) : C565(0x18,0x24,0x3e), biomeTone(biome), 40, 44);
   battleRibbon(name, biomeTone(biome), lerp565(biomeTone(biome), UI_WHITE, 6, 10), 364, 42);
-  biomeTypes(biome, 411);
 }
 
 // ---- accueil : les cinq boutons du bas et le choix de nourriture ----

@@ -337,10 +337,10 @@ def reduce64(im):
         p = np.array([[c >> 16, c >> 8 & 255, c & 255] for c in v], float); d = ((p[:, None]-p[None])**2*np.array([.6, 1., .4])).sum(-1); d *= np.minimum.outer(np.array(n, float), np.array(n, float))**.35; np.fill_diagonal(d, 1e18)
         i, j = np.unravel_index(d.argmin(), d.shape); i, j = (i, j) if n[i] < n[j] else (j, i); im = np.where(im == v[i], v[j], im); n[j] += n[i]; del v[i], n[i]
     return im
-def painted(name):
+def painted(name, kind='biome'):
     """Image carree d'assets/, ramenee a 233x233 et 60 couleurs, ou None si elle n'existe pas."""
     from PIL import Image, ImageFilter
-    p = Path(__file__).resolve().parents[2]/f'assets/biome-{name}.png'
+    p = Path(__file__).resolve().parents[2]/f'assets/{kind}-{name}.png'
     if not p.exists(): return None
     a = Image.open(p).convert('RGB')
     if a.width != N: a = a.resize((N, N), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1, 90, 0))
@@ -350,6 +350,9 @@ def scene(name, drawn):
     """Decor peint s'il est fourni, sinon la carte dessinee ici."""
     f = lambda: painted(name) or drawn()
     f.__name__ = name; return f
+def fight(name):
+    f = lambda: painted(name+'-nuit', 'combat')
+    f.__name__ = 'combat-'+name; return f
 def region(name, board):
     """Carte de region peinte (assets/biome-region-*.png) et panneau du titre."""
     m = painted(f'region-{name}')
@@ -361,7 +364,7 @@ def region(name, board):
 def region_jour(): return region('jour', ('4a2f2c', '80543c', 'ab7a50', 'e0b880'))
 def region_nuit(): return region('nuit', ('1c1420', '4c3238', '6e4a48', 'b08468'))
 DAYS = (prairie, plage, foret, volcan, montagne, neige, ciel)
-MAPS = [scene(f.__name__, f) for f in DAYS]+[scene(f.__name__+'-nuit', lambda: None) for f in DAYS]+[region_jour, region_nuit]
+MAPS = [scene(f.__name__, f) for f in DAYS]+[scene(f.__name__+'-nuit', lambda: None) for f in DAYS]+[region_jour, region_nuit]+[fight(f.__name__) for f in DAYS]
 if __name__ == '__main__':
     import zlib
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]/'biome_maps.h'
@@ -371,7 +374,7 @@ if __name__ == '__main__':
         m = f()
         if m is None:      # nuit pas encore peinte : on montre le jour
             pals.append(pals[k-7]); start.append(start[k-7]); print(f.__name__, '= jour'); continue
-        im = m.im; im[hid] = im[4, 116] if k >= 14 else im[116, 116]; im = reduce64(im)
+        im = m.im; im[hid] = im[4, 116] if k in (14, 15) else im[116, 116]; im = reduce64(im)
         v, n = np.unique(im, return_counts=True); v = v.tolist(); v.sort(key=lambda c: (c >> 16)*3+(c >> 8 & 255)*6+(c & 255)); ix = {c: i for i, c in enumerate(v)}
         q = np.vectorize(ix.get)(im).astype(np.uint8).tobytes(); best = None
         for s in (0, 1, 2, 4):
@@ -381,6 +384,6 @@ if __name__ == '__main__':
         pals.append([r565(c) for c in v]+[0]*(64-len(v))); start.append((len(data), len(best))); data += best; prev.append(im); print(f.__name__, len(v), 'couleurs', len(best), 'octets')
     lines = lambda v, w, n: ',\n  '.join(','.join(w % x for x in v[k:k+n]) for k in range(0, len(v), n))
     out.write_text('#pragma once\n// Genere par tools/biome_page/make_biome_maps.py : ne pas modifier a la main.\n'
-        '// 0-6 biomes de jour, 7-13 de nuit, 14 region de jour, 15 region de nuit.\n'
+        '// 0-6 biomes de jour, 7-13 de nuit, 14 region de jour, 15 region de nuit, 16-22 combats de nuit.\n'
         f'static const uint32_t BIOME_MAP_PART[{len(MAPS)}][2] = {{ {", ".join("{%d,%d}" % s for s in start)} }};\nstatic const uint16_t BIOME_MAP_PALETTES[{len(MAPS)}][64] PROGMEM = {{\n'+',\n'.join('  { '+','.join(f'0x{x:04X}' for x in p)+' }' for p in pals)+'\n};\n'
         f'static const uint8_t BIOME_MAP_DATA[{len(data)}] PROGMEM = {{\n  {lines(data, "%d", 40)}\n}};\n'); print('total', len(data))

@@ -662,7 +662,7 @@ ok(all(f'(\"{name}\",' in ground_generator for name in
    len((ROOT/"assets/battle-ground-map-386.csv").read_text(encoding="utf-8").splitlines())==387,
    "sept sols semantiques et affectation des 386 Pokemon audites")
 ok(not any(f'#include "{h}.h"' in ino for h in ("radar_biomes","battle_bases","box_backgrounds","home_gym_sprite",
-       "home_habitat_sprites","biome_thumbnails","local_duel_fallback")),
+       "home_habitat_sprites","biome_thumbnails","local_duel_fallback","biome_maps")),
    "grands decors hors du firmware, lus sur la microSD")
 ok('#include "radar_forest.h"' in ino and
    "drawBiomeCanvasBackground(biome);" in ino and

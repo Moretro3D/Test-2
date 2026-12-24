@@ -46,7 +46,26 @@ def scenes():
     for i in range(7):
         for side, code in (("foe", "E"), ("own", "P")):
             result[f"scene_{side}_{i}"] = bases[f"BATTLE_BASE_{code}_{i}_PAL"][0], bases[f"BATTLE_BASE_{code}_{i}_RLE"][1]
+    result.update(maps())
     return result
+
+
+def maps():
+    """Carte de region, recherche et combats de nuit : pixels compresses (mini_inflate.h)."""
+    text = (ROOT / "biome_maps.h").read_text(encoding="utf-8")
+    part = [tuple(map(int, p)) for p in re.findall(r"\{(\d+),(\d+)\}", text.split("BIOME_MAP_PART", 1)[1].split(";", 1)[0])]
+    found = arrays("biome_maps.h")
+    colors, data = found["BIOME_MAP_PALETTES"][0], found["BIOME_MAP_DATA"][1]
+    return {f"scene_map_{i}": (colors[i * 64:i * 64 + 64], data[at:at + size]) for i, (at, size) in enumerate(part)}
+
+
+def region_header():
+    """L'ile de jour reste dans le firmware : la page marche meme sans microSD a jour."""
+    colors, data = maps()["scene_map_14"]
+    rows = lambda v: ",\n  ".join(",".join(map(str, v[i:i + 40])) for i in range(0, len(v), 40))
+    return ("#pragma once\n#include <Arduino.h>\n// Genere par tools/pack_scene_art.py depuis biome_maps.h.\n"
+            f"static const uint16_t REGION_PALETTE[64] PROGMEM = {{\n  {rows(colors)}\n}};\n"
+            f"static const uint8_t REGION_DATA[{len(data)}] PROGMEM = {{\n  {rows(data)}\n}};\n")
 
 
 def encode(palette, data):
@@ -69,6 +88,7 @@ def main():
         (OUT / f"{name}.art").write_bytes(blob)
         total += len(blob)
     (ROOT / "radar_forest.h").write_text(forest_header(), encoding="utf-8")
+    (ROOT / "region_map.h").write_text(region_header(), encoding="utf-8")
     print(f"Decors microSD : {len(scenes())} fichiers, {total / 1024:.0f} Ko sortis du firmware")
 
 

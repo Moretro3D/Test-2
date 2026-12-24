@@ -162,7 +162,7 @@ static bool validBackgroundName(const String &name) {
     }
   }
   static const struct { const char *kind; int count; } scenes[] = {
-    {"biome",7}, {"habitat",6}, {"box",16}, {"thumbs",1}, {"gym",1}, {"foe",7}, {"own",7}};
+    {"biome",7}, {"habitat",6}, {"box",16}, {"thumbs",1}, {"gym",1}, {"foe",7}, {"own",7}, {"map",23}};
   for (const auto &scene : scenes) for (int i=0; i<scene.count; i++) {
     char filename[32];
     snprintf(filename,sizeof(filename),"scene_%s_%d.art",scene.kind,i);

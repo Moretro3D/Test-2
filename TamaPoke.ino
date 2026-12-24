@@ -72,6 +72,7 @@ void drawDuelEnd(bool won, const char *beaten);
 void drawDuelWait(bool confirm, bool confirmed);
 void drawBiomeLabel(uint8_t biome, const char *name, int cx, int cy);
 void drawBiomeMap(uint8_t biome);
+bool drawBattleNight(uint8_t biome);
 void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, bool found);
 void drawBiomePage(const char *title);
 void drawBiomeBack();
@@ -4794,7 +4795,7 @@ void renderBattle() {
   uint8_t biome=battleEnvironmentBiome>=0?(uint8_t)battleEnvironmentBiome:(mine.biome<6?mine.biome:0);
   // Le combat conserve exactement le decor plein cadran choisi au radar.
   // Les plateformes, sprites et barres de PV sont dessines ensuite par-dessus.
-  drawBiomeCanvasBackground(biome);
+  if(!drawBattleNight(biome)) drawBiomeCanvasBackground(biome);
   drawBattleBaseFor(battleGroundStyleForDex(battleDex),true);
   drawBattleBaseFor(battleGroundStyleForDex(playerDex),false);
 
