@@ -890,9 +890,9 @@ uint8_t Pet::catchChanceForWild(int16_t wildDex, uint8_t wildLevel, uint8_t petL
   if (wildDex < 1 || wildDex > DEX_COUNT) return 0;
   const DexEntry &wild = DEX_TBL[wildDex];
   const bool legendary = wild.rarity == R_LEGENDARIO;
-  // Poke Ball : 25 % commun, 15 % rare, 10 % legendaire. Super x2, Hyper x3,
+  // Poke Ball : 45 % commun, 25 % rare, 10 % legendaire. Super x2, Hyper x3,
   // Master 100 % (boostedCatchChance). Le reste ne joue que sur quelques points.
-  const int base = legendary ? 10 : (wild.rarity == R_RARO ? 15 : 25);
+  const int base = legendary ? 10 : (wild.rarity == R_RARO ? 25 : 45);
   int chance = base;
   const int levelGap = (int)wildLevel - (int)(petLevel ? petLevel : 1);
   if (levelGap > 0) chance -= min(levelGap / 2, 8);
