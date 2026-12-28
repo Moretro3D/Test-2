@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PokeTama</title><meta name="robots" content="noindex"><meta name="theme-color" content="#000000">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;overscroll-behavior:none;font:16px/1.4 system-ui,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+#scene{--s:min(150vw,116vh);--s:min(150vw,116dvh);position:fixed;left:50%;top:50%;width:var(--s);height:var(--s);transform:translate(-50%,-50%) scale(.78);transition:transform 1.25s cubic-bezier(.65,0,.35,1)}
+#scene.on{transform:translate(-50%,-50%) scale(1)}
+#vue{position:absolute;inset:0;width:100%;height:100%;display:block}
+#verre{position:absolute;left:50%;top:50%;width:58.6%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:#000;opacity:0;pointer-events:none;transition:opacity .25s}
+#verre.on{opacity:1;pointer-events:auto}
+#ecran{position:absolute;left:3%;top:3%;width:94%;height:94%;border-radius:50%;display:block;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:opacity .3s}
+#attente{position:absolute;left:32%;top:32%;width:36%;height:36%;transform:rotate(-90deg);opacity:0;transition:opacity .2s;pointer-events:none}#attente.on{opacity:1}
+#attente circle{fill:none;stroke-width:5}#attente .f{stroke:#2a2a2e}#attente .p{stroke:#e0121f;stroke-linecap:round}
+#dit{position:absolute;inset:0;display:none;place-content:center;text-align:center;padding:16%;font-weight:600}
+#marche{position:absolute;left:12%;top:18%;width:76%;height:68%;border:0;border-radius:50%;background:none;cursor:pointer;padding:0}
+#marche:focus{outline:none}#marche:focus-visible{outline:3px solid #7fb4ff;outline-offset:6px}
+#lueur{position:absolute;left:50%;top:59.4%;width:20%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(circle,#ff5a5a 0 34%,transparent 62%);mix-blend-mode:multiply;animation:bat 2.4s ease-in-out infinite}
+@keyframes bat{0%,100%{opacity:0}50%{opacity:.9}}
+.on #lueur,.on #marche{display:none}
+#bas{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:6px;opacity:0;pointer-events:none;transition:opacity .5s}
+#bas.on{opacity:1;pointer-events:auto}
+#bas button{min-height:44px;padding:0 14px;border:0;border-radius:22px;background:rgba(0,0,0,.72);color:#c9c9cf;font-family:inherit;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+#bas button:hover{color:#fff}#bas button:focus-visible{outline:2px solid #7fb4ff}
+@media (prefers-reduced-motion:reduce){#scene,#verre,#ecran,#bas{transition:none}#lueur{animation:none;opacity:.6}}
+</style></head><body>
+<div id="scene"><canvas id="vue" width="1000" height="1000" aria-hidden="true"></canvas><div id="lueur"></div>
+<button id="marche" aria-label="Allumer la PokeTama"></button>
+<div id="verre"><canvas id="ecran" width="466" height="466" aria-label="Écran tactile de la PokeTama"></canvas>
+<svg id="attente" viewBox="0 0 100 100" aria-hidden="true"><circle class="f" cx="50" cy="50" r="44"/><circle class="p" id="arc" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="0 100"/></svg><div id="dit" role="alert"></div></div></div>
+<div id="bas"><button id="off">Éteindre</button><button id="son">Couper le son</button><button id="neuf">Nouvelle partie</button></div>
+<script>
+{
+const N=28, TAILLE={"ball.wasm":4938068,"sd.bin":6587346}, SFX=[[[1175,52,1175,88,0]],[[523,42,523,64,2],[0,12,0,0,0],[659,50,659,70,2]],[[760,65,1080,92,1],[1397,55,1397,86,0]],[[1047,70,1047,56,2],[0,18,0,0,0]],[[523,70,523,60,1],[659,70,659,64,1],[784,95,784,68,1],[880,190,1320,72,1]],[[392,100,560,58,1],[523,100,740,62,1],[659,110,960,66,1],[880,210,1480,76,2]],[[784,60,784,66,1],[0,22,0,0,0],[1047,68,1047,72,1],[0,20,0,0,0],[1175,210,1568,78,1]],[[330,120,230,70,0],[220,150,160,64,0]],[[784,130,784,58,2],[659,140,659,55,2],[523,260,392,54,2]],[[784,65,784,64,1],[1047,80,1047,70,1],[1319,130,1319,70,2]],[[659,58,659,66,1],[784,58,784,68,1],[988,80,988,72,1],[1175,170,1568,76,1]],[[392,140,330,66,2],[330,140,247,62,2],[196,220,196,56,2]],[[784,55,784,68,1],[988,65,988,72,1],[1175,180,1568,78,1]],[[0,55,0,50,3],[523,80,392,64,0],[0,16,0,0,0],[392,180,247,62,2]],[[1175,50,1175,68,1],[0,22,0,0,0],[1568,70,1568,74,1],[1760,95,1760,68,2]],[[0,35,0,36,3],[1568,42,1568,56,1],[1976,62,1976,60,1],[0,18,0,0,0],[1760,56,1760,54,1]],[[523,125,392,48,2],[330,170,330,42,2]],[[784,75,1175,62,1],[0,16,0,0,0],[1568,70,1568,74,0],[0,40,0,42,3]],[[988,56,988,84,1],[1319,62,1319,90,0]],[[659,58,659,72,1],[880,64,880,78,1],[1175,74,1175,82,0]],[[820,42,520,72,0]],[[0,55,0,56,3],[360,110,210,68,2]],[[1047,54,1047,68,0]],[[349,82,349,76,2]],[[523,82,523,76,1]],[[784,82,784,76,1]],[[1047,82,1047,76,0]],[[980,42,1320,90,1],[1760,38,1760,82,0]],[[0,36,0,46,3],[330,74,700,92,0],[880,52,880,86,0]],[[300,70,190,82,0],[0,38,0,44,3]],[[988,48,988,82,1],[1319,54,1319,90,1],[1760,64,1760,86,0]],[[420,70,420,58,2],[360,90,360,50,2]],[[1047,46,1568,88,1],[1760,42,1760,78,1]],[[0,42,0,52,3],[300,95,180,70,2]],[[740,70,740,74,0],[0,38,0,0,0],[740,70,740,74,0]],[[523,52,523,64,1],[659,62,659,70,1],[784,115,1047,72,1]],[[784,55,784,70,1],[1047,58,1047,76,1],[1319,65,1319,78,1],[1568,130,1568,72,2]],[[988,55,988,66,2],[1319,70,1319,74,1],[1568,115,1976,76,1]],[[659,48,659,62,2],[784,95,1175,70,1]],[[659,150,659,48,2],[0,35,0,0,0],[523,180,523,44,2],[0,45,0,0,0],[392,260,392,38,2]],[[180,190,115,54,2],[0,45,0,24,3],[0,55,0,0,0],[155,240,95,50,2]],[[0,42,0,28,3],[988,55,988,48,1],[0,24,0,0,0],[1319,62,1319,54,1],[0,22,0,0,0],[1760,75,1760,58,1]],[[1480,16,1480,70,0],[0,22,0,44,3],[430,85,1320,74,1],[1320,70,2093,66,1],[2637,130,2637,52,2]]];
+const $=i=>document.getElementById(i), vue=$('vue').getContext('2d'), cv=$('ecran'), cx=cv.getContext('2d',{alpha:false}), img=cx.createImageData(466,466), CLE='poketama-ball-v1';
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches, dodo=ms=>new Promise(r=>setTimeout(r,ms));
+let sim=null, mem=null, avant=0, vu=-1, file=[], son=null, sonOn=true, marche=false, jeu=false, dernier='', sauveA=0, cacheA=0, recu=0;
+const lire=k=>{try{return localStorage.getItem(k)}catch{return null}}, ecrire=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+// ---- images de la Ball et moteur, charges des l'ouverture ----
+const vues=Array.from({length:N},(_,i)=>{const m=new Image();m.src='b'+String(i).padStart(2,'0')+'.webp';return m});
+const pose=i=>{const m=vues[i];if(m.complete&&m.naturalWidth)vue.drawImage(m,0,0,1000,1000)};
+vues[0].decode().then(()=>{if(!marche)pose(0)}).catch(()=>{});
+const total=TAILLE['ball.wasm']+TAILLE['sd.bin'];
+async function prendre(nom){
+  const r=await fetch(nom+'?v='+TAILLE[nom]);if(!r.ok)throw new Error(nom+' : '+r.status);
+  const out=new Uint8Array(TAILLE[nom]),rd=r.body.getReader();let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;out.set(value,n);n+=value.length;recu+=value.length;$('arc').setAttribute('stroke-dasharray',Math.min(100,recu/total*100)+' 100')}
+  return out.subarray(0,n);
+}
+let pret=null;
+const charger=()=>pret=pret||Promise.all([prendre('ball.wasm').then(b=>WebAssembly.compile(b)),prendre('sd.bin')]).catch(e=>{pret=null;recu=0;throw e});
+charger().catch(()=>{});
+const nul=()=>0;
+const wasi=new Proxy({
+  fd_write(fd,p,n,o){const v=new DataView(mem.buffer);let t=0;for(let i=0;i<n;i++)t+=v.getUint32(p+i*8+4,true);v.setUint32(o,t,true);return 0},
+  proc_exit(c){throw new Error('arrêt '+c)}
+},{get:(t,k)=>t[k]||nul});
+function jouer(id){
+  if(!sonOn||!son||!SFX[id]) return; let t=son.currentTime+.01; const vol=sim.sim_get(19)/100;
+  for(const [f,ms,to,v,w] of SFX[id]){const s=ms/1000;
+    if(v&&f){const o=son.createOscillator(),g=son.createGain();o.type=['square','triangle','sine'][w]||'sine';o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.linearRampToValueAtTime(to,t+s);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v/100*vol*(w?.35:.14),t+.004);g.gain.setValueAtTime(v/100*vol*(w?.35:.14),t+s*.7);g.gain.linearRampToValueAtTime(0,t+s);o.connect(g).connect(son.destination);o.start(t);o.stop(t+s)}
+    t+=s}
+}
+// ---- marche et arret ----
+async function tourner(sens){
+  if(calme){pose(sens>0?N-1:0);return}
+  await new Promise(fin=>{const t0=performance.now();const pas=t=>{const k=Math.min(1,Math.max(0,(t-t0)/1250));pose(Math.round((sens>0?k:1-k)*(N-1)));k<1?requestAnimationFrame(pas):fin()};requestAnimationFrame(pas)});
+}
+const montrer=()=>{img.data.set(new Uint8ClampedArray(mem.buffer,sim.sim_rgba(),466*466*4));cx.putImageData(img,0,0)};
+async function demarrer(){
+  const [mod,sd]=await charger();
+  const i=await WebAssembly.instantiate(mod,{wasi_snapshot_preview1:wasi}), e=i.exports;
+  if(!marche)return;
+  mem=e.memory;e._initialize();
+  const p=e.sim_alloc(sd.length);new Uint8Array(mem.buffer,p,sd.length).set(sd);
+  const garde=lire(CLE);
+  if(garde)try{const s=Uint8Array.from(atob(garde),c=>c.charCodeAt(0)),q=e.ball_buf(s.length);new Uint8Array(mem.buffer,q,s.length).set(s)}catch{}
+  const d=new Date(), heure=Math.floor((d.getTime()-d.getTimezoneOffset()*60000)/1000);
+  const n=e.ball_start(crypto.getRandomValues(new Uint32Array(1))[0],heure);
+  sim=e;file=[];vu=-1;$('attente').classList.remove('on');
+  // Le demarrage de l'appareil, a sa vraie vitesse.
+  let base=0;const t0=performance.now();
+  for(let k=0;k<n&&marche;k++){const at=e.ball_frame(k);if(!k)base=at;const reste=Math.min(1000,at-base-(performance.now()-t0));if(reste>0)await dodo(reste);if(!marche)return;montrer();cv.style.opacity=1}
+  if(!marche)return;
+  e.ball_ready();jeu=true;avant=performance.now();sauveA=avant;requestAnimationFrame(image);$('bas').classList.add('on');
+}
+async function allumer(){
+  if(marche)return;marche=true;
+  try{son=son||new AudioContext();son.resume()}catch{}
+  noir();$('dit').style.display='none';$('scene').classList.add('on');
+  await tourner(1);$('verre').classList.add('on');$('attente').classList.add('on');
+  try{await demarrer()}catch(e){panne(e)}
+}
+async function eteindre(){
+  if(!marche)return;garder(1);jeu=false;$('bas').classList.remove('on');cv.style.opacity=0;await dodo(320);
+  sim=null;$('dit').style.display='none';$('verre').classList.remove('on');$('attente').classList.remove('on');$('scene').classList.remove('on');await tourner(-1);marche=false;
+}
+function noir(){cx.fillStyle='#000';cx.fillRect(0,0,466,466);cv.style.opacity=0}
+function panne(e){console.error(e);jeu=false;sim=null;noir();$('attente').classList.remove('on');$('dit').textContent='Le jeu n\'a pas pu démarrer. Éteins la Ball puis rallume-la.';$('dit').style.display='grid';$('bas').classList.add('on')}
+function garder(maintenant){
+  if(!sim)return;
+  try{
+    const n=sim.ball_save(maintenant),b=new Uint8Array(mem.buffer,sim.ball_ptr(),n);let s='';for(let i=0;i<n;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));
+    s=btoa(s);if(s!==dernier){dernier=s;ecrire(CLE,s)}
+  }catch(e){console.error(e)}
+}
+function image(t){
+  if(!jeu)return;requestAnimationFrame(image);
+  let dt=Math.min(120,Math.max(0,t-avant));avant=t;
+  try{
+    for(let k=0;k<4&&file.length;k++){const [d,x,y]=file.shift();sim.sim_touch(d,x,y);sim.sim_loop(21);dt=Math.max(0,dt-21)}
+    sim.sim_loop(dt|0);
+    const s=sim.sim_get(18);if(s!==255)jouer(s);
+    if(sim.sim_get(16)){garder(0);jeu=false;noir();demarrer().catch(panne);return}
+    const f=sim.sim_get(17);if(f!==vu){vu=f;montrer()}
+    cv.style.opacity=sim.sim_get(14)?0:Math.min(1,.3+sim.sim_get(15)/160*.7);
+    if(t-sauveA>5000){sauveA=t;garder(1)}
+  }catch(e){panne(e)}
+}
+$('marche').onclick=allumer;$('off').onclick=eteindre;
+$('son').onclick=()=>{sonOn=!sonOn;$('son').textContent=sonOn?'Couper le son':'Remettre le son'};
+let sur=0;$('neuf').onclick=async()=>{const b=$('neuf');if(!sur){b.textContent='Tout effacer ?';sur=setTimeout(()=>{sur=0;b.textContent='Nouvelle partie'},3500);return}
+  clearTimeout(sur);sur=0;b.textContent='Nouvelle partie';jeu=false;sim=null;dernier='';ecrire(CLE,null);$('bas').classList.remove('on');$('dit').style.display='none';noir();await dodo(300);demarrer().catch(panne)};
+addEventListener('pagehide',()=>{if(jeu)garder(1)});
+// Page cachee : le temps passe quand meme pour le Pokemon.
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cacheA=Date.now();if(jeu)garder(1)}else if(jeu&&cacheA){const m=(Date.now()-cacheA)/60000|0;if(m>0)try{sim.sim_advance(Math.min(m,1440))}catch(e){panne(e)}cacheA=0}});
+let doigt=null;
+const pos=e=>{const r=cv.getBoundingClientRect();return [Math.max(0,Math.min(465,(e.clientX-r.left)/r.width*466|0)),Math.max(0,Math.min(465,(e.clientY-r.top)/r.height*466|0))]};
+cv.addEventListener('pointerdown',e=>{if(doigt!==null||!jeu)return;e.preventDefault();doigt=e.pointerId;try{cv.setPointerCapture(doigt)}catch{}file.push([1,...pos(e)])});
+cv.addEventListener('pointermove',e=>{if(e.pointerId!==doigt)return;const p=[1,...pos(e)];if(file.length>1&&file[file.length-1][0])file[file.length-1]=p;else file.push(p)});
+for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,e=>{if(e.pointerId!==doigt)return;doigt=null;file.push([0,...pos(e)])});
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(!D||!jeu)return;e.preventDefault();for(let i=0;i<=5;i++)file.push([1,233+D[0]*i*24,233+D[1]*i*24]);file.push([0,233+D[0]*120,233+D[1]*120])});
+}
+</script></body></html>
