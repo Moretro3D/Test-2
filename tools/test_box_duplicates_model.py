@@ -9,18 +9,19 @@ class Capture:
     shiny: bool = False
     sent: bool = False
     profile: bool = False
+    additional: bool = False
 
 def visible_extra(entry, index, captures, shiny_tab=False, caught=True,
                   legacy_sent=False, legacy_shiny=False):
     if entry.sent or entry.shiny != shiny_tab:
         return False
-    if entry.profile:
+    if entry.profile or entry.additional:
         return True
     if not caught:
         return False
     if legacy_sent or entry.shiny != legacy_shiny:
         return True
-    return any(c.dex == entry.dex and c.shiny == entry.shiny
+    return any(not c.additional and c.dex == entry.dex and c.shiny == entry.shiny
                for c in captures[:index])
 
 def count(captures, shiny_tab=False, caught=True, legacy_sent=False, legacy_shiny=False):
@@ -30,6 +31,10 @@ def count(captures, shiny_tab=False, caught=True, legacy_sent=False, legacy_shin
                         for i, c in enumerate(captures))
 
 class BoxTests(unittest.TestCase):
+    def test_new_duplicate_after_upgrade(self):
+        self.assertEqual(count([Capture(additional=True)]), 2)
+    def test_new_duplicate_with_modern_first(self):
+        self.assertEqual(count([Capture(), Capture(additional=True)]), 2)
     def test_two_new(self):
         self.assertEqual(count([Capture(), Capture()]), 2)
     def test_three_new(self):
