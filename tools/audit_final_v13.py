@@ -687,7 +687,7 @@ ok("battle.playerHp += turn.playerHeal;" in battle, "soin borné par PV max")
 
 # Legendary captures must remain difficult but never impossible.
 ok("const bool legendary = wild.rarity == R_LEGENDARIO" in pet and
-   "legendary ? 10 : (wild.rarity == R_RARO ? 15 : 25)" in pet and
+   "legendary ? 10 : (wild.rarity == R_RARO ? 25 : 45)" in pet and
    "legendary && chance > 14" in pet and
    "legendary ? 5 :" in pet and "chance*(ball+1U)" in pet and "value>95 ? 95" in pet and
    "wild.rarity == R_LEGENDARIO) return 0" not in pet,
