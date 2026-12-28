@@ -11,8 +11,8 @@ inline uint32_t checksum(const uint8_t *bytes) {
   for(unsigned i=0;i<12;i++) hash=(hash^bytes[i])*16777619u;
   return hash;
 }
-inline void encode(uint8_t (&bytes)[Size],uint64_t id,uint16_t dex,bool shiny) {
-  bytes[0]=1; bytes[1]=uint8_t(dex); bytes[2]=uint8_t(dex>>8); bytes[3]=shiny;
+inline void encode(uint8_t (&bytes)[Size],uint64_t id,uint16_t dex,bool shiny, bool additional=false) {
+  bytes[0]=additional?2:1; bytes[1]=uint8_t(dex); bytes[2]=uint8_t(dex>>8); bytes[3]=shiny;
   for(unsigned i=0;i<8;i++) bytes[4+i]=uint8_t(id>>(8*i));
   uint32_t sum=checksum(bytes);
   for(unsigned i=0;i<4;i++) bytes[12+i]=uint8_t(sum>>(8*i));
@@ -20,7 +20,7 @@ inline void encode(uint8_t (&bytes)[Size],uint64_t id,uint16_t dex,bool shiny) {
 inline bool decode(const uint8_t (&bytes)[Size],uint64_t &id,uint16_t &dex,bool &shiny) {
   uint32_t sum=checksum(bytes);
   for(unsigned i=0;i<4;i++) if(bytes[12+i]!=uint8_t(sum>>(8*i))) return false;
-  if(bytes[0]!=1 || bytes[3]>1) return false;
+  if((bytes[0]!=1 && bytes[0]!=2) || bytes[3]>1) return false;
   dex=uint16_t(bytes[1])|(uint16_t(bytes[2])<<8);
   shiny=bytes[3]!=0;
   id=0;
