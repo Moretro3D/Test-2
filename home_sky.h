@@ -60,7 +60,7 @@ static void drawSkyClouds(uint32_t now, uint16_t white, uint16_t shade, bool man
 // ---- decors scene_home_N.art : 233x156 affiches x2, couleur 0 = ciel ----
 static constexpr int HOME_W = 233, HOME_H = 156, HOME_ISLES = 56;
 static uint8_t *homeView = nullptr;
-static uint16_t homePal[256];
+static uint32_t homePair[256];                  // couleur doublee, en RAM interne
 static bool loadHomeScene(uint8_t biome, uint8_t phase) {
   static int16_t loaded = -1; static uint8_t tinted = 255; static uint32_t failedAt = 0;
   const uint8_t index = biome + (phase == 3 ? 7 : 0);
@@ -80,11 +80,13 @@ static bool loadHomeScene(uint8_t biome, uint8_t phase) {
     const uint16_t c = art.pal[i];
     int r = (c >> 11) << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3;
     if ((phase == 0 || phase == 2) && !(biome == 3 && r > 200 && b < 90)) { r = min(255, r * 98 / 100 + 9); g = g * 79 / 100; b = min(255, b * 76 / 100 + 10); }
-    homePal[i] = C565(r, g, b);
+    homePair[i] = C565(r, g, b) * 0x10001UL;
   }
   tinted = phase;
   return true;
 }
+#pragma GCC push_options
+#pragma GCC optimize("O2")
 // Copie des lignes [row, row+rows[ du decor, colonnes [from, to[, vers l'ecran.
 static void blitHome(int row, int rows, int from, int to, int top) {
   uint16_t *fb = gfx->getFramebuffer();
@@ -93,11 +95,10 @@ static void blitHome(int row, int rows, int from, int to, int top) {
     if (y < 0 || y > 464) continue;
     const uint8_t *src = homeView + (row + r) * HOME_W;
     uint16_t *a = fb + y * LCD_WIDTH;
-    for (int c = from; c < to; c++) if (src[c]) {
-      const uint16_t color = homePal[src[c]];
-      uint16_t *q = a + c * 2;
-      q[0] = q[1] = q[LCD_WIDTH] = q[LCD_WIDTH + 1] = color;
-    }
+    // Pixels doubles ecrits par paires de 32 bits (l'adresse est toujours alignee).
+    uint32_t *const p = reinterpret_cast<uint32_t *>(a), *const q = p + LCD_WIDTH / 2;
+    for (int c = from; c < to; c++) if (src[c]) p[c] = homePair[src[c]];
+    for (int c = from; c < to; c++) if (src[c]) q[c] = homePair[src[c]];
   }
 }
 static void drawVolcanoSmoke(uint32_t now, uint8_t phase) {
@@ -118,6 +119,7 @@ static void drawVolcanoSmoke(uint32_t now, uint8_t phase) {
     }
   }
 }
+#pragma GCC pop_options
 static void drawLakeGlints(uint32_t now, uint8_t phase) {
   static const uint8_t G[14][2] = { {38,122},{52,137},{61,118},{74,146},{80,128},{93,115},{101,150},{118,121},{137,149},{146,130},{158,117},{167,141},{181,125},{192,138} };
   const uint16_t c = phase == 3 ? C565(0x90,0xb0,0xf0) : phase == 1 ? C565(0xd8,0xf6,0xff) : C565(0xff,0xd0,0xa0);

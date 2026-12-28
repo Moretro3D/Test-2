@@ -66,11 +66,12 @@ ok("drawDailyGoalRow(136 + i * 69, i)" in ino and
    "cardGauge(108, y + 38, 294, 10, progress, target" in ino and
    "gfx->print(idx + 1)" not in ino,
    "page Quotidien corrigee sans numeros de cases et progression elargie")
-ok("if (gameOpen && gameMode == 5) return 58;" in ino and
+ok("if (gameOpen && gameMode == 5) return paced(40, 66);" in ino and "perfRenderLastMs + 18" in ino and
+   "FastCanvas *gfx" in ino and (ROOT/"fast_canvas.h").exists() and
    "runnerLastFrameAt = now;" in ino and
    "float step = elapsed / 16.0f;" in ino and
    "gfx->fillScreen" not in ino[ino.index("void renderRunnerGame()"):ino.index("void renderGame()")],
-   "course sans rafraichissements noirs, physique temporelle et DMA espace")
+   "course sans rafraichissements noirs, physique temporelle et envoi partiel cadence")
 ok("Btn buttons[5]" in ino and
    "drawHomeBattleIcon" not in ino and
    "{ IC_BERRY, IC_PAD, IC_MOON, IC_WATER, IC_BALL }" in ino and
@@ -85,7 +86,7 @@ ok("menuTileAt(x, y)" in ino and "case 5: startRunnerGame()" in ino and
    "gameNewHi = (gameScore > pet.gameHi)" in ino and
    "COURSE TERMINEE" in ino and "TOUCHE POUR FERMER" in ino and
    "GAME_GOLD" in ino and "pet.gameHi" in ino and
-   "gameOpen && gameMode == 5) return 58" in ino and
+   "gameOpen && gameMode == 5) return paced(40, 66)" in ino and
    "case IC_PAD: return IT_GAMEPAD;" in ino,
    "course premium sans ecran blanc, score et record persistants, decor enrichi et vraie manette pixel-art")
 audio_cpp = (ROOT/"audio.cpp").read_text(encoding="utf-8")

@@ -138,7 +138,7 @@ void renderCatchGame() {
     hitX = catchX; hitY = catchY; hitTime = now; hitGood = false;
     spawnCatchTarget();
   }
-  gamePetX += constrain((catchX - gamePetX) * 0.16f, -9.0f, 9.0f);
+  gamePetX += constrain((catchX - gamePetX) * 0.16f, -9.0f, 9.0f) * gameStep();
   drawGameScene();
   gamePet(catchX > gamePetX + 8 ? PMD_WALKR : catchX < gamePetX - 8 ? PMD_WALKL : PMD_IDLE, (int)gamePetX, 396, hitGood && hitTime && now - hitTime < 300 ? 16 : 0);
   gameHud(T(S_CATCH_TITLE), tone, gameScore, 3 - gameMisses, pet.catchHi);
@@ -365,7 +365,7 @@ void renderSack() {
     sackOverUntil = now + 3500;
     return;
   }
-  sackShake *= 0.84f;
+  sackShake *= powf(0.84f, gameStep());
   drawGameScene();
   const int off = (int)(sackShake * 1.6f * sinf(now * 0.05f)), x = 288 + off;
   const bool punch = sackShake > 7;

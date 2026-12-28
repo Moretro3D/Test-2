@@ -16,6 +16,7 @@
 #include "Arduino_GFX_Library.h"
 #include "TouchDrvCSTXXX.hpp"
 #include "pin_config.h"
+#include "fast_canvas.h"
 #include "species.h"
 #include "dex.h"
 #define SPRITE_AUDIT_BUILD 0
@@ -155,7 +156,7 @@ Arduino_DataBus *bus = new Arduino_ESP32QSPI(
 Arduino_CO5300 *panel = new Arduino_CO5300(
   bus, LCD_RESET, 0 /*rotation*/, LCD_WIDTH, LCD_HEIGHT, 6, 0, 0, 0);
 // Framebuffer completo en PSRAM: dibujamos todo y hacemos flush() (sin parpadeo)
-Arduino_Canvas *gfx = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, panel);
+FastCanvas *gfx = new FastCanvas(LCD_WIDTH, LCD_HEIGHT, panel);
 
 TouchDrvCST92xx touch;
 Pet pet;
@@ -578,6 +579,7 @@ static const int16_t STARTER_BALL_X[3] = { 104, 233, 362 };
 void renderStarterSelect();
 void renderGame();
 void renderSack();
+float gameStep();
 void drawWildPrompt();
 void drawMiniature(const uint8_t *b, int cx, int cy, int room, int maxZoom, bool sil, uint16_t shade = 0);
 void drawSideButtons();
@@ -600,6 +602,7 @@ void IRAM_ATTR touchIsr() { gTouchIrq = true; }
 uint32_t lastRender = 0;
 uint32_t lastLoopStart = 0;
 uint32_t perfRenderLastMs = 0, perfRenderMaxMs = 0;
+uint32_t perfShownMs = 0, perfShownFlush = 0, perfShownPart = 0;
 uint32_t perfLoopLastMs = 0, perfLoopMaxMs = 0;
 uint32_t perfRenderCount = 0, perfRenderSkipCount = 0;
 // proteccion del AMOLED: atenuado por inactividad
@@ -891,23 +894,20 @@ uint16_t renderIntervalMs() {
   if (screenOff) return 5000;
 
   if (battleOpen) return battleResolved ? 210 : 125;
-  // La course garde une physique calculee avec le temps reel, mais limite les
-  // transferts plein ecran. A 30 i/s, certaines revisions AMOLED recevaient le
-  // frame suivant avant la fin du DMA precedent et affichaient un bref ecran
-  // noir. 58 ms reste fluide visuellement et laisse une marge sure au panneau.
-  if (gameOpen && gameMode == 5) return 58;
-  if (gameOpen || sackOpen) return 78;
+  // L'envoi a l'ecran est synchrone et ne concerne que les zones modifiees
+  // (fast_canvas.h) : la cadence suit le temps reellement mesure, en gardant
+  // toujours 18 ms libres pour le tactile et le son.
+  auto paced = [](uint32_t target, uint32_t slowest) {
+    return (uint16_t)min(slowest, max(target, perfRenderLastMs + 18));
+  };
+  if (gameOpen && gameMode == 5) return paced(40, 66);
+  if (gameOpen || sackOpen) return paced(50, 86);
 
   // Pages statiques pilotées par Dirty : faible latence sans redraw permanent.
   if (galleryOpen || cardOpen || kbOpen || clockOpen || helpOpen || gameMenuOpen)
     return powerSave ? 400 : 135;
 
-  // Le framebuffer 466x466 est envoye en entier au panneau. A 68 ms, un
-  // nouveau flush pouvait commencer juste avant la fin du precedent pendant
-  // manger, laver ou une interaction tactile : certaines revisions AMOLED
-  // montraient alors une image noire tres breve. On conserve des animations
-  // fluides, mais avec une marge DMA sure entre deux images completes.
-  if (!powerSave) return 110;
+  if (!powerSave) return paced(66, 110);
   if (dimStage >= 2) return 650;
   if (dimStage >= 1) return 250;
   return 120;
@@ -1138,6 +1138,9 @@ void loop() {
     perfRenderLastMs = millis() - rt0;
     if (perfRenderLastMs > perfRenderMaxMs) perfRenderMaxMs = perfRenderLastMs;
     perfRenderCount++;
+    if (!helpOpen && !cardOpen && !gameMenuOpen && gfx->sentPixels) {   // lu dans l'aide, page TEST
+      perfShownMs = perfRenderLastMs; perfShownFlush = gfx->flushMs; perfShownPart = gfx->sentPixels / 2172;
+    }
   }
 
   maybeLightSleep(millis());
@@ -2241,9 +2244,11 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
   const uint8_t b=biome<7?biome:0;
   // Aucun ancien habitat n'est dessine ici : ni bande d'eau, ni arbres, ni
   // reliefs. Le ciel dynamique reste seul derriere les nouveaux sols pixel-art.
+  // Le nouveau decor cache tout sous l'horizon, a quelques feuillages pres.
+  gfx->fillRect(0,HORIZON,466,8,bot);
+  if (drawHomeScenery(b, phase, now)) return;
   gfx->fillRect(0,HORIZON,466,466-HORIZON,bot);
-
-  if (!drawHomeScenery(b, phase, now)) drawHomeHabitatGround(b);
+  drawHomeHabitatGround(b);
 }
 
 void drawStarterThumbCentered(const uint8_t *b, int16_t dex, int cx, int cy, int maxSize) {
@@ -2350,6 +2355,7 @@ void render() {
     const char *msg = (pet.ceremony == CER_FAREWELL) ? T(S_FAREWELL)
                       : (pet.ceremony == CER_RUNAWAY) ? T(S_RUNAWAY)
                                                       : T(S_GOODBYE);
+    gfx->fillRect(0, 312, 466, 154, gNight ? UI_BG_NIGHT : uiBg());
     drawHeader(dexName(pet.speciesId), d.accent, msg);
     drawCeremony();
     gfx->flush();
@@ -2857,16 +2863,26 @@ void typeTap(int16_t x, int16_t y) {
   }
 }
 
+// Duree de l'image, en images de reference de 80 ms : les jeux gardent la meme
+// vitesse quelle que soit la cadence d'affichage.
+float gameStep() {
+  static uint32_t last = 0;
+  const uint32_t now = millis(), dt = now - last;
+  last = now;
+  return dt > 400 ? 1.0f : constrain(dt / 80.0f, 0.1f, 1.6f);
+}
+
 void stepGame() {
+  const float k = gameStep();
   float grav = 1.14f + gameScore * 0.046f;
   if (gameScore >= 5) grav += 0.14f;
   if (gameScore >= 12) grav += 0.18f;
   if (grav > 2.10f) grav = 2.10f;
-  ballVX += sinf((millis() + gameScore * 97) * 0.018f) * 0.11f;
-  if (random(100) < 7) ballVX += ((int)random(7) - 3) * 0.22f;
-  ballVY += grav;
-  ballX += ballVX;
-  ballY += ballVY;
+  ballVX += sinf((millis() + gameScore * 97) * 0.018f) * 0.11f * k;
+  if (random(1000) < (int)(70 * k)) ballVX += ((int)random(7) - 3) * 0.22f;
+  ballVY += grav * k;
+  ballX += ballVX * k;
+  ballY += ballVY * k;
   // rebote en la pared circular
   float dx = ballX - CX, dy = ballY - CY;
   float d = sqrtf(dx * dx + dy * dy);
@@ -2898,7 +2914,7 @@ void stepGame() {
   float chase = (ballX - gamePetX) * 0.12f;
   if (chase > 7) chase = 7;
   if (chase < -7) chase = -7;
-  gamePetX += chase;
+  gamePetX += chase * k;
 }
 
 // ---------- saco de entrenamiento (entrena la fuerza) ----------

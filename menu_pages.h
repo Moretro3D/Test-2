@@ -673,7 +673,9 @@ void renderHelp() {
       const int y = 101 + i * 29;
       gfx->fillRoundRect(89, y, 288, 26, 8, uiPanel()); cardTextC(labels[pet.testSession ? i + 1 : 0], CX, y + 5, 2, uiInk());
     }
-    cardTextC(pet.testSession ? "OK POUR JOUER SANS SAUVER" : testPasswordRejected ? "MOT DE PASSE INCORRECT" : "TEST-2 UNIQUEMENT", CX, 340, 1, cardSub());
+    cardTextC(pet.testSession ? "OK POUR JOUER SANS SAUVER" : testPasswordRejected ? "MOT DE PASSE INCORRECT" : "TEST-2 UNIQUEMENT", CX, 336, 1, cardSub());
+    char perf[48]; snprintf(perf, sizeof(perf), "IMAGE %u MS - ENVOI %u MS - %u%% ECRAN", (unsigned)perfShownMs, (unsigned)perfShownFlush, (unsigned)perfShownPart);
+    cardTextC(perf, CX, 347, 1, cardSub());
   }
 #endif
   if (helpIntro) cardNav(false, tr6("A JUGAR!","LET'S PLAY!","C'EST PARTI !","LOS GEHT'S!","SI GIOCA!","VAMOS JOGAR!"));
