@@ -230,6 +230,21 @@ static void testAllEvolutionPairsRemainWhenCaughtSeparately() {
   }
 }
 
+static void testStarterCanBeShiny() {
+  Pet fresh;
+  fresh.begin();
+  fresh.factoryReset();
+  EXPECT_EQ(fresh.starterShinyMask(), 0x1ff);      // random() vaut toujours 0 ici
+  EXPECT_EQ(fresh.starterShinyMask(), 0x1ff);
+  Pet pet;
+  pet.begin();
+  pet.factoryReset();
+  pet.chooseStarter(4, true);
+  EXPECT_TRUE(pet.shiny);
+  EXPECT_TRUE(pet.isShinyRegistered(4));
+  EXPECT_TRUE(!pet.awaitingStarter());
+}
+
 static void testRepeatedBootsNeverShrinkBoxOrDex() {
   Pet pet;
   pet.begin();
@@ -914,6 +929,197 @@ static void testHoennBadgesAreIndependentFromJohto() {
   EXPECT_TRUE(!pet.hasHoennBadge(8));
 }
 
+// ---------- sante ----------
+static void minutes(Pet &pet, uint32_t n) { for (uint32_t i = 0; i < n; i++) { gMockMillis += PET_TICK_MS; pet.update(gMockMillis); } }
+
+static void testSicknessNeedsLongNeglect() {
+  gMockMillis = 0;
+  Pet pet = hatchedPet(4);
+  pet.fullness = 0;
+  minutes(pet, SICK_AFTER_MIN - 1);
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  pet.fullness = 100; pet.clean();  // soigne a temps : le compteur repart de zero
+  minutes(pet, 1);
+  pet.fullness = 0;
+  minutes(pet, SICK_AFTER_MIN - 1);
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  minutes(pet, 1);
+  EXPECT_EQ(pet.ailment, AIL_SICK);
+  EXPECT_TRUE(pet.tooSick());
+  EXPECT_TRUE(!pet.canStartExpedition(15, 100000));
+  minutes(pet, 3000);               // toujours neglige : il ne guerit pas, mais ne part jamais
+  EXPECT_EQ(pet.ailment, AIL_SICK);
+  EXPECT_TRUE(!pet.isEgg() && pet.speciesId == 4 && pet.joy <= 100);
+  for (int i = 0; i < 480; i++) { pet.fullness = 80; pet.hygiene = 80; minutes(pet, 1); }
+  EXPECT_EQ(pet.ailment, AIL_NONE); // bien nourri et propre : 8 h suffisent, meme eveille
+}
+
+static void testSleepHealsEverything() {
+  const Ailment all[] = { AIL_SICK, AIL_POISON, AIL_TIRED };
+  const uint16_t needed[] = { 120, 60, 32 };
+  for (int i = 0; i < 3; i++) {
+    gMockMillis = 0;
+    Pet pet = hatchedPet(4);
+    pet.setAilment(all[i]); pet.sleeping = true;
+    EXPECT_EQ(pet.restMinutesLeft(), needed[i]);
+    minutes(pet, needed[i] - 1);
+    EXPECT_EQ(pet.ailment, all[i]);
+    minutes(pet, 1);
+    EXPECT_EQ(pet.ailment, AIL_NONE);
+  }
+}
+
+static void testRemediesOnlyHealTheirAilment() {
+  Pet pet = hatchedPet(4);
+  EXPECT_EQ(pet.remedies[0], 1);    // un remede de chaque au depart
+  EXPECT_TRUE(!pet.useRemedy(0));   // en forme : rien n'est gaspille
+  pet.setAilment(AIL_POISON);
+  EXPECT_TRUE(!pet.useRemedy(0)); EXPECT_TRUE(!pet.useRemedy(2)); EXPECT_TRUE(!pet.useRemedy(9));
+  EXPECT_TRUE(pet.useRemedy(1));
+  EXPECT_EQ(pet.ailment, AIL_NONE); EXPECT_EQ(pet.remedies[1], 0);
+  pet.setAilment(AIL_POISON);
+  EXPECT_TRUE(!pet.useRemedy(1));   // stock vide : reste le sommeil
+  for (int i = 0; i < 20; i++) pet.addRemedy(1);
+  EXPECT_EQ(pet.remedies[1], REMEDY_MAX);
+}
+
+static void testBattlesTireAndPoison() {
+  Pet pet = hatchedPet(4);
+  for (int i = 0; i < FATIGUE_LIMIT - 1; i++) pet.afterBattle(19, true, false, 99, 99);
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  EXPECT_EQ(pet.battleShape(), 100);
+  pet.afterBattle(19, true, false, 0, 99);     // Rattata n'empoisonne jamais
+  EXPECT_EQ(pet.ailment, AIL_TIRED);
+  EXPECT_EQ(pet.battleShape(), 85);
+  Pet loser = hatchedPet(4);
+  for (int i = 0; i < 3; i++) loser.afterBattle(19, false, false, 99, 0);
+  EXPECT_EQ(loser.ailment, AIL_NONE); EXPECT_EQ(loser.remedies[2], 1);  // pas de butin apres une defaite
+  loser.afterBattle(19, false, false, 99, 0);
+  EXPECT_EQ(loser.ailment, AIL_TIRED);
+  Pet bitten = hatchedPet(4);
+  bitten.afterBattle(23, true, false, 11, 0);  // Abo
+  EXPECT_EQ(bitten.ailment, AIL_POISON); EXPECT_EQ(bitten.remedies[1], 2);
+  Pet immune = hatchedPet(1);                  // Bulbizarre est de type Poison
+  immune.afterBattle(23, false, false, 0, 99);
+  EXPECT_EQ(immune.ailment, AIL_NONE);
+}
+
+static void testOfflineTimeOnlyHeals() {
+  Pet pet = hatchedPet(4);
+  pet.setClock(1000000);
+  pet.setAilment(AIL_SICK);
+  pet.syncClock(1000000 + 3600);
+  EXPECT_EQ(pet.ailment, AIL_SICK); EXPECT_EQ(pet.restMinutesLeft(), 60);
+  pet.syncClock(1000000 + 7200);
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  pet.syncClock(1000000 + 14 * 86400);         // deux semaines d'absence
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  EXPECT_TRUE(pet.fullness >= 15 && pet.hygiene >= 15);
+}
+
+static void testBoxedPokemonRests() {
+  Pet pet = hatchedPet(4);
+  pet.dexCaught[(25 - 1) >> 3] |= 1 << ((25 - 1) & 7);
+  pet.setClock(2000000);
+  pet.setAilment(AIL_POISON);
+  EXPECT_TRUE(pet.switchToCaught(25));
+  EXPECT_EQ(pet.ailment, AIL_NONE);            // l'etat reste a son Pokemon
+  EXPECT_TRUE(pet.switchToCaught(4));
+  EXPECT_EQ(pet.ailment, AIL_POISON);          // pas de guerison par aller-retour
+  EXPECT_EQ(pet.restMinutesLeft(), 60);
+  EXPECT_TRUE(pet.switchToCaught(25));
+  pet.lastSeenEpoch += 59 * 60;
+  EXPECT_TRUE(pet.switchToCaught(4));
+  EXPECT_EQ(pet.ailment, AIL_POISON);
+  EXPECT_TRUE(pet.switchToCaught(25));
+  pet.lastSeenEpoch += 60 * 60;
+  EXPECT_TRUE(pet.switchToCaught(4));
+  EXPECT_EQ(pet.ailment, AIL_NONE);
+  // La fatigue suit aussi son Pokemon.
+  for (int i = 0; i < 6; i++) pet.afterBattle(19, true, false, 99, 99);
+  EXPECT_TRUE(pet.switchToCaught(25)); EXPECT_EQ(pet.fatigue, 0);
+  EXPECT_TRUE(pet.switchToCaught(4)); EXPECT_EQ(pet.fatigue, 6);
+}
+
+static void testExplorerLeavesHomeUntilBack() {
+  gMockMillis = 0;
+  Pet pet = hatchedPet(4);
+  pet.dexCaught[(25 - 1) >> 3] |= 1 << ((25 - 1) & 7);
+  pet.setClock(3000000);
+  EXPECT_TRUE(!pet.away());
+  EXPECT_TRUE(pet.startExpedition(30, pet.lastSeenEpoch, 99, 0));
+  EXPECT_TRUE(pet.away());
+  // Parti : aucun soin possible, l'etat ne change pas.
+  pet.fullness = 40; pet.hygiene = 40;
+  pet.feed(); pet.feedCandy(); pet.clean(); pet.toggleLight();
+  EXPECT_EQ(pet.fullness, 40); EXPECT_EQ(pet.hygiene, 40); EXPECT_TRUE(!pet.sleeping);
+  EXPECT_EQ(pet.interactPet(false), PET_INTERACT_NONE);
+  // Un autre Pokemon prend sa place, puis on revient sur l'explorateur.
+  EXPECT_TRUE(pet.switchToCaught(25)); EXPECT_TRUE(!pet.away());
+  pet.fullness = 40; pet.feed(); EXPECT_TRUE(pet.fullness > 40);
+  EXPECT_TRUE(!pet.startExpedition(15, pet.lastSeenEpoch, 99, 0));
+  EXPECT_TRUE(pet.switchToCaught(4)); EXPECT_TRUE(pet.away());
+  // L'heure passe : il est rentre, le butin attend.
+  pet.lastSeenEpoch += 30 * 60;
+  EXPECT_TRUE(!pet.away()); EXPECT_TRUE(pet.expeditionReady(pet.lastSeenEpoch));
+  EXPECT_TRUE(pet.claimExpedition(pet.lastSeenEpoch) != EXP_ITEM_NONE);
+  EXPECT_EQ(pet.explorerDex, 0);
+}
+
+static void testRecallBringsBackWithoutLoot() {
+  gMockMillis = 0;
+  Pet pet = hatchedPet(4);
+  pet.setClock(3000000);
+  EXPECT_TRUE(pet.startExpedition(60, pet.lastSeenEpoch, 99, 0));
+  pet.recallExpedition();
+  EXPECT_TRUE(!pet.away()); EXPECT_EQ(pet.expeditionEndEpoch, 0u);
+  EXPECT_EQ(pet.claimExpedition(pet.lastSeenEpoch + 9999), EXP_ITEM_NONE);
+  for (int i = 0; i < EXP_ITEM_COUNT; i++) EXPECT_EQ(pet.itemCounts[i], 0);
+  EXPECT_TRUE(pet.canStartExpedition(15, pet.lastSeenEpoch));
+  // Expedition lancee avant la mise a jour : personne ne disparait.
+  EXPECT_TRUE(pet.startExpedition(15, pet.lastSeenEpoch, 99, 0));
+  pet.explorerDex = 0;
+  EXPECT_TRUE(!pet.away());
+}
+
+static void testBerriesGiveOneTimedBonus() {
+  gMockMillis = 0;
+  Pet pet = hatchedPet(4);
+  EXPECT_EQ(pet.berries[BERRY_CALM], 1);           // une baie offerte
+  EXPECT_TRUE(!pet.eatBerry(BERRY_CALM));          // sans horloge, on ne la gaspille pas
+  EXPECT_EQ(pet.berries[BERRY_CALM], 1);
+  pet.setClock(4000000);
+  EXPECT_TRUE(!pet.eatBerry(BERRY_ATK));           // aucune en stock
+  pet.addBerry(BERRY_ATK, 2);
+  EXPECT_TRUE(pet.eatBerry(BERRY_ATK));
+  EXPECT_TRUE(pet.berryOn(BERRY_ATK)); EXPECT_EQ(pet.berryMinutesLeft(), 30);
+  EXPECT_TRUE(pet.eatBerry(BERRY_CALM));           // remplace la precedente
+  EXPECT_TRUE(!pet.berryOn(BERRY_ATK)); EXPECT_TRUE(pet.berryOn(BERRY_CALM));
+  EXPECT_EQ(pet.berryMinutesLeft(), 180);
+  pet.fullness = 100; pet.hygiene = 100; pet.poops = 0;
+  Pet plain = hatchedPet(4);
+  plain.fullness = 100; plain.hygiene = 100;
+  for (int i = 0; i < 180; i++) { gMockMillis += PET_TICK_MS; pet.update(gMockMillis); plain.update(gMockMillis); }
+  EXPECT_EQ(100 - plain.fullness, 36);
+  EXPECT_EQ(100 - pet.fullness, 18);               // deux fois moins vite
+  pet.lastSeenEpoch += 180 * 60;
+  EXPECT_TRUE(!pet.berryOn(BERRY_CALM)); EXPECT_EQ(pet.berryMinutesLeft(), 0);
+  for (int i = 0; i < 20; i++) pet.addBerry(BERRY_LUCK);
+  EXPECT_EQ(pet.berries[BERRY_LUCK], BERRY_MAX);
+  // Sailak : les combats ne fatiguent plus.
+  pet.addBerry(BERRY_FRESH); EXPECT_TRUE(pet.eatBerry(BERRY_FRESH));
+  for (int i = 0; i < 20; i++) pet.afterBattle(19, false, false, 99, 99);
+  EXPECT_EQ(pet.fatigue, 0); EXPECT_EQ(pet.ailment, AIL_NONE);
+  // Enigma : le bonus se joue au depart, et rapporte toujours remede et baies.
+  pet.addBerry(BERRY_FIND); EXPECT_TRUE(pet.eatBerry(BERRY_FIND));
+  pet.energy = 100;
+  EXPECT_TRUE(pet.startExpedition(15, pet.lastSeenEpoch, 99, 0)); EXPECT_TRUE(pet.expeditionLucky);
+  EXPECT_TRUE(!pet.eatBerry(BERRY_LUCK));          // parti : il ne mange pas
+  EXPECT_TRUE(pet.claimExpedition(pet.lastSeenEpoch + 900) != EXP_ITEM_NONE);
+  EXPECT_EQ(pet.lastClaimBerries, 2); EXPECT_TRUE(pet.lastClaimRemedy < REMEDY_COUNT);
+  EXPECT_TRUE(!pet.expeditionLucky);
+}
+
 int main() {
   {
     Pet pet = hatchedPet(7);
@@ -981,6 +1187,16 @@ int main() {
   testLevelIsCappedAtOneHundred();
   testJohtoBadgesAreIndependentFromKanto();
   testHoennBadgesAreIndependentFromJohto();
+  testSicknessNeedsLongNeglect();
+  testSleepHealsEverything();
+  testRemediesOnlyHealTheirAilment();
+  testBattlesTireAndPoison();
+  testOfflineTimeOnlyHeals();
+  testBoxedPokemonRests();
+  testExplorerLeavesHomeUntilBack();
+  testRecallBringsBackWithoutLoot();
+  testBerriesGiveOneTimedBonus();
+  testStarterCanBeShiny();
 
   if (failures) {
     std::cerr << failures << " Testfehler\n";

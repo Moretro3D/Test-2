@@ -47,7 +47,21 @@ def scenes():
         for side, code in (("foe", "E"), ("own", "P")):
             result[f"scene_{side}_{i}"] = bases[f"BATTLE_BASE_{code}_{i}_PAL"][0], bases[f"BATTLE_BASE_{code}_{i}_RLE"][1]
     result.update(maps())
+    result.update(homes())
     return result
+
+
+def homes():
+    """Decors de l'accueil, deja compresses par generate_home_scenes.py."""
+    blob, at, found = (ROOT / "assets/home_scenes.bin").read_bytes(), 0, {}
+    while at < len(blob):
+        size, = struct.unpack_from("<I", blob, at)
+        colors, count = struct.unpack_from("<HI", blob, at + 8)
+        start = at + 14
+        found[f"scene_home_{len(found)}"] = (list(struct.unpack_from(f"<{colors}H", blob, start)),
+                                             blob[start + colors * 2:start + colors * 2 + count])
+        at += 4 + size
+    return found
 
 
 def maps():

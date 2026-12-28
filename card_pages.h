@@ -163,6 +163,12 @@ static int8_t cardItemFor(uint8_t icon) {
 // Dessine l'objet en couleur (ou la Ball) d'une icone ; faux s'il n'y en a pas.
 static bool cardArt(int cx, int cy, int room, uint8_t icon, uint16_t c) {
   if (icon == IC_BALL) { const int s = room * 9 / 10; drawBattleCaughtBall(cx, cy, s, s + 1); return true; }
+  if (room >= 28) switch (icon) {                // dessins detailles 28x28
+    case IC_BOOK: drawSideIcon(SIDE_POKEDEX, cx, cy); return true;
+    case IC_SHINY: drawSideIcon(SIDE_SHINYDEX, cx, cy); return true;
+    case IC_GYM: drawSideIcon(SIDE_GYM, cx, cy); return true;
+    case IC_GEAR: drawSideIcon(SIDE_GEAR, cx, cy); return true;
+  }
   const int8_t item = cardItemFor(icon);
   if (item < 0) return false;
   cardItem(cx, cy, item, room >= 48 ? 3 : room >= 32 ? 2 : 1, c);
@@ -284,7 +290,7 @@ void renderCardProfile() {
   char v[24];
   snprintf(v, sizeof(v), T(S_LVL_FMT), pet.level()); cardMini(264, 112, 152, IC_STAR, C565(0xe8,0xa2,0x2c), T(S_PROGRESS), v);
   snprintf(v, sizeof(v), "%u/100", pet.bond);        cardMini(264, 172, 152, IC_HEART, C565(0xd8,0x4c,0x7c), T(S_VIN), v);
-  snprintf(v, sizeof(v), "%u / %u", pet.streak, pet.bestStreak); cardMini(264, 232, 152, IC_FLAME, C565(0xe6,0x5c,0x30), "SERIE / MAX", v);
+  snprintf(v, sizeof(v), "%u / %u", pet.streak, pet.bestStreak); cardMini(264, 232, 152, IC_FLAME, C565(0xe6,0x5c,0x30), tr6("RACHA / MAX","STREAK / BEST","SERIE / MAX","SERIE / MAX","SERIE / MAX","SERIE / MAX"), v);
 
   const uint16_t berryC = !pet.berryKnown ? C565(0x86,0x8c,0x9c) : pet.lovesBerry(0) ? C565(0xd8,0x40,0x44) : pet.lovesBerry(1) ? C565(0x3c,0x74,0xd0) : C565(0x44,0xa0,0x58);
   const char *berry = !pet.berryKnown ? T(S_BERRY_UNK) : pet.lovesBerry(0) ? T(S_BERRY_RED) : pet.lovesBerry(1) ? T(S_BERRY_BLUE) : T(S_BERRY_GREEN);
@@ -455,6 +461,19 @@ void battlePanel(const char *name, uint8_t level, uint8_t sex, uint8_t type, boo
   snprintf(v, sizeof(v), T(S_LVL_FMT), (unsigned)level); cardText(v, x + 13, y + 44, 1, cardSub());
   snprintf(v, sizeof(v), "%u/%u", (unsigned)hp, (unsigned)maxHp); cardTextR(v, x + w - 13, y + 44, 1, uiInk());
 }
+// Barre compacte, quand deux adversaires partagent l'ecran.
+// `turn` : c'est son tour, contour epais et fleche.
+void battlePanelSmall(const char *name, uint8_t type, int x, int y, int w, uint16_t hp, uint16_t maxHp, bool turn, bool shiny) {
+  if (!maxHp) maxHp = 1;
+  const uint16_t edge = turn && hp ? battleTypeColor(type) : cardTrack();
+  gfx->fillRoundRect(x, y + 3, w, 36, 12, cardShadow()); gfx->fillRoundRect(x, y, w, 36, 12, uiPanel());
+  for (int i = 0; i < (turn && hp ? 3 : 1); i++) gfx->drawRoundRect(x + i, y + i, w - 2 * i, 36 - 2 * i, 12 - i, edge);
+  if (turn && hp) { gfx->fillTriangle(x - 17, y + 4, x - 17, y + 32, x - 1, y + 18, UI_WHITE); gfx->fillTriangle(x - 15, y + 8, x - 15, y + 28, x - 4, y + 18, C565(0xe8,0x40,0x38)); }
+  cardText(name, x + 12, y + 6, cardFit(name, w - 72, 2), !hp ? cardSub() : shiny ? C565(0xe8,0xa2,0x2c) : uiInk());
+  char v[16]; if (hp) snprintf(v, sizeof(v), "%u/%u", (unsigned)hp, (unsigned)maxHp); else snprintf(v, sizeof(v), "K.O.");
+  cardTextR(v, x + w - 12, y + 10, 1, hp ? uiInk() : cardSub());
+  cardGauge(x + 12, y + 24, w - 24, 7, hp, maxHp, hp * 2 > maxHp ? UI_BAR_OK : hp * 4 > maxHp ? C565(0xf0,0xb0,0x30) : C565(0xe8,0x40,0x38));
+}
 static void battleKey(int x, int y, int w, int h, const char *label, uint16_t c, const char *sub = nullptr) {
   gfx->fillRoundRect(x, y + 4, w, h - 4, 14, cardDeep(c, 5));
   gfx->fillRoundRect(x, y, w, h - 4, 14, c);
@@ -511,7 +530,7 @@ void drawBattleResult() {
     const uint8_t b = battleBallUsed < 4 ? battleBallUsed : 0;
     const bool ok = battleCatchSuccess && !flying;
     const bool lost = !battleCatchSuccess && !flying;
-    const char *title = flying ? CAPTURE_BALL_NAMES[b] : ok ? T(S_CAUGHT_OK) : tr6("SE ESCAPO!","IT ESCAPED!","ECHAPPE !","ENTKOMMEN!","SCAPPATO!","ESCAPOU!");
+    const char *title = flying ? captureBallName(b) : ok ? T(S_CAUGHT_OK) : tr6("SE ESCAPO!","IT ESCAPED!","ECHAPPE !","ENTKOMMEN!","SCAPPATO!","ESCAPOU!");
     battleRibbon(title, lost ? slate : ballTone(b), ballTrim(b), 296, 44);
     const int half = (int)strlen(title) * 3 * cardFit(title, 280, 3);
     drawBonusBall(CX - half - 30, 318, b, 34, 36);
@@ -574,7 +593,7 @@ void drawBallPicker() {
     gfx->fillRect(130, y, 3, 41, stock ? ballTrim(i) : cardTrack());
     gfx->drawRoundRect(80, y, 306, 41, 13, tone);
     drawBonusBall(106, y + 20, i, 29, 30);
-    cardText(CAPTURE_BALL_NAMES[i], 143, y + 4, 2, stock ? uiInk() : cardSub());
+    cardText(captureBallName(i), 143, y + 4, 2, stock ? uiInk() : cardSub());
     char v[18];
     if (i) { snprintf(v, sizeof(v), "x%u", (unsigned)stock); cardText(v, 143, y + 22, 2, stock ? uiInk() : cardSub()); }
     cardGauge(i ? 184 : 143, y + 27, i ? 117 : 158, 8, stock ? chance : 0, 100, i == 2 ? ballTrim(2) : tone);
@@ -675,14 +694,18 @@ static uint16_t biomeTone(uint8_t biome) {
                                     C565(0x7a,0x66,0x54), C565(0x58,0x88,0xb8), C565(0x46,0x74,0xcc) };
   return tone[biome < 7 ? biome : 0];
 }
-static bool isNightHour() { const int h = sceneHour(); return h < 6 || h >= 20; }
+static bool sceneAlwaysDay = false;   // decors de jour imposes (Pokedex)
+static bool isNightHour() { if (sceneAlwaysDay) return false; const int h = sceneHour(); return h < 6 || h >= 20; }
 // Cartes 233x233 affichees x2, lues sur la microSD (scene_map_N.art) :
 // 0-6 recherche de jour, 7-13 de nuit, 14 region de jour, 15 de nuit, 16-22
 // combats de nuit. La derniere ouverte reste decompressee en PSRAM, car la
 // recherche et les combats la redessinent plusieurs fois par seconde.
 static constexpr uint8_t MAP_REGION = 14;
-static bool drawMap2x(uint8_t map) {
-  static uint8_t *view = nullptr; static int16_t loaded = -1; static uint16_t pal[64];
+static uint8_t *mapView = nullptr;
+static uint16_t mapPal[64];
+static bool loadMap(uint8_t map) {
+  static int16_t loaded = -1;
+  uint8_t *&view = mapView; uint16_t *const pal = mapPal;
   if (loaded != map) {
     const SceneArt art = sceneArt(SceneMap, map);
     const bool onCard = art && art.colors == 64;
@@ -691,14 +714,19 @@ static bool drawMap2x(uint8_t map) {
     if (!view) return false;
     loaded = -1;
     bool ok = onCard && MiniInflate::inflate(art.data, art.size, view, 233 * 233);
-    if (ok) memcpy(pal, art.pal, sizeof(pal));
+    if (ok) memcpy(pal, art.pal, sizeof(mapPal));
     else if (map == MAP_REGION) {
       ok = MiniInflate::inflate(REGION_DATA, sizeof(REGION_DATA), view, 233 * 233);
-      memcpy(pal, REGION_PALETTE, sizeof(pal));
+      memcpy(pal, REGION_PALETTE, sizeof(mapPal));
     }
     if (!ok) return false;
     loaded = map;
   }
+  return true;
+}
+static bool drawMap2x(uint8_t map) {
+  if (!loadMap(map)) return false;
+  const uint8_t *view = mapView; const uint16_t *pal = mapPal;
   for (int y = 0; y < 233; y++) {
     const uint8_t *row = view + y * 233;
     for (int x = 0; x < 233;) {
@@ -748,6 +776,41 @@ void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, 
   battleRibbon(name, biomeTone(biome), lerp565(biomeTone(biome), UI_WHITE, 6, 10), 364, 42);
 }
 
+// Paysage d'expedition : le fond du biome defile lentement, le chemin plus
+// vite. Pixels doubles, coins arrondis. step = pas de l'explorateur.
+void drawExpeditionScene(int x, int y, int w, int h, uint8_t biome, uint32_t step) {
+  static const uint8_t TOP[7] = { 80, 96, 78, 104, 92, 88, 90 };   // premiere ligne utile de chaque decor
+  const uint8_t b = biome < 7 ? biome : 0;
+  const bool ok = (isNightHour() && loadMap(7 + b)) || loadMap(b);
+  const int rows = h / 2, cols = w / 2, far = rows * 62 / 100, path = far + (rows - far) / 4, pathEnd = rows - (rows - far) / 5;
+  static const uint16_t LAND[7] = { C565(0x74,0xcc,0x40), C565(0xf8,0xe2,0xa8), C565(0x50,0xb8,0x44), C565(0xa8,0x40,0x2c), C565(0xc8,0x98,0x58), C565(0xf4,0xf8,0xfc), C565(0xf0,0xf6,0xfc) };
+  static const uint16_t WAY[7]  = { C565(0xf0,0xd0,0x98), C565(0xec,0xc8,0x84), C565(0xe8,0xc8,0x8c), C565(0x84,0x30,0x24), C565(0xf0,0xc8,0x88), C565(0xd4,0xe2,0xf2), C565(0xcc,0xe0,0xf4) };
+  const uint16_t navy = C565(0x12,0x20,0x50);
+  const bool night = isNightHour();
+  const uint16_t land = night ? lerp565(LAND[b], navy, 11, 18) : LAND[b], way = night ? lerp565(WAY[b], navy, 10, 18) : WAY[b];
+  const uint16_t dark = lerp565(land, C565(0x18,0x20,0x30), 3, 10), edge = lerp565(way, C565(0x18,0x18,0x28), 3, 10), sky = night ? navy : C565(0x78,0xc8,0xf0);
+  uint16_t *fb = gfx->getFramebuffer();
+  for (int r = 0; r < rows; r++) {
+    // Arrondi des coins, en pixels doubles.
+    const int k = r < 7 ? 6 - r : r >= rows - 7 ? r - (rows - 7) : -1;
+    int cut = 0; if (k >= 0) while (cut < 7 && (7 - cut) * (7 - cut) + k * k > 50) cut++;
+    for (int c = cut; c < cols - cut; c++) {
+      uint16_t color;
+      if (r < far) {
+        int sx = (c + step / 4) % 466; if (sx >= 233) sx = 465 - sx;     // image en miroir : aucun raccord
+        color = ok ? mapPal[mapView[(TOP[b] + r) * 233 + sx] & 63] : sky;
+      } else {
+        const uint32_t gx = c + step;
+        const uint32_t cell = gx / 6, seed = (cell * 2654435761u + r / 3 * 40503u) >> 13;
+        if (r >= path && r < pathEnd) color = r == path || r == pathEnd - 1 ? edge : (seed % 23 == 0 && gx % 6 < 3 && r % 3 == 1) ? edge : way;
+        else color = r == far ? dark : (seed % 7 == 0 && ((gx % 6 == 1 && r % 3 < 2) || (gx % 6 == 3 && r % 3 > 0) || (gx % 6 == 2 && r % 3 == 2))) ? dark : land;
+      }
+      uint16_t *q = fb + (y + r * 2) * LCD_WIDTH + x + c * 2;
+      q[0] = q[1] = q[LCD_WIDTH] = q[LCD_WIDTH + 1] = color;
+    }
+  }
+}
+
 // ---- accueil : les cinq boutons du bas et le choix de nourriture ----
 static void homeTile(int cx, int cy, int size, uint8_t icon, uint16_t c, bool night) {
   const int x = cx - size / 2, y = cy - size / 2;
@@ -759,16 +822,48 @@ static void homeTile(int cx, int cy, int size, uint8_t icon, uint16_t c, bool ni
   else if (icon == IC_BALL) drawBattleCaughtBall(cx, cy, 29, 31);             // Ball d'origine
   else cardArt(cx, cy, 40, icon, c);
 }
+// Onglet colle au bord : il part du cadre rond et en suit l'arrondi.
+static void sideTab(int cx, int cy, uint16_t tone, uint16_t fill, uint16_t shade) {
+  const float C = 232.5f, IN = 183, HALF = 27, RAD = 14;
+  const float ux = cx - C, uy = cy - C, len = sqrtf(ux * ux + uy * uy), nx = ux / len, ny = uy / len;
+  uint16_t *fb = gfx->getFramebuffer();
+  for (int y = max(0, cy - 44); y <= min(465, cy + 44); y++) for (int x = max(0, cx - 44); x <= min(465, cx + 44); x++) {
+    const float dx = x - C, dy = y - C, side = fabsf(dx * ny - dy * nx) - (HALF - RAD);
+    if (side > RAD + 3) continue;
+    const float r2 = dx * dx + dy * dy;
+    if (r2 < (IN - 3) * (IN - 3)) continue;
+    const float in = IN + RAD - sqrtf(r2);
+    const float d = (side > 0 && in > 0 ? sqrtf(side * side + in * in) : max(side, in)) - RAD;   // < 0 : dans l'onglet
+    if (d >= 2.5f) continue;
+    uint16_t &p = fb[y * LCD_WIDTH + x];
+    if (d > 0.5f) p = lerp565(p, shade, (int)(min(1.0f, 2.5f - d) * 16), 16);
+    else if (d > -0.5f) p = lerp565(tone, shade, (int)((d + 0.5f) * 16), 16);
+    else if (d > -2.5f) p = tone;
+    else p = lerp565(fill, tone, (int)(max(0.0f, d + 3.5f) * 16), 16);
+  }
+}
+// Quatre raccourcis au bord de l'ecran : arenes, local, Shinydex, Pokedex.
+void drawSideButtons() {
+  static const uint8_t ICON[4] = { SIDE_GYM, SIDE_LOCAL, SIDE_SHINYDEX, SIDE_POKEDEX };
+  static const uint16_t TONE[4] = { C565(0xe0,0x70,0x40), C565(0x30,0x98,0xc8), C565(0x88,0x58,0xd0), C565(0xdc,0x44,0x50) };
+  const bool night = darkMode || gNight;
+  for (uint8_t i = 0; i < 4; i++) {
+    if (!i && gymPlace != 1) continue;
+    sideTab(SIDE_X[i], SIDE_Y[i], TONE[i], lerp565(TONE[i], night ? C565(0x22,0x2d,0x48) : UI_WHITE, 15, 18),
+            night ? C565(0x08,0x0b,0x16) : lerp565(TONE[i], C565(0x30,0x2c,0x3c), 6, 10));
+    drawSideIcon(ICON[i], SIDE_X[i], SIDE_Y[i]);
+  }
+}
 void drawButtons() {
   static const uint8_t icons[5] = { IC_BERRY, IC_PAD, IC_MOON, IC_WATER, IC_BALL };
   const uint16_t cols[5] = { C565(0xe0,0x50,0x3c), C565(0x9a,0x5c,0xc8), C565(0x4c,0x62,0xb8), C565(0x3c,0x98,0xd0), C565(0x3c,0x9c,0x60) };
   const bool night = darkMode || gNight;
   for (int i = 0; i < 5; i++) {
     if (pet.sleeping && i != 2) {               // endormi : seule la lumiere repond
-      gfx->drawRoundRect(buttons[i].cx - 26, buttons[i].cy - 26, 52, 52, 15, C565(0x44,0x50,0x70));
+      gfx->drawRoundRect(buttons[i].cx - 24, buttons[i].cy - 24, 48, 48, 14, C565(0x44,0x50,0x70));
       continue;
     }
-    homeTile(buttons[i].cx, buttons[i].cy - 1, 52, pet.sleeping ? (uint8_t)IC_ASLEEP : icons[i], cols[i], night);
+    homeTile(buttons[i].cx, buttons[i].cy - 1, 48, pet.sleeping ? (uint8_t)IC_ASLEEP : icons[i], cols[i], night);
   }
 }
 void drawFeedMenu() {

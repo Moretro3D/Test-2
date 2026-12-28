@@ -93,6 +93,20 @@ struct BattleReward {
   uint8_t amount = 0;
 };
 
+#define STARTER_SHINY_ODDS 128  // comme les Pokemon sauvages
+
+// Etats de sante. Chaque etat a son remede (REMEDY_x = etat - 1) ; dormir
+// guerit toujours, meme sans objet.
+enum Ailment : uint8_t { AIL_NONE = 0, AIL_SICK, AIL_POISON, AIL_TIRED };
+#define REMEDY_COUNT 3
+// Baies d'expedition : un bonus a la fois, pendant un temps limite.
+enum Berry : uint8_t { BERRY_ATK = 0, BERRY_DEF, BERRY_FRESH, BERRY_CALM, BERRY_LUCK, BERRY_FIND, BERRY_COUNT };
+#define BERRY_MAX 9
+#define REMEDY_MAX 9
+#define REST_UNIT_MIN 4       // une unite de repos = 4 minutes de sommeil
+#define SICK_AFTER_MIN 720    // jauge a zero, eveille, avant de tomber malade
+#define FATIGUE_LIMIT 12      // victoire 1, victoire de justesse 2, defaite 3
+
 struct StoredPetProfile {
   uint8_t version = 1;
   uint8_t fullness = 80, joy = 80, energy = 80, hygiene = 100;
@@ -126,6 +140,13 @@ public:
   int16_t prevSpeciesId = -1;  // para la animacion de evolucion
   uint8_t careMistakes = 0;   // conserve uniquement pour compatibilite des sauvegardes
   bool sleeping = false;
+  uint8_t ailment = AIL_NONE;     // etat de sante en cours
+  uint8_t restLeft = 0;           // repos restant avant guerison (unites de 4 min)
+  uint8_t fatigue = 0;            // efforts de combat accumules, 0..FATIGUE_LIMIT
+  uint8_t berries[BERRY_COUNT] = { 0, 0, 0, 1, 0, 0 };
+  uint8_t activeBerry = BERRY_COUNT;   // BERRY_COUNT = aucune
+  uint32_t berryEnd = 0;
+  uint8_t remedies[REMEDY_COUNT] = { 1, 1, 1 };  // medicament, antidote, potion
   uint32_t lastSeenEpoch = 0;   // ultima hora RTC vista (para progresion offline)
   uint8_t ceremony = CER_NONE;  // despedida/escapada/liberacion en curso
   uint8_t lastEnd = CER_NONE;   // como acabo la anterior (afecta al huevo)
@@ -180,6 +201,13 @@ public:
   uint8_t captureBalls[3] = {0,0,0};
   uint8_t expeditionBonusBall = 0;
   uint8_t lastClaimBall = 0;
+  uint8_t lastClaimRemedy = REMEDY_COUNT;   // REMEDY_COUNT = aucun
+  int16_t explorerDex = 0;                  // qui est parti (0 = depart d'une ancienne version)
+  uint64_t explorerId = 0;
+  uint8_t expeditionMinutes = 0;
+  bool expeditionLucky = false;             // parti sous l'effet de la baie Enigma
+  uint8_t lastClaimBerry = BERRY_COUNT, lastClaimBerries = 0;
+  bool explorerShiny = false;
 #ifdef POKETAMA_TEST_MENU
   bool testSession = false;
 #endif
@@ -229,7 +257,30 @@ public:
   uint8_t expeditionTrainingChance(uint8_t minutes) const;
   bool startExpedition(uint8_t minutes, uint32_t nowEpoch, uint8_t luckRoll, uint8_t itemRoll = 0);
   ExpeditionItem claimExpedition(uint32_t nowEpoch);
+  void recallExpedition();                  // rentre tout de suite, sans butin
+  // Le Pokemon affiche est parti en expedition : il n'est plus sur l'accueil.
+  bool explorerIs(int16_t dex, uint64_t id) const { return expeditionEndEpoch && explorerDex == dex && explorerId == id; }
+  bool away() const { return explorerIs(speciesId, activeCaptureId) && expeditionActive(lastSeenEpoch); }
   bool useExpeditionItem(ExpeditionItem item, int8_t trainingStat = -1);
+
+  // Sante
+  void setAilment(Ailment a);
+  bool useRemedy(uint8_t remedy);
+  void addRemedy(uint8_t remedy);
+  static uint8_t berryMinutes(uint8_t berry) { return berry == BERRY_CALM ? 180 : berry == BERRY_FIND ? 60 : 30; }
+  bool berryOn(uint8_t berry) const { return activeBerry == berry && lastSeenEpoch < berryEnd; }
+  uint16_t berryMinutesLeft() const { return activeBerry < BERRY_COUNT && lastSeenEpoch < berryEnd ? (berryEnd - lastSeenEpoch + 59) / 60 : 0; }
+  void addBerry(uint8_t berry, uint8_t amount = 1);
+  bool eatBerry(uint8_t berry);
+  bool tooSick() const { return ailment == AIL_SICK; }        // ni combat ni jeu
+  uint8_t battleShape() const { return ailment == AIL_TIRED ? 85 : ailment == AIL_POISON ? 90 : 100; }
+  uint16_t restMinutesLeft() const { return (uint16_t)restLeft * REST_UNIT_MIN; }
+  // Apres chaque combat : fatigue, poison (jet 0..99) et butin (jet 0..99).
+  void afterBattle(int16_t foeDex, bool won, bool close, uint8_t poisonRoll, uint8_t lootRoll);
+
+  // Profil d'un Pokemon range (partenaire de combat) ; neuf s'il n'est jamais sorti.
+  StoredPetProfile boxProfile(int16_t dex, uint64_t id);
+  static uint16_t fightStat(uint8_t base, uint8_t gene, uint8_t lvl, uint8_t tr);
 
   // stats de combate: base real de gen 1 x genes + nivel + entrenamiento
   uint16_t atkStat() const;
@@ -258,11 +309,14 @@ public:
   bool canEvolveNow() const;  // condiciones de evolucion cumplidas (lista)
   // Transformation apres confirmation tactile ; chosen = forme voulue pour Evoli.
   void evolve(int16_t chosen = 0);
-  bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
+  bool wantEvolveButton() const { return !away() && canEvolveNow() && level() > evoDeclinedLv; }
   void declineEvolve() { evoDeclinedLv = level(); }              // re-ofrece al subir de nivel
   // Premier demarrage : uniquement les neuf starters 1G/2G/3G.
   bool awaitingStarter() const { return starterPick; }
-  void chooseStarter(int16_t dex) {
+  // Starters Shiny (bit = generation x 3 + position), tires une seule fois par
+  // partie et gardes en memoire : ni retour ni redemarrage ne relancent les des.
+  uint16_t starterShinyMask();
+  void chooseStarter(int16_t dex, bool shinyStarter = false) {
     switch (dex) {
       case 1: case 4: case 7:
       case 152: case 155: case 158:
@@ -274,7 +328,7 @@ public:
         eggTarget = dex;
         eggTaps = 0;
         ageMinutes = 0;
-        shiny = false;
+        shiny = shinyStarter;
         eggShiny = false;
         geneAtk = 90 + random(21);
         geneDef = 90 + random(21);
@@ -369,8 +423,8 @@ public:
   // Collection active : mémorise l'état de chaque Pokémon capturé et permet
   // de reprendre son soin depuis le Pokédex.
   bool switchToCaught(int16_t dex);
-#ifdef ARDUINO
   uint64_t activeCaptureId=0;
+#ifdef ARDUINO
   bool switchToCapture(uint64_t id,int16_t dex,bool shiny);
   bool readCaptureProfile(uint64_t id,int16_t dex,StoredPetProfile &profile);
   int16_t captureSpecies(uint64_t id);
@@ -407,8 +461,16 @@ private:
   bool pendingSave = false;     // guardado periodico pendiente de volcar
   uint8_t evoDeclinedLv = 0;    // "mantener forma": no ofrecer evolucion hasta subir de nivel
   uint32_t farDeclinedAge = 0;  // "quedaros juntos": no ofrecer despedida hasta esta edad
+  uint16_t starterShinyRoll = 0;  // 0 : pas encore tire
   bool starterPick = false;     // primera partida: esperando que el jugador elija inicial
   uint8_t neglectTicks = 0;
+  uint16_t zeroMinutes = 0;      // minutes d'affilee avec une jauge a zero
+  uint8_t restCarry = 0;
+  void rest(uint32_t minutes);
+  uint8_t packHealth() const;
+  void unpackHealth(uint8_t packed);
+  void unpackBoxHealth(const StoredPetProfile &p);
+  void packBoxHealth(StoredPetProfile &p) const;
   uint16_t goodTicks = 0;  // racha bien cuidado: forja la DEF
   uint32_t ceremonyUntil = 0;
   uint8_t bondToday = 0;       // tope diario de subida de vinculo

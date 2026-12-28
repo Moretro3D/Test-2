@@ -7,7 +7,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 source = (root / "i18n.cpp").read_text(encoding="utf-8")
 header = (root / "i18n.h").read_text(encoding="utf-8")
-ino = "".join((root / name).read_text(encoding="utf-8") for name in ("TamaPoke.ino", "card_pages.h", "menu_pages.h"))
+ino = "".join((root / name).read_text(encoding="utf-8") for name in ("TamaPoke.ino", "card_pages.h", "menu_pages.h", "starter_pages.h", "game_pages.h"))
 langs = ("ES", "EN", "FR", "DE", "IT", "PT")
 counts = []
 
@@ -22,12 +22,17 @@ if len(set(counts)) != 1:
     raise SystemExit(f"FAIL: tables de tailles différentes {dict(zip(langs, counts))}")
 
 required_ids = (
-    "S_CHOOSE_GENERATION", "S_NORMAL_ATTACK", "S_HP", "S_SOUND_LABEL",
+    "S_NORMAL_ATTACK", "S_HP", "S_SOUND_LABEL",
     "S_LOCAL_PLAY", "S_LAN_HOST", "S_LAN_TRADE", "S_LAN_BATTLE",
 )
 missing = [item for item in required_ids if item not in header or f"T({item})" not in ino and item.startswith(("S_CHOOSE", "S_NORMAL", "S_HP", "S_SOUND"))]
 if missing:
     raise SystemExit("FAIL IDs/traductions non utilisés: " + ", ".join(missing))
+
+dex = (root / "dex.h").read_text(encoding="utf-8")
+for name in ("KARNIMANI", "GEWALDRO", "LUNASTEIN", "KAIMINUS", "JUNGKO"):
+    if f'"{name}"' not in dex:
+        raise SystemExit("FAIL nom de Pokemon non traduit: " + name)
 
 for forbidden in ("CHOISIS TA GENERATION", "TOUCHE UNE POKEBALL", "TON STARTER", 'print("PV")', '"PUISSANTE"', '"AFFICHAGE"'):
     if forbidden in ino:

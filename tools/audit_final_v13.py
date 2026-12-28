@@ -4,7 +4,7 @@ import re, subprocess, sys, csv, wave, shutil, ast
 
 ROOT=Path(__file__).resolve().parents[1]
 # Les pages de la fiche vivent dans card_pages.h et menu_pages.h, incluses dans le .ino.
-ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")+(ROOT/"card_pages.h").read_text(encoding="utf-8")+(ROOT/"menu_pages.h").read_text(encoding="utf-8")
+ino=(ROOT/"TamaPoke.ino").read_text(encoding="utf-8")+(ROOT/"card_pages.h").read_text(encoding="utf-8")+(ROOT/"menu_pages.h").read_text(encoding="utf-8")+(ROOT/"starter_pages.h").read_text(encoding="utf-8")+(ROOT/"game_pages.h").read_text(encoding="utf-8")
 dex=(ROOT/"dex.h").read_text(encoding="utf-8")
 battle=(ROOT/"battle.cpp").read_text(encoding="utf-8")
 battle_bases=(ROOT/"battle_bases.h").read_text(encoding="utf-8")
@@ -84,7 +84,7 @@ ok("menuTileAt(x, y)" in ino and "case 5: startRunnerGame()" in ino and
    "if (score > gameHi) gameHi = score" in pet and
    "gameNewHi = (gameScore > pet.gameHi)" in ino and
    "COURSE TERMINEE" in ino and "TOUCHE POUR FERMER" in ino and
-   "gfx->setTextColor(gold)" in ino and "pet.gameHi" in ino and
+   "GAME_GOLD" in ino and "pet.gameHi" in ino and
    "gameOpen && gameMode == 5) return 58" in ino and
    "case IC_PAD: return IT_GAMEPAD;" in ino,
    "course premium sans ecran blanc, score et record persistants, decor enrichi et vraie manette pixel-art")
@@ -159,8 +159,9 @@ ok("(oldFullness+24)/25" in pet_cpp and "random(100) < 12) poops++" not in pet_c
    pet_cpp.count("joy = dropTo(joy, 1 + poops") >= 3,
    "une crotte par tranche de 25 pourcent de faim et joie acceleree par 1-3 crottes")
 ok("POKEMON[] = { 0, 7, 4, 6 }" in ino and "COMBAT[]  = { 2, 3 }" in ino and
-   "AVENTURE[] = { 5, 8 }" in ino and "case 2: showCard(PAGE_COLLECTION)" in ino,
-   "les neuf pages rangees par famille et toutes accessibles depuis le menu")
+   "AVENTURE[] = { 5, 8 }" in ino and "case 2: showCard(PAGE_COLLECTION)" in ino and
+   "case 4: showCard(PAGE_BAG)" in ino and "gameMenuOpen = true;" in ino,
+   "les dix pages rangees par famille et toutes accessibles depuis le menu")
 ok("bool shinyDexMode" in ino and 'shinyDexMode ? "SHINYDEX" : "POKEDEX"' in ino and
    "galleryPmd.load(dex, shinyDexMode)" in ino and 'gfx->print("*")' not in ino[ino.find("void renderGallery()"):ino.find("void galleryTap")],
    "Shinydex distinct a droite et Pokedex a gauche sans etoile")
@@ -200,10 +201,10 @@ ok(all("config --global --add safe.directory" not in script and
        "rebase origin/main" in script and "rebase --abort" in script
        for script in push_scripts),
    "envois GitHub sans conflit de proprietaire avec seconde tentative securisee")
-scene=ino[ino.index("void drawScene("):ino.index("void drawStarterPokeball(")]
+scene=ino[ino.index("void drawScene("):ino.index("void drawStarterThumbCentered(")]
 ok("HORIZON-38" not in scene and "uint16_t sea=" not in scene and
    "Aucun ancien habitat n'est dessine ici" in scene and
-   "drawHomeGymCabin(phase,b);" in scene and "drawHomeHabitatGround(b);" in scene,
+   "drawHomeGym" not in scene and "drawHomeHabitatGround(b);" in scene,
    "ancienne bande d'eau supprimee, ciel dynamique et nouveaux sols conserves")
 
 ok('T(S_CAUGHT_COUNT_FMT), (unsigned)boxEntryCount()' in ino and
@@ -219,9 +220,8 @@ ok("#define GAL_CELL 72" in ino and "#define GAL_X 89" in ino, "Pokédex compact
 
 # Pokedex
 ok("Pagination compacte" not in ino, "billes pagination Pokédex supprimées")
-ok('gfx->fillRoundRect(18, 214, 48, 52' in ino, "flèche gauche Pokédex centrée")
-ok('gfx->fillRoundRect(400, 214, 48, 52' in ino, "flèche droite Pokédex centrée")
-ok('gfx->fillRoundRect(136, 398, 194, 40' in ino, "bouton RETOUR Pokédex remonté")
+ok('const int x = side ? 404 : 18;' in ino and "y >= 154 && y <= 236" in ino, "flèches Pokédex face à la grille")
+ok('battleKey(136, 376, 194, 42, T(S_LAN_BACK)' in ino, "bouton RETOUR Pokédex remonté")
 ok("galleryPage--" in ino and "galleryPage++" in ino, "navigation tactile flèches Pokédex")
 ok("galleryFilter" not in ino and "S_FILTER_ALL" not in ino and
    "R:%u C:%u" not in ino and "S_RAISED_MARK" not in ino and
@@ -237,8 +237,8 @@ ok("#define GAL_ROWS 3" in ino and "#define GAL_PAGE_SIZE (GAL_COLS * GAL_ROWS)"
 ok("switchToCaught(galleryDetail)" not in ino and
    "drawPokedexInfoPopup(galleryDetail)" in ino and
    "galleryInfoOpen=true" in ino and
-   'snprintf(line,sizeof(line),"PV %u  ATK %u"' in ino and
-   'snprintf(line,sizeof(line),"EVOL: %s N.%u"' in ino,
+   'tr6("ATQ","ATK","ATQ","ANG","ATT","ATQ")' in ino and
+   '"EVOL: %s N.%u"' in ino and 'tr6("PS","HP","PV","KP","PS","PS")' in ino,
    "popup Informations du Pokedex avec types habitat stats et evolution")
 ok("boxSelectionDex=dex" in ino and
    "pet.switchToCaught(dex)" in ino and
@@ -307,7 +307,7 @@ ok("arenaRequirementInfo" in ino and
    "clic sur arene grisee affiche les trois conditions et leur progression")
 ok('drawArenaSprite("kanto","leader",index' in ino and
    "galleryPmd.load(LEADER_DEX[arenaRegion][arena], false)" in ino and
-   "drawBattlePmd(galleryPmd,leaderDex,region?388:371,ARENA_FEET_Y,92" in ino and
+   "drawBattlePmd(galleryPmd,leaderDex,partner?417:region?388:371,ARENA_FEET_Y,partner?68:92" in ino and
    "drawKantoLeaderSprite(96,ARENA_FEET_Y,i)" in ino and
    "gfx->setCursor(124-(int)strlen(leader)*9,80)" in ino,
    "champions agrandis et Pokemon emblematiques affiches en PMD complet")
@@ -353,7 +353,7 @@ ok("-DPOKETAMA_LOCAL_PLAY=1 -DPOKETAMA_TEST_MENU=1" in build_sh and '== "Moretro
    "mode test compile sur Test-2 et jamais sur le depot officiel")
 ok("HOENN_LEADER_DEX[8] = { 299, 296, 82, 324, 289, 334, 338, 350 }" in ino and
    "for(int16_t dex=252;dex<=386;dex++) if(pet.isCaught(dex))" in ino and
-   "HOENN_LEADER_LEVEL[8] = { 100, 100, 100, 100, 100, 100, 100, 100 }" in ino and "HOENN_TUNING[8] = { 14, 60, 6, -8, -26, 6, 26, 56 }" in ino and
+   "HOENN_LEADER_LEVEL[8] = { 100, 100, 100, 100, 100, 100, 100, 100 }" in ino and "HOENN_TUNING[8] = { 14, 60, 6, -8, -26, 6, 34, 56 }" in ino and
    'prefs.putUChar("hbadge", hoennBadges)' in pet and 'prefs.getUChar("hbadge", 0)' in pet and
    "if (battleArenaRegion == 2) pet.awardHoennBadge" in ino and
    all((ROOT/"assets/design"/f).exists() for f in ("hoenn-arenes.png", "champions-hoenn-integres.png", "badges-hoenn-integres.png")),
@@ -384,7 +384,7 @@ ok("drawHomeIdentity" in ino, "nom + niveau séparés sur accueil")
 ok("if (pet.weight > 60) return T(S_CHUBBY)" not in ino, "message ambigu 'un peu rond' supprimé")
 ok("gNight = pet.sleeping || h < 6 || h >= 20;" in ino, "fond piloté par heure réelle, pas par thème sombre")
 ok("06-07 lever" in ino and "08-17 jour" in ino and "18-19 coucher" in ino, "cycle 24h en 4 phases")
-sun_code=ino[ino.index("void drawScene("):ino.index("void drawStarterPokeball(")]
+sun_code=ino[ino.index("void drawScene("):ino.index("void drawStarterThumbCentered(")]
 sun_points=[]
 for minute in (6*60, 8*60, 13*60, 18*60, 20*60):
     daylight=minute-6*60
@@ -398,7 +398,9 @@ ok("int sunX=94+(278*daylight)/(14*60);" in sun_code and
    sun_points[2][1]<sun_points[0][1] and sun_points[2][1]<sun_points[4][1] and
    all((x-233)**2+(y-233)**2 < (233-34)**2 for x,y in sun_points),
    "soleil de gauche a droite et toujours dans l'ecran rond")
-ok("DEX_TBL[pet.speciesId].biome" in ino, "habitat lié au Pokémon actif")
+ok("drawScene(pet.isEgg() ? 0 : homeHabitatFor(pet.speciesId)" in ino and "if (is(TYPE_ICE)) return 5;" in ino and
+   (ROOT/"assets/home_scenes.bin").exists() and '{"home",14}' in (ROOT/"sdmon.cpp").read_text(encoding="utf-8"),
+   "habitat lié au Pokémon actif")
 ok("drawCollectionFrame(CX, PET_GROUND - 96" not in ino, "aucun anneau/flèche latérale sur accueil")
 
 # 386
@@ -484,25 +486,14 @@ ok("int16_t boxFavorites[2][8]" in pet_h and
    '"FAVORI 1",' in ino and '"FAVORI 2",' in ino and
    "boxDisplayedEntryAt" in ino and "pet.boxFavoriteAt(boxFavoriteView-1,index)" in ino,
    "deux equipes favorites de huit Pokemon selectionnables et persistantes")
-ok("void drawHomeGymCabin(uint8_t phase, uint8_t biome)" in ino and
-   "drawHomeGymCabin(phase,b)" in ino and
-   "sceneArt(SceneGym,0)" in ino and "drawHomeGymCabinLegacy(phase,biome); return;" in ino and
-   (ROOT/"home_gym_sprite.h").exists() and
-   "x >= 155 && x <= 311 && y >= 122 && y <= 270" in ino and
-   "const int16_t x0=155, y0=128" in ino and
-   "const int x=318, y=132" in ino and
-   "Toit rouge étagé, large et immédiatement lisible" in ino and
-   "Grand emblème Poké Ball centré dans le fronton" in ino and
-   "Deux colonnes épaisses encadrent les doubles portes" in ino and
-   "cardPage = 3" in ino and "kantoArenaDetail = -1" in ino,
-   "arene Pokemon pixel art tactile ouvrant directement les arenes Kanto")
-ok('p.getUChar("gymplace", p.getBool("homegym", true) ? 0 : 2)' in ino and
+ok("drawHomeGymCabin" not in ino and "showHomeGym" not in ino and "HOME_TAB_ARENA" not in ino and
+   "case 0: if (gymPlace == 1) { openArenaPopup(); return; } break;" in ino and
+   "if (!i && gymPlace != 1) continue;" in ino and (ROOT/"side_icons.h").exists(),
+   "arenes : un seul bouton lateral, sans batiment au centre de l'accueil")
+ok('p.getUChar("gymplace", p.getBool("homegym", true) ? 1 : 2)' in ino and
    'p.putUChar("gymplace", gymPlace)' in ino and
-   "displayArenaLabel()" in ino and
-   "renderArenaPopup" in ino and "HOME_TAB_ARENA" in ino and
-   "if(showHomeGym)" in ino and
-   "if (showHomeGym && x >= 155" in ino,
-   "reglage Affichage Arenes persistant et zone tactile desactivee avec le decor")
+   "displayArenaLabel()" in ino and "renderArenaPopup" in ino,
+   "reglage Affichage Arenes persistant")
 ok("sceneArt(SceneHabitat,b)" in ino and
    "void drawHomeHabitatGround(uint8_t biome)" in ino and
    "drawHomeHabitatGround(b)" in ino and
@@ -520,11 +511,6 @@ ok((ROOT/"assets/home_habitat_mountain_v10_31.png").exists() and
 ok(all((ROOT/"assets"/f"battle_ground_{name}_v10_32.png").exists()
        for name in ("grass","water","fire","normal","rock","ice","cloud")),
    "sept nouveaux pixel arts joueur et adversaire integres au combat")
-home_platform=ino[ino.index("void drawHomeGymPlatform"):ino.index("void drawScene")]
-ok("if (biome==1)" in home_platform and "else if (biome==4)" not in home_platform and
-   "gfx->fillRoundRect(129,242,208,38,13,edge)" not in home_platform and
-   scene.index("drawHomeHabitatGround(b);") < scene.index("drawHomeGymPlatform(b,phase);") < scene.index("drawHomeGymCabin(phase,b);"),
-   "volcan releve, ilot eau conserve et arene posee directement sur le pixel art roche")
 ok("STARTER_DEX[3][3]" in ino and "{ 252, 255, 258 }" in ino,
    "starters 1G, 2G et 3G presents")
 ok("#define SPRITE_AUDIT_BUILD 0" in ino and
@@ -557,7 +543,7 @@ ok('"..........kkk..."' in (ROOT/"species.h").read_text(encoding="utf-8") and
    '".....kkkkk.k...."' in (ROOT/"species.h").read_text(encoding="utf-8") and
    '"...........lLk.."' in (ROOT/"species.h").read_text(encoding="utf-8"),
    "nouvelle planche de baies et super bonbon integree en 16x16")
-ok("drawStarterPokeball" in ino and "starterPreviewDex" in ino,
+ok("drawPokeball(" in ino and "starterPreviewDex" in ino,
    "Pokeballs et popup de confirmation starter presentes")
 load_part=pet[pet.index("void Pet::load()"):]
 ok("repairCaughtProfiles();" not in load_part and
@@ -676,8 +662,8 @@ ok("void battlePanel(" in ino and
    "battlePanel(pet.nick[0]?pet.nick:dexName(pet.speciesId),battlePlayer.level,playerSex,mine.type1,pet.shiny,214,230,226" in ino and
    "void drawBattleResult()" in ino and "void drawBallPicker()" in ino,
    "barres HP DS sans EXP, nom niveau sexe dans zone sure ronde")
-ok('#include "battle_ball_icon.h"' in ino and "BATTLE_BALL_MASK" in ino and
-   (ROOT/"battle_ball_icon.h").exists(), "Pokeball pixel art transparente embarquee")
+ok("drawCaptureBall(cx, cy, 0, min(outW, outH))" in ino and
+   "void drawCaptureBall(" in (ROOT/"pokeball_sprite.h").read_text(encoding="utf-8"), "quatre Balls toujours rondes a chaque taille")
 ok("T(S_QUICK_ATTACK)" in ino and "T(S_NORMAL_ATTACK)" in ino and "T(S_HEAVY_ATTACK)" in ino, "menu attaques traduit")
 ok("int16_t pickWildSpecies(uint32_t roll)" in battle and
    "rarityRoll < 55" in battle and "rarityRoll < 80" in battle and "rarityRoll < 98" in battle and

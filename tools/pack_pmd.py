@@ -19,6 +19,7 @@ Acciones: 0 Idle, 1 WalkL, 2 WalkR, 3 Sleep, 4 Eat, 5 Hurt, 6 Attack,
   python3 tools/pack_pmd.py 7 25        # dex concretos
   python3 tools/pack_pmd.py normal 1 4  # solo normales
 """
+import math
 import os
 import struct
 import sys
@@ -89,6 +90,93 @@ def load_animdata(folder):
     return anims
 
 
+# Rayquaza : ses pas sont enroules sur eux-memes. On prend la pose deployee de
+# son attaque de profil et on fait nager tout le corps : la colonne est pliee par
+# une vague qui part de la tete et grandit jusqu'au bout de la queue.
+STRETCHED = {384: dict(action='Attack', frame=6, steps=12, spine=[
+    (8, 8), (14, 18), (18, 26), (19, 34), (23, 42), (31, 49), (44, 48),
+    (54, 53), (64, 56), (75, 54), (90, 49), (104, 48), (116, 52)])}
+
+
+def epx(im):
+    """Agrandit x2 en gardant des contours nets (Scale2x)."""
+    w, h = im.size
+    px = im.load()
+    out = Image.new('RGBA', (w * 2, h * 2))
+    q = out.load()
+    at = lambda x, y: px[min(max(x, 0), w - 1), min(max(y, 0), h - 1)]
+    for y in range(h):
+        for x in range(w):
+            p, u, r, d, l = px[x, y], at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)
+            q[2*x, 2*y] = u if l == u and l != d and u != r else p
+            q[2*x+1, 2*y] = r if u == r and u != l and r != d else p
+            q[2*x, 2*y+1] = l if d == l and d != r and l != u else p
+            q[2*x+1, 2*y+1] = d if r == d and r != u and d != l else p
+    return out
+
+
+def swim(pose, spine, steps):
+    """Images de nage : chaque pixel suit le point de la colonne le plus proche."""
+    # Colonne lissee, un point tous les 1,5 px, de la queue vers la tete.
+    fine = []
+    for i in range(len(spine) - 1):
+        p = [spine[max(0, i - 1)], spine[i], spine[i + 1], spine[min(len(spine) - 1, i + 2)]]
+        for k in range(12):
+            u = k / 12
+            fine.append(tuple(.5 * (2*p[1][c] + (p[2][c]-p[0][c])*u + (2*p[0][c]-5*p[1][c]+4*p[2][c]-p[3][c])*u*u
+                                    + (3*p[1][c]-p[0][c]-3*p[2][c]+p[3][c])*u**3) for c in (0, 1)))
+    fine.append(spine[-1])
+    rest, left = [fine[0]], 1.5
+    for a, b in zip(fine, fine[1:]):
+        gap = math.dist(a, b)
+        while gap >= left:
+            a = (a[0] + (b[0]-a[0]) * left / gap, a[1] + (b[1]-a[1]) * left / gap)
+            rest.append(a)
+            gap, left = math.dist(a, b), 1.5
+        left -= gap
+    n = len(rest)
+    turn = [math.atan2(rest[min(n-1, i+1)][1] - rest[max(0, i-1)][1], rest[min(n-1, i+1)][0] - rest[max(0, i-1)][0]) for i in range(n)]
+    big = epx(epx(pose))
+    src = big.load()
+    pad = 14
+    chest = int(n * .72)                         # la poitrine sert d'appui
+    frames = []
+    for step in range(steps):
+        phase = 2 * math.pi * step / steps
+        bend = [turn[i] + (.10 + .42 * (1 - i / n) ** .8) * math.sin(2 * math.pi * i * 1.5 / 82 + phase) for i in range(n)]
+        pts = [None] * n
+        pts[chest] = (rest[chest][0], rest[chest][1] + 1.6 * math.sin(phase + 1))
+        for i in range(chest, n - 1):
+            pts[i+1] = (pts[i][0] + 1.5 * math.cos(bend[i]), pts[i][1] + 1.5 * math.sin(bend[i]))
+        for i in range(chest, 0, -1):
+            pts[i-1] = (pts[i][0] - 1.5 * math.cos(bend[i]), pts[i][1] - 1.5 * math.sin(bend[i]))
+        out = Image.new('RGBA', (pose.width + 2 * pad, pose.height + 2 * pad))
+        dst = out.load()
+        for y in range(out.height):
+            for x in range(out.width):
+                X, Y = x - pad + .5, y - pad + .5
+                i = min(range(0, n, 3), key=lambda k: (pts[k][0]-X)**2 + (pts[k][1]-Y)**2)
+                i = min(range(max(0, i-3), min(n, i+4)), key=lambda k: (pts[k][0]-X)**2 + (pts[k][1]-Y)**2)
+                dx, dy = X - pts[i][0], Y - pts[i][1]
+                if dx*dx + dy*dy > 28*28:
+                    continue
+                c, s = math.cos(turn[i] - bend[i]), math.sin(turn[i] - bend[i])
+                sx, sy = int((rest[i][0] + dx*c - dy*s) * 4), int((rest[i][1] + dx*s + dy*c) * 4)
+                if 0 <= sx < big.width and 0 <= sy < big.height and src[sx, sy][3] >= ALPHA_T:
+                    dst[x, y] = src[sx, sy]
+        frames.append(out)
+    boxes = [f.getbbox() for f in frames]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return [f.crop(box) for f in frames]
+
+
+def stretched_frames(dexnum, sheet, fw, fh):
+    s = STRETCHED[dexnum]
+    pose = sheet.crop((s['frame'] * fw, 2 * fh, (s['frame'] + 1) * fw, 3 * fh))
+    x0, y0, x1, y1 = pose.getbbox()
+    return swim(pose.crop((x0 - 2, y0 - 4, x1 + 2, y1 + 4)), s['spine'], s['steps'])
+
+
 def pack(dexnum, shiny=False):
     sub = '/0000/0001' if shiny else ''
     folder = os.path.join(CACHE, f'{dexnum:04d}{"s" if shiny else ""}')
@@ -103,6 +191,9 @@ def pack(dexnum, shiny=False):
         if name not in anims or anims[name] is None:
             continue
         fw, fh, durs, srcname = anims[name]
+        stretched = STRETCHED.get(dexnum) if name == 'Walk' else None
+        if stretched:
+            fw, fh, _, srcname = anims[stretched['action']]
         png = os.path.join(folder, f'{srcname}-Anim.png')
         if not fetch(f'{base}/{srcname}-Anim.png', png):
             continue
@@ -111,8 +202,14 @@ def pack(dexnum, shiny=False):
         r = row if rows > row else 0
         nf = min(len(durs), im.size[0] // fw, 24)
         data = bytearray()
+        if stretched:
+            swimming = stretched_frames(dexnum, im, fw, fh)   # profil droit ; le gauche est son miroir
+            nf, durs = len(swimming), [5] * len(swimming)
+            fw, fh = swimming[0].size
+            if row == 6:
+                swimming = [f.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for f in swimming]
         for i in range(nf):
-            fr = im.crop((i * fw, r * fh, (i + 1) * fw, (r + 1) * fh))
+            fr = swimming[i] if stretched else im.crop((i * fw, r * fh, (i + 1) * fw, (r + 1) * fh))
             for px in fr.getdata():
                 if px[3] < ALPHA_T:
                     data.append(0xFF)

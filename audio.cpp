@@ -262,6 +262,10 @@ static bool playMusicChunk(uint8_t theme) {
   return true;
 }
 
+// Clic du bouton, souffle qui monte puis petite note brillante.
+static const Note N_BALL_OPEN[] = {
+  SQ(1480, 16, 70), NS(22, 44), SL(430, 85, 1320, 74, W_TRI), SL(1320, 70, 2093, 66, W_TRI), SOFT(2637, 130, 52)
+};
 struct SfxDef { const Note *n; uint8_t len; };
 static const SfxDef SFX[SFX_COUNT] = {
   {N_TAP, 1}, {N_EAT, 3}, {N_PLAY, 2}, {N_HEART, 2}, {N_HATCH, 4},
@@ -273,7 +277,7 @@ static const SfxDef SFX[SFX_COUNT] = {
   {N_ATTACK_QUICK, 2}, {N_ATTACK_HEAVY, 3}, {N_ENEMY_HIT, 2}, {N_EFFECTIVE, 3},
   {N_WEAK_HIT, 2}, {N_MINIGAME_OK, 2}, {N_MINIGAME_BAD, 2}, {N_LOW_HP, 3},
   {N_EXPEDITION_START, 3}, {N_EXPEDITION_FOUND, 4}, {N_EXPEDITION_CLAIM, 3}, {N_ITEM_USE, 2},
-  {N_NEED_SLEEP, 5}, {N_NEED_HUNGER, 4}, {N_NEED_HYGIENE, 6},
+  {N_NEED_SLEEP, 5}, {N_NEED_HUNGER, 4}, {N_NEED_HYGIENE, 6}, {N_BALL_OPEN, 5},
 };
 
 static const uint8_t SFX_MIN_MODE[SFX_COUNT] = {
@@ -319,6 +323,7 @@ static const uint8_t SFX_MIN_MODE[SFX_COUNT] = {
   SOUND_MED,  // NEED_SLEEP
   SOUND_MED,  // NEED_HUNGER
   SOUND_MED,  // NEED_HYGIENE
+  SOUND_LOW,  // BALL_OPEN
 };
 
 static uint16_t noiseState = 0xACE1;

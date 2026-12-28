@@ -35,14 +35,15 @@ static void menuAlert(uint8_t i) {
   gfx->fillCircle(x, y, 11, C565(0xe0,0x3c,0x3c)); cardTextC("!", x + 1, y - 7, 2, UI_WHITE);
 }
 
+static const char *bagWord() { return tr6("MOCHILA","BAG","SAC","BEUTEL","ZAINO","MOCHILA"); }
 // ---- menu principal : une entree par famille de pages ----
 void renderCardHub() {
   cardHeader(tr6("MENU","MENU","MENU","MENUE","MENU","MENU"), 74);
   menuTile(0, IC_BALL,   C565(0xe0,0x50,0x3c), "POKEMON", nullptr);
   menuTile(1, IC_SWORD,  C565(0x40,0x82,0xcc), T(S_BATTLE), nullptr);
   menuTile(2, IC_BOOK,   C565(0x9a,0x5c,0xc8), T(S_COLLECTION), nullptr);
-  menuTile(3, IC_BAG,    C565(0x3c,0x9c,0x60), tr6("AVENTURA","ADVENTURE","AVENTURE","ABENTEUER","AVVENTURA","AVENTURA"), nullptr);
-  menuTile(4, IC_PAD,    C565(0xe8,0x98,0x28), tr6("JUEGOS","GAMES","JEUX","SPIELE","GIOCHI","JOGOS"), nullptr);
+  menuTile(3, IC_GLOBE,  C565(0x3c,0x9c,0x60), tr6("AVENTURA","ADVENTURE","AVENTURE","ABENTEUER","AVVENTURA","AVENTURA"), nullptr);
+  menuTile(4, IC_BAG,    C565(0xe8,0x98,0x28), bagWord(), nullptr);
   menuTile(5, IC_GEAR,   C565(0x6c,0x76,0x8c), T(S_SETTINGS), nullptr);
   if (pet.expeditionReady(expeditionNowEpoch())) menuAlert(3);
 }
@@ -84,6 +85,137 @@ void drawGameMenu() {
   cardNav(false);
 }
 
+// Cadre commun des fenetres : fond assombri, bandeau colore avec son objet.
+static void menuPopup(int y, int h, const char *title, uint8_t item) {
+  uint16_t *fb = gfx->getFramebuffer();
+  for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * LCD_HEIGHT; i++) fb[i] = ((fb[i] >> 1) & 0x7BEF);
+  const uint16_t edge = darkMode ? cardGlow() : cardAccent(), head = darkMode ? uiPanel2() : cardDeep(cardAccent(), 1);
+  gfx->fillRoundRect(56, y + 4, 354, h, 26, cardShadow());
+  gfx->fillRoundRect(56, y, 354, h, 26, uiBg());
+  gfx->fillRoundRect(56, y, 354, 50, 26, head);
+  gfx->fillRect(56, y + 26, 354, 24, head);
+  if (darkMode) gfx->fillRect(56, y + 48, 354, 3, edge);
+  gfx->drawRoundRect(56, y, 354, h, 26, edge); gfx->drawRoundRect(57, y + 1, 352, h - 2, 25, edge);
+  const int tw = strlen(title) * 18 + 34;
+  if (item == IT_GYM) drawSideIcon(SIDE_GYM, CX - tw / 2 + 12, y + 25); else cardItem(CX - tw / 2 + 12, y + 25, item, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, y + 15, 3, UI_WHITE);
+}
+
+// ---- baies ----
+static uint16_t berryColor(uint8_t b) {
+  static const uint16_t C[BERRY_COUNT] = { C565(0xd8,0x3c,0x34), C565(0x8a,0x50,0xc4), C565(0x34,0x9c,0x48), C565(0xec,0xb0,0x28), C565(0xe0,0x58,0x94), C565(0x2c,0x74,0xc8) };
+  return C[b < BERRY_COUNT ? b : 0];
+}
+static uint8_t berryItem(uint8_t b) { static const uint8_t I[BERRY_COUNT] = { IT_BERRY, IT_BERRY_LONG, IT_BERRY_DUO, IT_BERRY, IT_BERRY_LONG, IT_BERRY_DUO }; return I[b < BERRY_COUNT ? b : 0]; }
+static const char *berryName(uint8_t b) {
+  switch (b) {
+    case BERRY_ATK:  return tr6("LICHI","LIECHI","LICHII","LYDZI","LICI","LIECHI");
+    case BERRY_DEF:  return tr6("GONLAN","GANLON","LINGAN","LINGAN","LONGAN","GANLON");
+    case BERRY_FRESH: return tr6("ASLAC","SALAC","SAILAK","SALKA","SALAK","SALAC");
+    case BERRY_CALM: return tr6("ZIDRA","SITRUS","SITRUS","TSITRU","CEDRO","SITRUS");
+    case BERRY_LUCK: return tr6("ZONLAN","LANSAT","LANSAT","LANSAT","LANGSA","LANSAT");
+    default:         return "ENIGMA";
+  }
+}
+static const char *berryEffect(uint8_t b) {
+  switch (b) {
+    case BERRY_ATK:  return tr6("Ataque +15%","Attack +15%","Attaque +15%","Angriff +15%","Attacco +15%","Ataque +15%");
+    case BERRY_DEF:  return tr6("Defensa +15%","Defense +15%","Defense +15%","Abwehr +15%","Difesa +15%","Defesa +15%");
+    case BERRY_FRESH: return tr6("Sin cansancio","No fatigue","Sans fatigue","Keine Ermuedung","Niente fatica","Sem cansaco");
+    case BERRY_CALM: return tr6("Barras lentas","Slower gauges","Jauges lentes","Langsame Balken","Barre lente","Barras lentas");
+    case BERRY_LUCK: return tr6("Captura +10%","Catch +10%","Capture +10%","Fang +10%","Cattura +10%","Captura +10%");
+    default:         return tr6("Mas botin","More loot","Plus de butin","Mehr Beute","Piu bottino","Mais achados");
+  }
+}
+static void berryTime(char *out, size_t size, uint16_t minutes) {
+  if (minutes >= 60) snprintf(out, size, minutes % 60 ? "%uh%02u" : "%uh", minutes / 60, minutes % 60);
+  else snprintf(out, size, "%umin", minutes);
+}
+// Bonus en cours, a droite du niveau sur l'accueil.
+void drawBerryChip() {
+  const uint8_t b = pet.activeBerry; const uint16_t c = berryColor(b);
+  char v[10]; berryTime(v, sizeof(v), pet.berryMinutesLeft());
+  const int w = 28 + (int)strlen(v) * 6 + 8;
+  gfx->fillRoundRect(296, 66, w, 24, 12, cardDeep(c, 5)); gfx->fillRoundRect(296, 64, w, 24, 12, c);
+  gfx->fillCircle(308, 76, 10, UI_WHITE); cardItem(308, 76, berryItem(b), 1, c);
+  cardText(v, 322, 73, 1, UI_WHITE);
+}
+
+// ---- soins ---- (zones tactiles : CARE_* dans TamaPoke.ino)
+static const uint8_t REMEDY_ITEMS[REMEDY_COUNT] = { IT_MEDICINE, IT_ANTIDOTE, IT_POTION };
+static uint16_t ailmentColor(uint8_t a) {
+  return a == AIL_SICK ? C565(0x3c,0x9c,0x60) : a == AIL_POISON ? C565(0x8a,0x4c,0xc0) : C565(0xd8,0x8a,0x20);
+}
+const char *ailmentName(uint8_t a) {
+  return a == AIL_SICK ? tr6("ENFERMO","SICK","MALADE","KRANK","MALATO","DOENTE")
+       : a == AIL_POISON ? tr6("ENVENENADO","POISONED","EMPOISONNE","VERGIFTET","AVVELENATO","ENVENENADO")
+       : tr6("AGOTADO","WORN OUT","EPUISE","ERSCHOEPFT","ESAUSTO","EXAUSTO");
+}
+static const char *remedyName(uint8_t i) {
+  return i == 0 ? tr6("MEDICINA","MEDICINE","MEDICAMENT","MEDIZIN","MEDICINA","REMEDIO")
+       : i == 1 ? tr6("ANTIDOTO","ANTIDOTE","ANTIDOTE","GEGENGIFT","ANTIDOTO","ANTIDOTO")
+       : tr6("POCION","POTION","POTION","TRANK","POZIONE","POCAO");
+}
+static const char *remedyUse(uint8_t i) {
+  return i == 0 ? tr6("Cura la enfermedad","Cures sickness","Soigne la maladie","Heilt Krankheit","Cura la malattia","Cura a doenca")
+       : i == 1 ? tr6("Cura el veneno","Cures poison","Soigne le poison","Heilt Vergiftung","Cura il veleno","Cura o veneno")
+       : tr6("Quita el agotamiento","Restores strength","Soigne l'epuisement","Gibt Kraft zurueck","Ridona le forze","Devolve as forcas");
+}
+// Pastille de l'accueil, sous le nom : un toucher ouvre la page concernee.
+static void homePill(const char *label, uint8_t item, uint16_t c) {
+  const int w = strlen(label) * 12 + 58, x = CX - w / 2;
+  gfx->fillRoundRect(x, CARE_PILL_Y + 3, w, 32, 16, cardDeep(c, 5));
+  gfx->fillRoundRect(x, CARE_PILL_Y, w, 32, 16, c);
+  gfx->fillCircle(x + 18, CARE_PILL_Y + 16, 13, UI_WHITE);
+  cardItem(x + 18, CARE_PILL_Y + 16, item, 1, c);
+  cardText(label, x + 40, CARE_PILL_Y + 9, 2, UI_WHITE);
+}
+void drawLootPill() { homePill(tr6("BOTIN LISTO","LOOT READY","BUTIN PRET","BEUTE DA","BOTTINO QUI","ACHADOS AQUI"), IT_GIFT, C565(0xd8,0x8a,0x20)); }
+void drawAwayHome(int ground, bool night) {
+  const uint16_t wood = night ? C565(0x7a,0x54,0x3a) : C565(0xb8,0x80,0x4c), dark = night ? C565(0x3c,0x28,0x24) : C565(0x5c,0x3c,0x28), light = lerp565(wood, UI_WHITE, 4, 10);
+  gfx->fillRect(CX - 8, ground - 44, 16, 46, dark); gfx->fillRect(CX - 4, ground - 44, 8, 42, wood);
+  gfx->fillRoundRect(CX - 48, ground - 100, 96, 62, 8, dark); gfx->fillRoundRect(CX - 44, ground - 96, 88, 54, 6, wood);
+  gfx->fillRect(CX - 40, ground - 94, 80, 4, light); gfx->fillRect(CX - 44, ground - 70, 88, 3, lerp565(wood, dark, 4, 10));
+  cardItem(CX - 16, ground - 69, IT_BACKPACK, 2, C565(0xe0,0x50,0x3c));
+  for (int i = 0; i < 3; i++) gfx->fillRect(CX + 8 + i * 6, ground - 76 + i * 4, 6, 6, UI_WHITE), gfx->fillRect(CX + 8 + i * 6, ground - 60 - i * 4, 6, 6, UI_WHITE);
+  const uint16_t step = night ? C565(0x10,0x18,0x28) : C565(0x3a,0x4a,0x30);
+  for (int i = 0; i < 4; i++) {
+    const int x = CX + 66 + i * 30, y = ground - 14 + (i & 1) * 8;
+    gfx->fillRect(x, y, 8, 6, step); gfx->fillRect(x + 8, y - 4, 4, 4, step); gfx->fillRect(x + 10, y + 1, 4, 4, step); gfx->fillRect(x + 8, y + 6, 4, 4, step);
+  }
+}
+void renderCare() {
+  menuPopup(76, 316, tr6("CUIDADOS","CARE","SOINS","PFLEGE","CURE","CUIDADOS"), IT_HEART);
+  char v[52];
+  const uint8_t a = pet.ailment;
+  if (a) {
+    cardTextC(ailmentName(a), CX, 134, 2, ailmentColor(a));
+    snprintf(v, sizeof(v), tr6("Se cura durmiendo %u min","Heals with %u min of sleep","Guerit en dormant %u min","%u Min Schlaf heilen","Guarisce dormendo %u min","Cura dormindo %u min"), (unsigned)pet.restMinutesLeft());
+  } else {
+    cardTextC(tr6("EN PLENA FORMA","IN GREAT SHAPE","EN PLEINE FORME","TOPFIT","IN PIENA FORMA","EM PLENA FORMA"), CX, 134, 2, C565(0x3c,0x9c,0x60));
+    snprintf(v, sizeof(v), "%s", pet.fatigue * 3 >= FATIGUE_LIMIT * 2 ? tr6("Empieza a cansarse","Getting tired","Il commence a fatiguer","Wird langsam muede","Inizia a stancarsi","Comeca a cansar")
+                                                  : tr6("Nada que curar","Nothing to heal","Rien a soigner","Nichts zu heilen","Niente da curare","Nada para curar"));
+  }
+  cardTextC(v, CX, 153, 1, cardSub());
+  for (uint8_t i = 0; i < REMEDY_COUNT; i++) {
+    const int y = CARE_ROW_Y + i * CARE_ROW_STEP;
+    const bool match = a == i + 1, use = match && pet.remedies[i];
+    const uint16_t c = ailmentColor(i + 1);
+    cardPanel(72, y, 322, 46, match ? c : cardTrack());
+    if (match) gfx->drawRoundRect(73, y + 1, 320, 44, 13, c);
+    gfx->fillRoundRect(80, y + 4, 38, 38, 10, darkMode ? lerp565(c, C565(0x22,0x2d,0x48), 13, 18) : lerp565(c, UI_WHITE, 13, 18));
+    cardItem(99, y + 23, REMEDY_ITEMS[i], 2, c);
+    cardText(remedyName(i), 130, y + 8, 2, pet.remedies[i] ? uiInk() : cardSub());
+    cardText(remedyUse(i), 130, y + 30, 1, cardSub());
+    snprintf(v, sizeof(v), "x%u", pet.remedies[i]);
+    if (use) {
+      gfx->fillRoundRect(300, y + 5, 84, 36, 12, c);
+      cardTextC(tr6("CURAR","HEAL","SOIGNER","HEILEN","CURA","CURAR"), 342, y + 9, 1, UI_WHITE); cardTextC(v, 342, y + 21, 2, UI_WHITE);
+    } else cardTextR(v, 380, y + 16, 2, cardSub());
+  }
+  battleKey(CARE_SLEEP_X, CARE_KEYS_Y, CARE_KEY_W, 46, pet.sleeping ? tr6("DESPERTAR","WAKE UP","REVEILLER","WECKEN","SVEGLIA","ACORDAR") : tr6("DORMIR","SLEEP","DORMIR","SCHLAFEN","DORMI","DORMIR"), C565(0x4c,0x62,0xb8));
+  battleKey(CARE_CLOSE_X, CARE_KEYS_Y, CARE_KEY_W, 46, tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR"), C565(0x66,0x70,0x88));
+}
+
 // ---- expeditions ----
 static uint8_t expeditionItemIcon(ExpeditionItem item) {
   return item == EXP_ITEM_SNACK ? IC_SNACK : item == EXP_ITEM_ENERGY ? IC_TONIC : item == EXP_ITEM_CARE ? IC_KIT : IC_TOKEN;
@@ -96,13 +228,6 @@ static void cardTwoLines(const char *text, int x, int y, int h, int w, uint16_t 
   if (cut && (int)strlen(cut + 1) * 12 <= w && (*cut != '-' || (cut - line + 1) * 12 <= w)) {
     *cut = 0; cardText(line, x, y + h / 2 - 18, 2, ink); cardText(cut + 1, x, y + h / 2 + 1, 2, ink);
   } else { const uint8_t s = cardFit(line, w, 2); cardText(line, x, y + h / 2 - 4 * s, s, ink); }
-}
-void drawExpeditionItem(int x, int y, ExpeditionItem item) {
-  const uint8_t n = pet.itemCounts[item];
-  cardPanel(x, y, 178, 52, n ? expeditionItemColor(item) : cardTrack());
-  cardBadge(x + 8, y + 9, 34, expeditionItemIcon(item), n ? expeditionItemColor(item) : cardTrack());
-  cardTwoLines(T(expeditionItemText(item)), x + 48, y, 52, 92, n ? uiInk() : cardSub());
-  char v[6]; snprintf(v, sizeof(v), "x%u", n); cardTextR(v, x + 172, y + 18, 2, n ? uiInk() : cardSub());
 }
 void renderExpeditionTrainChoice() {
   cardPanel(58, 118, 350, 178, expeditionItemColor(EXP_ITEM_TRAIN));
@@ -121,47 +246,144 @@ void renderExpeditionTrainChoice() {
   }
   cardTextC(T(S_BACK), CX, 262, cardFit(T(S_BACK), 320, 2), cardSub());
 }
+void expeditionBackText(char *out, size_t size, uint32_t now) {
+  snprintf(out, size, tr6("Vuelve en %u min","Back in %u min","Retour dans %u min","Zurueck in %u Min","Torna tra %u min","Volta em %u min"),
+           (unsigned)((pet.expeditionEndEpoch - now + 59UL) / 60UL));
+}
+// Fenetre du butin, apres une expedition.
+static void renderExpeditionLoot() {
+  uint8_t kinds = 0;
+  menuPopup(76, 316, tr6("BOTIN","LOOT","BUTIN","BEUTE","BOTTINO","ACHADOS"), IT_GIFT);
+  auto row = [&](const char *label, uint8_t n) {
+    const int y = 136 + kinds++ * 46; char v[6]; snprintf(v, sizeof(v), "+%u", n);
+    cardPanel(84, y, 298, 40, cardTrack()); cardText(label, 140, y + 13, cardFit(label, 190, 2), uiInk()); cardTextR(v, 370, y + 13, 2, C565(0x3c,0x9c,0x60));
+    return y + 20;
+  };
+  if (expeditionLootItem < EXP_ITEM_COUNT) cardArt(111, row(T(expeditionItemText((ExpeditionItem)expeditionLootItem)), 1), 34, expeditionItemIcon((ExpeditionItem)expeditionLootItem), UI_WHITE);
+  if (pet.lastClaimBall >= 1 && pet.lastClaimBall <= 3) drawBonusBall(111, row(captureBallName(pet.lastClaimBall), 1), pet.lastClaimBall, 29, 30);
+  if (pet.lastClaimRemedy < REMEDY_COUNT) cardItem(111, row(remedyName(pet.lastClaimRemedy), 1), REMEDY_ITEMS[pet.lastClaimRemedy], 2, UI_WHITE);
+  if (pet.lastClaimBerry < BERRY_COUNT) {
+    char v[24]; snprintf(v, sizeof(v), tr6("BAYA %s","%s BERRY","BAIE %s","%sBEERE","BACCA %s","BAGA %s"), berryName(pet.lastClaimBerry));
+    cardItem(111, row(v, pet.lastClaimBerries), berryItem(pet.lastClaimBerry), 2, berryColor(pet.lastClaimBerry));
+  }
+  battleKey(163, 328, 140, 46, "OK", C565(0x3c,0x9c,0x60));
+}
 void renderCardExpedition() {
   const uint32_t now = expeditionNowEpoch();
-  const uint16_t green = C565(0x3c,0x9c,0x60);
+  const uint16_t green = C565(0x3c,0x9c,0x60), grey = C565(0x66,0x70,0x88);
+  const bool ready = pet.expeditionReady(now), active = pet.expeditionActive(now), full = pet.expeditionInventoryFull();
   char v[44];
-  if (pet.expeditionReady(now)) {
-    cardHeader(T(S_EXPEDITION), 78);
-    cardTextC(T(expeditionItemText((ExpeditionItem)pet.expeditionRewardItem)), CX, 67, 2, UI_WHITE);
-    gfx->fillRoundRect(64, 104, 338, 56, 16, cardDeep(green, 5)); gfx->fillRoundRect(64, 100, 338, 56, 16, green);
-    if (!cardArt(98, 128, 40, IC_COURIER, green)) cardIcon(84, 116, IC_GIFT, 2, UI_WHITE); cardTextC(T(S_EXP_CLAIM), CX, 117, 3, UI_WHITE);
-    if (pet.expeditionBonusBall >= 1 && pet.expeditionBonusBall <= 3) { cardText("+", 344, 121, 2, UI_WHITE); drawBonusBall(374, 128, pet.expeditionBonusBall, 27, 28); }
-  } else if (pet.expeditionActive(now)) {
-    cardHeader(T(S_EXPEDITION), 74);
-    cardPanel(64, 100, 338, 58, green); cardBadge(74, 109, 40, IC_BAG, green);
-    snprintf(v, sizeof(v), T(S_EXP_IN_FMT), (unsigned)((pet.expeditionEndEpoch - now + 59UL) / 60UL));
-    cardText(v, 128, 118, cardFit(v, 262, 3), uiInk());
+  cardHeader(T(S_EXPEDITION), 74);
+  // Le paysage change a chaque depart ; le Pokemon marche tant qu'il explore.
+  const uint8_t biome = pet.expeditionEndEpoch ? (pet.expeditionEndEpoch / 60) % 7 : 0;
+  drawExpeditionScene(EXP_SCENE_X, EXP_SCENE_Y, EXP_SCENE_W, EXP_SCENE_H, biome, active ? millis() / 45 : 0);
+  // Nom du lieu dans le coin, derriere le Pokemon : il ne cache aucune tete.
+  // La queue de Rayquaza monte a gauche : pour lui, l'etiquette passe a droite.
+  if (active || ready) {
+    const int half = 16 + (int)strlen(battleBiomeName(biome)) * 6;
+    drawBiomeLabel(biome, battleBiomeName(biome), pet.explorerDex == 384 && active ? EXP_SCENE_X + EXP_SCENE_W - half : EXP_SCENE_X + half, EXP_SCENE_Y + 22);
+  }
+  drawExplorer(active);
+  if (ready) {
+    battleKey(58, EXP_ROW_Y, 350, 52, T(S_EXP_CLAIM), green);
+  } else if (active) {
+    if (expeditionRecallAsk) snprintf(v, sizeof(v), "%s", tr6("Volvera sin botin","He will bring no loot","Il rentrera sans butin","Er kommt ohne Beute","Tornera senza bottino","Volta sem achados"));
+    else expeditionBackText(v, sizeof(v), now);
+    cardTextC(v, CX, EXP_ROW_Y + 4, 2, uiInk());
+    const uint32_t total = (pet.expeditionMinutes ? pet.expeditionMinutes : 60) * 60UL, left = pet.expeditionEndEpoch - now;
+    cardGauge(78, EXP_ROW_Y + 28, 310, 14, left < total ? (total - left) / 36 : 0, total / 36, green);
   } else {
-    const bool full = pet.expeditionInventoryFull(), tired = pet.energy < 12;
-    cardHeader(T(S_EXPEDITION), full || tired ? 78 : 74);
-    if (full) cardTextC(T(S_INV_FULL), CX, 67, 2, UI_WHITE);
-    else if (tired) { snprintf(v, sizeof(v), T(S_NEED_ENE_FMT), 12); cardTextC(v, CX, 67, 2, UI_WHITE); }
     static const uint8_t minutes[3] = { 15, 30, 60 };
     const StrId labels[3] = { S_EXP_15, S_EXP_30, S_EXP_60 };
     const uint16_t cols[3] = { green, C565(0x40,0x82,0xcc), C565(0xc8,0x58,0x3c) };
     for (uint8_t i = 0; i < 3; i++) {
-      const int x = 50 + i * 126; const bool ok = pet.canStartExpedition(minutes[i], now);
-      gfx->fillRoundRect(x, 104, 114, 56, 14, ok ? cardDeep(cols[i], 5) : cardShadow());
-      gfx->fillRoundRect(x, 100, 114, 56, 14, ok ? cols[i] : cardTrack());
+      const int x = 58 + i * 120; const bool ok = pet.canStartExpedition(minutes[i], now);
+      gfx->fillRoundRect(x, EXP_ROW_Y + 4, 110, 48, 14, ok ? cardDeep(cols[i], 5) : cardShadow());
+      gfx->fillRoundRect(x, EXP_ROW_Y, 110, 48, 14, ok ? cols[i] : cardTrack());
       const uint16_t ink = ok ? UI_WHITE : cardSub();
-      cardTextC(T(labels[i]), x + 57, 109, 2, ink);
+      cardTextC(T(labels[i]), x + 55, EXP_ROW_Y + 7, 2, ink);
       snprintf(v, sizeof(v), "-%u", Pet::expeditionEnergyCost(minutes[i]));
-      cardIcon(x + 32, 133, IC_BOLT, 1, ink); cardText(v, x + 48, 132, 2, ink);
+      cardIcon(x + 28, EXP_ROW_Y + 28, IC_BOLT, 1, ink); cardText(v, x + 44, EXP_ROW_Y + 27, 2, ink);
     }
   }
-  cardTextC(T(S_INVENTORY), CX, 169, 2, cardSub());
-  drawExpeditionItem(50, 188, EXP_ITEM_SNACK); drawExpeditionItem(238, 188, EXP_ITEM_ENERGY);
-  drawExpeditionItem(50, 247, EXP_ITEM_CARE);  drawExpeditionItem(238, 247, EXP_ITEM_TRAIN);
-  for (uint8_t i = 0; i < 3; i++) {
-    const int x = 118 + i * 92; drawBonusBall(x, 328, i + 1, 27, 28);
-    snprintf(v, sizeof(v), "x%u", pet.captureBalls[i]); cardText(v, x + 20, 321, 2, uiInk());
+  // Rappeler demande une confirmation : le butin est perdu.
+  if (active) battleKey(EXP_LEFT_X, EXP_KEYS_Y, EXP_KEY_W, 44, expeditionRecallAsk ? tr6("SEGURO ?","SURE ?","VRAIMENT ?","SICHER ?","SICURO ?","CERTEZA ?") : tr6("LLAMAR","RECALL","RAPPELER","RUFEN","RICHIAMA","CHAMAR"), expeditionRecallAsk ? C565(0xd8,0x48,0x40) : grey);
+  const char *why = active || ready ? nullptr : full ? T(S_INV_FULL) : pet.tooSick() ? ailmentName(AIL_SICK) : pet.energy < 12 ? T(S_EXHAUSTED) : nullptr;
+  if (why) cardTextC(why, EXP_LEFT_X + EXP_KEY_W / 2, EXP_KEYS_Y + 15, cardFit(why, EXP_KEY_W, 2), C565(0xd8,0x48,0x40));
+  battleKey(active || why ? EXP_BAG_X : CX - EXP_KEY_W / 2, EXP_KEYS_Y, EXP_KEY_W, 44, bagWord(), C565(0xe8,0x98,0x28));
+  if (expeditionLootItem != EXP_ITEM_NONE) renderExpeditionLoot();
+}
+
+// ---- sac : quatre poches, dont l'onglet porte l'objet ---- (zones tactiles : BAG_*)
+static void bagRow(uint8_t i, uint16_t c, const char *name, const char *sub, const char *count, bool on) {
+  const int y = BAG_ROW_Y + i * BAG_ROW_STEP;
+  cardPanel(62, y, 342, 46, on ? c : cardTrack());
+  gfx->fillRoundRect(70, y + 4, 38, 38, 10, darkMode ? lerp565(c, C565(0x22,0x2d,0x48), 13, 18) : lerp565(c, UI_WHITE, 13, 18));
+  cardText(name, 120, y + 8, cardFit(name, 220, 2), on ? uiInk() : cardSub());
+  cardText(sub, 120, y + 30, 1, cardSub());
+  cardTextR(count, 392, y + 15, 2, on ? uiInk() : cardSub());
+}
+static void renderBerryPopup() {
+  const uint8_t b = bagBerry; const uint16_t c = berryColor(b);
+  char v[44], n[10];
+  snprintf(v, sizeof(v), tr6("BAYA %s","%s BERRY","BAIE %s","%sBEERE","BACCA %s","BAGA %s"), berryName(b));
+  menuPopup(104, 246, "", IT_BERRY);
+  gfx->fillRect(CX - 40, 112, 80, 34, darkMode ? uiPanel2() : cardDeep(cardAccent(), 1));
+  cardTextC(v, CX, 121, cardFit(v, 320, 3), UI_WHITE);
+  gfx->fillRoundRect(80, 170, 64, 64, 16, darkMode ? lerp565(c, C565(0x22,0x2d,0x48), 13, 18) : lerp565(c, UI_WHITE, 13, 18));
+  cardItem(112, 202, berryItem(b), 3, c);
+  cardText(berryEffect(b), 158, 176, 2, uiInk());
+  berryTime(n, sizeof(n), Pet::berryMinutes(b));
+  snprintf(v, sizeof(v), tr6("Durante %s","For %s","Pendant %s","Fuer %s","Per %s","Durante %s"), n); cardText(v, 158, 200, 2, cardSub());
+  if (pet.berryMinutesLeft()) { snprintf(v, sizeof(v), tr6("Sustituye a %s","Replaces %s","Remplace %s","Ersetzt %s","Sostituisce %s","Substitui %s"), berryName(pet.activeBerry)); cardText(v, 158, 224, 1, C565(0xd8,0x48,0x40)); }
+  else if (pet.away() || pet.sleeping) cardText(pet.away() ? tr6("Esta de expedicion","Out exploring","Il est en expedition","Ist unterwegs","E in spedizione","Esta em expedicao") : tr6("Esta durmiendo","Fast asleep","Il dort","Schlaeft gerade","Sta dormendo","Esta dormindo"), 158, 224, 1, C565(0xd8,0x48,0x40));
+  battleKey(CARE_SLEEP_X, BERRY_KEYS_Y, CARE_KEY_W, 46, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
+  battleKey(CARE_CLOSE_X, BERRY_KEYS_Y, CARE_KEY_W, 46, tr6("COMER","EAT","MANGER","ESSEN","MANGIA","COMER"), pet.berries[b] && !pet.away() && !pet.sleeping ? C565(0x34,0x96,0x58) : darkMode ? C565(0x34,0x3e,0x56) : C565(0xa8,0xa8,0xae));
+}
+void renderCardBag() {
+  char v[12];
+  const char *titles[4] = { "BALLS", tr6("CUIDADOS","CARE","SOINS","PFLEGE","CURE","CUIDADOS"), tr6("OBJETOS","ITEMS","SNACKS","SNACKS","OGGETTI","ITENS"), tr6("BAYAS","BERRIES","BAIES","BEEREN","BACCHE","BAGAS") };
+  static const uint8_t art[4] = { IC_BALL, IC_CARE, IC_SNACK, IC_BERRY };
+  const uint16_t tones[4] = { C565(0xd8,0x40,0x3c), C565(0xe0,0x50,0x78), C565(0xe8,0x98,0x28), C565(0x3c,0x9c,0x60) };
+  cardHeader(titles[bagPocket], 74);
+  for (uint8_t i = 0; i < 4; i++) {
+    const int x = BAG_TAB_X + i * BAG_TAB_STEP; const bool on = i == bagPocket;
+    if (on) { gfx->fillRoundRect(x, BAG_TAB_Y + 3, 80, 42, 14, cardDeep(tones[i], 5)); gfx->fillRoundRect(x, BAG_TAB_Y, 80, 42, 14, tones[i]); gfx->fillRoundRect(x + 20, BAG_TAB_Y + 2, 40, 38, 12, lerp565(tones[i], UI_WHITE, 12, 18)); }
+    else cardPanel(x, BAG_TAB_Y, 80, 42, cardTrack());
+    if (i == 3) cardItem(x + 40, BAG_TAB_Y + 21, IT_BERRY, 2, tones[0]); else cardArt(x + 40, BAG_TAB_Y + 21, 34, art[i], tones[i]);
+  }
+  const int cy = BAG_ROW_Y + 23;
+  if (bagPocket == 0) for (uint8_t i = 0; i < 4; i++) {
+    static const char *const RATE[4] = { "x1", "x2", "x3", "100%" };
+    const uint8_t n = i ? pet.captureBalls[i - 1] : 1;
+    char sub[36]; snprintf(sub, sizeof(sub), tr6("Captura %s","Catch rate %s","Capture %s","Fangrate %s","Cattura %s","Captura %s"), RATE[i]);
+    if (i) snprintf(v, sizeof(v), "x%u", n);
+    bagRow(i, ballTone(i), captureBallName(i), sub, i ? v : tr6("GRATIS","FREE","GRATUIT","GRATIS","GRATIS","GRATIS"), n);
+    drawBonusBall(89, cy + i * BAG_ROW_STEP, i, 29, 30);
+  } else if (bagPocket == 1) for (uint8_t i = 0; i < REMEDY_COUNT; i++) {
+    snprintf(v, sizeof(v), "x%u", pet.remedies[i]);
+    bagRow(i, ailmentColor(i + 1), remedyName(i), remedyUse(i), v, pet.remedies[i]); cardItem(89, cy + i * BAG_ROW_STEP, REMEDY_ITEMS[i], 2, UI_WHITE);
+  } else if (bagPocket == 2) for (uint8_t i = 0; i < EXP_ITEM_COUNT; i++) {
+    const ExpeditionItem item = (ExpeditionItem)i;
+    const char *sub = i == EXP_ITEM_SNACK ? tr6("Comida +25, alegria +5","Food +25, joy +5","Nourriture +25, joie +5","Futter +25, Freude +5","Cibo +25, gioia +5","Comida +25, alegria +5")
+                    : i == EXP_ITEM_ENERGY ? tr6("Energia +30","Energy +30","Energie +30","Energie +30","Energia +30","Energia +30")
+                    : i == EXP_ITEM_CARE ? tr6("Higiene +30","Hygiene +30","Hygiene +30","Hygiene +30","Igiene +30","Higiene +30")
+                    : tr6("Un atributo +2","One stat +2","Une statistique +2","Ein Wert +2","Una statistica +2","Um atributo +2");
+    snprintf(v, sizeof(v), "x%u", pet.itemCounts[i]);
+    bagRow(i, expeditionItemColor(item), T(expeditionItemText(item)), sub, v, pet.itemCounts[i]); cardArt(89, cy + i * BAG_ROW_STEP, 34, expeditionItemIcon(item), expeditionItemColor(item));
+  } else for (uint8_t i = 0; i < BERRY_COUNT; i++) {
+    const int x = i & 1 ? 238 : 50, y = BAG_ROW_Y + i / 2 * BAG_BERRY_STEP; const uint16_t c = berryColor(i); const uint8_t n = pet.berries[i];
+    const bool on = pet.activeBerry == i && pet.berryMinutesLeft();
+    cardPanel(x, y, 178, 62, n || on ? c : cardTrack());
+    if (on) gfx->drawRoundRect(x + 1, y + 1, 176, 60, 13, c);
+    if (n || on) cardItem(x + 26, y + 28, berryItem(i), 2, c); else cardItem(x + 26, y + 28, berryItem(i), 2, cardTrack());
+    cardText(berryName(i), x + 50, y + 10, 2, n ? uiInk() : cardSub());
+    snprintf(v, sizeof(v), "x%u", n); cardTextR(v, x + 170, y + 10, 2, n ? uiInk() : cardSub());
+    if (on) { char left[10]; berryTime(left, sizeof(left), pet.berryMinutesLeft()); gfx->fillRoundRect(x + 48, y + 34, 122, 18, 9, c); cardTextC(left, x + 109, y + 39, 1, UI_WHITE); }
+    else cardText(berryEffect(i), x + 50, y + 38, 1, cardSub());
   }
   if (expeditionTrainChoiceOpen) renderExpeditionTrainChoice();
+  if (bagBerry < BERRY_COUNT) renderBerryPopup();
 }
 
 // ---- arenes ----
@@ -185,7 +407,10 @@ static void renderArenaList(uint8_t region, uint8_t unlocked) {
     const char *name = open || next ? arenaLeaderName(region, i) : "???";
     cardText(name, x + 50, y + 7, cardFit(name, 122, 2), open ? uiInk() : cardSub());
     if (earned) { cardIcon(x + 50, y + 27, IC_CHECK, 1, ok); cardText(T(S_WIN), x + 66, y + 30, 1, cardSub()); }
-    else if (open) cardText(dexName(LEADER_DEX[region][i]), x + 50, y + 30, 1, cardSub());
+    else if (open && arenaPartnerDex(region, i)) {
+      char duo[32]; snprintf(duo, sizeof(duo), "%s + %s", dexName(arenaPartnerDex(region, i)), dexName(LEADER_DEX[region][i]));
+      cardText(duo, x + 50, y + 30, 1, cardSub());
+    } else if (open) cardText(dexName(LEADER_DEX[region][i]), x + 50, y + 30, 1, cardSub());
     else {
       cardIcon(x + 50, y + 27, IC_LOCK, 1, cardSub());
       if (next) { snprintf(v, sizeof(v), tr6("Nv.%u  %u capt.","Lv.%u  %u caught","Niv.%u  %u capt.","Lv.%u  %u Fang","Lv.%u  %u catt.","Nv.%u  %u capt."), level, caught); cardText(v, x + 66, y + 30, 1, cardSub()); }
@@ -260,9 +485,7 @@ void renderDisplaySettings() {
   menuRow(1, IC_FRAME, SET_GOLD, displayFrameLabel(), nullptr, frameTemplateName(pet.collectionFrame));
   char v[12]; snprintf(v, sizeof(v), "%u/%u", (unsigned)(pet.boxBackground + 1), (unsigned)BOX_BG_COUNT);
   menuRow(2, IC_BOX, SET_BLUE, displayBoxLabel(), nullptr, v);
-  menuRow(3, IC_GYM, SET_RED, displayArenaLabel(), nullptr,
-          gymPlace == 0 ? tr6("CENTRO","CENTER","AU CENTRE","MITTE","CENTRO","CENTRO") : gymPlace == 1 ? tr6("LATERAL","SIDE","SUR LE COTE","SEITE","LATERALE","LATERAL")
-                                                                                          : tr6("OCULTA","HIDDEN","MASQUEES","VERSTECKT","NASCOSTA","OCULTA"));
+  menuRow(3, IC_GYM, SET_RED, displayArenaLabel(), nullptr, nullptr, gymPlace == 1 ? ROW_ON : ROW_OFF);
   cardNav(false); gfx->flush();
 }
 void renderGeneralSettings() {
@@ -337,23 +560,111 @@ void renderBoxBackgroundSettings() {
 }
 
 // ---- aide ----
+// Trois pages illustrees : jauges, boutons de l'accueil, mini-jeux.
+static void renderHelpGauges() {
+  cardHeader(tr6("INDICADORES","GAUGES","LES JAUGES","ANZEIGEN","INDICATORI","MEDIDORES"), 74);
+  const char *name[4] = { tr6("HAMBRE","HUNGER","FAIM","HUNGER","FAME","FOME"), tr6("ALEGRIA","JOY","JOIE","FREUDE","GIOIA","ALEGRIA"),
+                          tr6("ENERGIA","ENERGY","ENERGIE","ENERGIE","ENERGIA","ENERGIA"), tr6("HIGIENE","HYGIENE","HYGIENE","HYGIENE","IGIENE","HIGIENE") };
+  const char *tip[4] = { tr6("Dale de comer","Feed it","Donne-lui a manger","Gib ihm Futter","Dagli da mangiare","Da-lhe comida"),
+                         tr6("Juega y acaricialo","Play and pet it","Joue et caresse-le","Spiele, streichle es","Gioca e accarezzalo","Brinca e faz festas"),
+                         tr6("Hazlo dormir","Let it sleep","Fais-le dormir","Lass es schlafen","Fallo dormire","Poe-no a dormir"),
+                         tr6("Dale un bano","Give it a bath","Donne-lui un bain","Bade es","Fagli il bagno","Da-lhe banho") };
+  static const uint16_t TONE[4] = { C565(0xd8,0x38,0x38), C565(0xe0,0x40,0x70), C565(0xc8,0x84,0x10), C565(0x2c,0x84,0xcc) };
+  for (uint8_t i = 0; i < 4; i++) {
+    const int y = 100 + i * 63;
+    cardPanel(50, y, 366, 56, cardTrack());
+    gfx->fillRoundRect(58, y + 4, 52, 48, 12, lerp565(TONE[i], uiPanel(), darkMode ? 12 : 14, 18));
+    drawGaugeIcon(i, 62, y + 6, 2);
+    cardText(name[i], 126, y + 9, 2, darkMode ? lerp565(TONE[i], UI_WHITE, 4, 10) : TONE[i]);
+    cardText(tip[i], 126, y + 32, cardFit(tip[i], 280, 2), uiInk());
+  }
+}
+static void moodRows(uint8_t first, const char *const *lines) {
+  cardPanel(44, 96, 378, 252, cardTrack());
+  for (uint8_t i = 0; i < 7; i++) {
+    const int y = 99 + i * 35;
+    if (i) gfx->drawFastHLine(58, y - 1, 350, cardTrack());
+    drawMood(first + i, 60, y + 2);
+    cardText(lines[i], 102, y + 10, cardFit(lines[i], 312, 2), uiInk());
+  }
+}
+static void renderHelpMoods() {
+  cardHeader(tr6("EL HUMOR","ITS MOOD","SON HUMEUR","DIE LAUNE","L'UMORE","O HUMOR"), 74);
+  const char *l[7] = { tr6("Esta contento","It is happy","Il est content","Es ist froh","E contento","Esta contente"),
+                       tr6("Le gustan las caricias","It loves being petted","Il adore les caresses","Es mag Streicheln","Adora le carezze","Adora festinhas"),
+                       tr6("Esta comiendo","It is eating","Il mange","Es frisst","Sta mangiando","Esta a comer"),
+                       tr6("Duerme","It is sleeping","Il dort","Es schlaeft","Dorme","Esta a dormir"),
+                       tr6("Se esta banando","It is taking a bath","Il prend son bain","Es badet","Fa il bagno","Esta a tomar banho"),
+                       tr6("Evolucion o Shiny","Evolution or Shiny","Evolution ou Shiny","Entwicklung oder Shiny","Evoluzione o Shiny","Evolucao ou Shiny"),
+                       tr6("Esta de expedicion","It is exploring","Il est en expedition","Es ist unterwegs","E in spedizione","Esta em expedicao") };
+  moodRows(FACE_HAPPY, l);
+}
+static void renderHelpNeeds() {
+  cardHeader(tr6("TE NECESITA","NEEDS YOU","BESOIN DE TOI","BRAUCHT DICH","HA BISOGNO","PRECISA DE TI"), 74);
+  const char *l[7] = { tr6("Hambre: dale de comer","Hungry: feed it","Faim : donne a manger","Hunger: fuettere es","Fame: dagli cibo","Fome: da-lhe comida"),
+                       tr6("Sucio: dale un bano","Dirty: give it a bath","Sale : donne un bain","Schmutzig: bade es","Sporco: fagli il bagno","Sujo: da-lhe banho"),
+                       tr6("Sueno: hazlo dormir","Sleepy: let it sleep","Sommeil : fais-le dormir","Muede: lass es schlafen","Sonno: fallo dormire","Sono: poe-no a dormir"),
+                       tr6("Triste: juega con el","Sad: play with it","Triste : joue avec lui","Traurig: spiel mit ihm","Triste: gioca con lui","Triste: brinca com ele"),
+                       tr6("Enfermo: toca la cara","Sick: tap the face","Malade : touche le smiley","Krank: Smiley antippen","Malato: tocca la faccina","Doente: toca na carinha"),
+                       tr6("Veneno: toca la cara","Poison: tap the face","Poison : touche le smiley","Gift: Smiley antippen","Veleno: tocca la faccina","Veneno: toca na carinha"),
+                       tr6("Agotado: toca la cara","Worn out: tap the face","Epuise : touche le smiley","Erschoepft: antippen","Esausto: tocca la faccina","Exausto: toca na carinha") };
+  moodRows(FACE_HUNGRY, l);
+}
+static void helpRows(const uint8_t *icons, const uint16_t *tones, const char *const *lines) {
+  for (uint8_t i = 0; i < 6; i++) {
+    const int y = 96 + i * 43;
+    cardPanel(50, y, 366, 38, cardTrack());
+    cardBadge(56, y + 3, 32, icons[i], tones[i]);
+    cardText(lines[i], 100, y + 12, cardFit(lines[i], 306, 2), uiInk());
+  }
+}
+static void renderHelpButtons() {
+  cardHeader(tr6("LOS BOTONES","BUTTONS","LES BOUTONS","DIE TASTEN","I PULSANTI","OS BOTOES"), 74);
+  static const uint8_t I[6] = { IC_BERRY, IC_PAD, IC_MOON, IC_WATER, IC_BALL, IC_BOOK };
+  static const uint16_t C[6] = { C565(0xe0,0x50,0x3c), C565(0x9a,0x5c,0xc8), C565(0x4c,0x62,0xb8), C565(0x3c,0x98,0xd0), C565(0x3c,0x9c,0x60), C565(0xc8,0x90,0x20) };
+  const char *l[6] = { tr6("Comida y bayas","Food and berries","Manger et baies","Futter und Beeren","Cibo e bacche","Comida e bagas"),
+                       tr6("Minijuegos","Mini-games","Mini-jeux","Minispiele","Minigiochi","Minijogos"),
+                       tr6("Dormir o despertar","Sleep or wake up","Dormir ou reveiller","Schlafen oder wecken","Dormire o svegliare","Dormir ou acordar"),
+                       tr6("Dar un bano","Give a bath","Donner un bain","Baden","Fare il bagno","Dar banho"),
+                       tr6("Combate salvaje","Wild battle","Combat sauvage","Wilder Kampf","Lotta selvatica","Batalha selvagem"),
+                       tr6("Desliza arriba: menu","Swipe up: menu","Glisse vers le haut: menu","Hochwischen: Menue","Scorri su: menu","Desliza p/ cima: menu") };
+  helpRows(I, C, l);
+}
+static void renderHelpGames() {
+  cardHeader(tr6("MINIJUEGOS","MINI-GAMES","MINI-JEUX","MINISPIELE","MINIGIOCHI","MINIJOGOS"), 74);
+  static const uint8_t I[6] = { IC_BALL, IC_CATCH, IC_MEMO, IC_BRUSH, IC_TYPE, IC_RUN };
+  static const uint16_t C[6] = { C565(0xe0,0x50,0x3c), C565(0xe8,0x98,0x28), C565(0x40,0x82,0xcc), C565(0x3c,0x9c,0x60), C565(0xc8,0x58,0xa0), C565(0x6c,0x76,0x8c) };
+  const char *l[6] = { tr6("Manten la Ball arriba","Keep the Ball up","Garde la Ball en l'air","Halte den Ball oben","Tieni su la Ball","Mantem a Ball no ar"),
+                       tr6("Toca las bayas","Tap the berries","Attrape les baies","Tippe die Beeren an","Tocca le bacche","Apanha as bagas"),
+                       tr6("Repite la secuencia","Repeat the sequence","Refais la suite","Wiederhole die Folge","Ripeti la sequenza","Repete a sequencia"),
+                       tr6("Limpia las manchas","Wipe off the mud","Enleve les taches","Wische die Flecken weg","Togli le macchie","Limpa as manchas"),
+                       tr6("Elige el tipo fuerte","Pick the strong type","Trouve le bon type","Finde den starken Typ","Scegli il tipo forte","Escolhe o tipo forte"),
+                       tr6("Salta los obstaculos","Jump the obstacles","Saute les obstacles","Spring drueber","Salta gli ostacoli","Salta os obstaculos") };
+  helpRows(I, C, l);
+}
 void renderHelp() {
   helpDirty = false;
   if (helpPage >= HELP_VISIBLE_COUNT) helpPage = 0;
   gfx->fillScreen(uiBg());
   const uint8_t lang = gLang < LANG_COUNT ? (uint8_t)gLang : (uint8_t)LANG_EN;
-  const bool testPage = helpPage >= HELP_PAGE_COUNT;
-  cardHeader(testPage ? "TEST" : HELP_TITLES[lang][helpPage], 74);
-  if (!testPage) {
+  const bool testPage = helpPage >= HELP_PAGE_COUNT + HELP_VISUAL;
+  if (helpPage == 0) renderHelpGauges();
+  else if (helpPage == 1) renderHelpMoods();
+  else if (helpPage == 2) renderHelpNeeds();
+  else if (helpPage == 3) renderHelpButtons();
+  else if (helpPage == HELP_VISUAL + 2) renderHelpGames();
+  else cardHeader(testPage ? "TEST" : HELP_TITLES[lang][helpPage - HELP_VISUAL], 74);
+  if (helpPage < HELP_VISUAL || helpPage == HELP_VISUAL + 2) {}
+  else if (!testPage) {
     static const uint8_t icons[HELP_PAGE_COUNT] = { IC_CARE, IC_MOON, IC_PAD, IC_SWORD, IC_BOOK, IC_BAG };
     cardPanel(36, 108, 394, 236, cardTrack());
     for (uint8_t i = 0; i < HELP_LINE_COUNT; i++) {
-      const char *line = HELP_LINES[lang][helpPage][i];
+      const char *line = HELP_LINES[lang][helpPage - HELP_VISUAL][i];
       const int y = 121 + i * 37;
       if (i) gfx->drawFastHLine(62, y - 9, 342, cardTrack());
       cardTextC(line, CX, y + 2, 2, uiInk());
     }
-    cardBadge(CX - 17, 70, 34, icons[helpPage], cardAccent());
+    cardBadge(CX - 17, 70, 34, icons[helpPage - HELP_VISUAL], cardAccent());
   }
 #ifdef POKETAMA_TEST_MENU
   else {
@@ -365,7 +676,8 @@ void renderHelp() {
     cardTextC(pet.testSession ? "OK POUR JOUER SANS SAUVER" : testPasswordRejected ? "MOT DE PASSE INCORRECT" : "TEST-2 UNIQUEMENT", CX, 340, 1, cardSub());
   }
 #endif
-  cardNav(true); cardDots(helpPage, HELP_VISIBLE_COUNT);
+  if (helpIntro) cardNav(false, tr6("A JUGAR!","LET'S PLAY!","C'EST PARTI !","LOS GEHT'S!","SI GIOCA!","VAMOS JOGAR!"));
+  else { cardNav(true); cardDots(helpPage, HELP_VISIBLE_COUNT); }
   gfx->flush();
 }
 
@@ -376,20 +688,6 @@ int8_t arenaPopupHit(int16_t x, int16_t y) {   // 0 Kanto, 1 Johto, 2 Hoenn, 3 f
   if (x < 72 || x > 394) return -1;
   for (uint8_t i = 0; i < 3; i++) if (y >= arenaRowY(i) && y < arenaRowY(i) + 60) return i;
   return -1;
-}
-// Cadre commun des fenetres : fond assombri, bandeau colore avec son objet.
-static void menuPopup(int y, int h, const char *title, uint8_t item) {
-  uint16_t *fb = gfx->getFramebuffer();
-  for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * LCD_HEIGHT; i++) fb[i] = ((fb[i] >> 1) & 0x7BEF);
-  const uint16_t edge = darkMode ? cardGlow() : cardAccent(), head = darkMode ? uiPanel2() : cardDeep(cardAccent(), 1);
-  gfx->fillRoundRect(56, y + 4, 354, h, 26, cardShadow());
-  gfx->fillRoundRect(56, y, 354, h, 26, uiBg());
-  gfx->fillRoundRect(56, y, 354, 50, 26, head);
-  gfx->fillRect(56, y + 26, 354, 24, head);
-  if (darkMode) gfx->fillRect(56, y + 48, 354, 3, edge);
-  gfx->drawRoundRect(56, y, 354, h, 26, edge); gfx->drawRoundRect(57, y + 1, 352, h - 2, 25, edge);
-  const int tw = strlen(title) * 18 + 34;
-  cardItem(CX - tw / 2 + 12, y + 25, item, 2, UI_WHITE); cardText(title, CX - tw / 2 + 36, y + 15, 3, UI_WHITE);
 }
 static void menuPopupClose(int y) {
   const char *label = tr6("CERRAR","CLOSE","FERMER","ENDE","CHIUDI","FECHAR");
@@ -536,16 +834,14 @@ void renderCardBox() {
   if (boxPage >= pages) boxPage = pages - 1;
   // Le fond choisi reste visible derriere la grille ; bas de page uni pour la navigation.
   const uint16_t line = darkMode ? cardGlow() : cardAccent();
-  if (darkMode) {                              // fond tamise en mode sombre
-    uint16_t *fb = gfx->getFramebuffer();
-    for (uint32_t i = 0; i < (uint32_t)LCD_WIDTH * 344; i++) fb[i] = ((fb[i] >> 2) & 0x39E7) + ((fb[i] >> 3) & 0x18E3);
-  }
   gfx->fillRect(0, 346, 466, 120, uiBg()); gfx->fillRect(0, 344, 466, 3, line);
   cardHeader(nullptr, 62);
   const char *title = favorites ? boxTeamName(boxFavoriteView - 1) : boxFavoriteView == 3 ? tr6("CAJA SHINY","SHINY BOX","BOITE SHINY","SHINY-BOX","BOX SHINY","CAIXA SHINY") : T(S_BOX);
+  if (duoPick) title = tr6("COMPANERO","PARTNER","PARTENAIRE","PARTNER","ALLEATO","PARCEIRO");
   cardTextC(title, CX + 2, 24, 3, darkMode ? cardShadow() : cardDeep(cardAccent(), 6)); cardTextC(title, CX, 22, 3, UI_WHITE);
   char v[24];
-  if (favorites) snprintf(v, sizeof(v), "%u/8", pet.boxFavoriteCount(boxFavoriteView - 1));
+  if (duoPick) snprintf(v, sizeof(v), "%s", tr6("Elige uno","Pick one","Choisis-en un","Waehle eins","Scegline uno","Escolhe um"));
+  else if (favorites) snprintf(v, sizeof(v), "%u/8", pet.boxFavoriteCount(boxFavoriteView - 1));
   else snprintf(v, sizeof(v), T(S_CAUGHT_COUNT_FMT), (unsigned)boxEntryCount());
   cardTextC(v, CX, 51, 2, UI_WHITE);
 
@@ -577,6 +873,9 @@ void renderCardBox() {
     if (!thumb) thumb = thumbs.get(dex);
     if (thumb) drawMiniature(thumb, x + 38, y + 38, 68, 2, false);
     if (entry.shiny) cardItem(x + 63, y + 13, IT_STAR, 1, accent);
+    if (duoPick && !duoCanJoin(dex, entry.id)) {  // deja au combat ou en expedition
+      gfx->fillRoundRect(x + 14, y + 24, 48, 28, 12, C565(0x20,0x24,0x34)); cardIcon(x + 32, y + 32, IC_LOCK, 1, UI_WHITE);
+    }
   }
   if (empty) {
     const char *t = favorites ? tr6("Toca un Pokemon para anadirlo","Tap a Pokemon to add it","Touche un Pokemon et ajoute-le","Pokemon antippen, zufuegen","Tocca un Pokemon e aggiungilo","Toca num Pokemon e adiciona") : T(S_NO_CATCHES);

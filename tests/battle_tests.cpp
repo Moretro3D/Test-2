@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include "battle.h"
+#include "battle_duo.h"
 #include "dex.h"
 
 static int failures = 0;
@@ -480,7 +481,41 @@ static void testDuelUsesSpeciesStatsAndTypes() {
     }
 }
 
+static void testDuoAlternatesAndEnds() {
+  auto make = [](int16_t dex, uint8_t lvl) { return wildBattleStats(dex, lvl); };
+  BattleRuntime run = beginBattleRuntime(make(254, 100), make(338, 100), BATTLE_TIER_ARENA);
+  BattleDuo duo = {};
+  duo.start(run, make(260, 100), make(337, 100));
+  EXPECT_EQ(duo.me, 0); EXPECT_EQ(duo.foe, 0);
+  EXPECT_EQ(run.playerMaxHp, duo.mine[0].maxHp); EXPECT_EQ(run.enemyMaxHp, duo.foes[0].maxHp);
+  const uint16_t waiting = duo.mine[1].hp, second = duo.foes[1].hp;
+  BattleTurnResult r = stepBattle(run, BATTLE_ATTACK, 60);
+  duo.next(run, r);
+  EXPECT_EQ(duo.me, 1); EXPECT_EQ(duo.foe, 1);
+  EXPECT_EQ(duo.mine[1].hp, waiting); EXPECT_EQ(duo.foes[1].hp, second);   // les autres sont intacts
+  // Un K.O. ne termine pas le combat : l'allie prend tous les tours.
+  duo.foes[1].hp = 0; duo.load(run); run.enemyHp = 0; r = {}; r.battleEnded = r.playerWon = true;
+  duo.next(run, r);
+  EXPECT_TRUE(!r.battleEnded); EXPECT_EQ(duo.foe, 0);
+  duo.next(run, r); EXPECT_EQ(duo.foe, 0); EXPECT_EQ(duo.me, 1);
+  run.playerHp = 0; duo.next(run, r); EXPECT_TRUE(!r.battleEnded); EXPECT_EQ(duo.me, 0);
+  run.enemyHp = 0; duo.next(run, r); EXPECT_TRUE(r.battleEnded); EXPECT_TRUE(r.playerWon);
+  // Meme en ne faisant que se proteger tres longtemps, le combat ne se fige pas.
+  BattleRuntime g = beginBattleRuntime(make(254, 100), make(338, 100), BATTLE_TIER_ARENA);
+  BattleDuo h = {}; h.start(g, make(260, 100), make(337, 100));
+  int steps = 0; r = {};
+  for (; steps < 3000 && !r.battleEnded; steps++) { r = stepBattle(g, steps % 5 ? BATTLE_DODGE : BATTLE_ATTACK, (steps * 37) % 100); h.next(g, r); }
+  EXPECT_TRUE(r.battleEnded);
+  EXPECT_TRUE((!h.mine[0].hp && !h.mine[1].hp) || (!h.foes[0].hp && !h.foes[1].hp));
+  // Un repos refuse ne fait pas passer le tour.
+  BattleRuntime b = beginBattleRuntime(make(254, 100), make(338, 100), BATTLE_TIER_ARENA);
+  BattleDuo d = {}; d.start(b, make(260, 100), make(337, 100)); b.restUsesLeft = 0;
+  r = stepBattle(b, BATTLE_REST, 50); d.next(b, r);
+  EXPECT_TRUE(r.restFailed); EXPECT_EQ(d.me, 0);
+}
+
 int main() {
+  testDuoAlternatesAndEnds();
   testStrongerPlayerWins();
   testStrongerEnemyWins();
   testFasterPokemonHitsFirst();

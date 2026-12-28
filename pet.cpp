@@ -272,6 +272,7 @@ void Pet::newEgg() {
   poops = 0;
   ageMinutes = 0;
   careMistakes = 0;
+  setAilment(AIL_NONE);
   mistakeCooldown = 0;
   sleeping = false;
   save();
@@ -283,6 +284,106 @@ void Pet::newEgg() {
 static uint8_t dropTo(uint8_t v, uint8_t d, uint8_t fl) {
   if (v <= fl) return v;
   return (v - fl > d) ? v - d : fl;
+}
+
+// ---------- sante ----------
+// L'etat tient dans l'octet careMistakes des sauvegardes, qui ne servait plus :
+// bit 7 = octet valide, bits 5-6 = etat, bits 0-4 = repos restant ou fatigue.
+// Les anciennes parties restent lisibles et leur taille ne change pas.
+static const uint8_t REST_NEEDED[4] = { 0, 30, 15, 8 };  // 2 h, 1 h, 32 min
+
+uint8_t Pet::packHealth() const {
+  const uint8_t v = ailment ? restLeft : fatigue;
+  return (ailment || v) ? 0x80 | (ailment << 5) | (v & 31) : 0;
+}
+
+void Pet::unpackHealth(uint8_t packed) {
+  ailment = restLeft = fatigue = restCarry = 0;
+  zeroMinutes = 0;
+  if (!(packed & 0x80)) return;
+  const uint8_t v = packed & 31;
+  ailment = (packed >> 5) & 3;
+  if (ailment) restLeft = v < 1 ? 1 : v > REST_NEEDED[ailment] ? REST_NEEDED[ailment] : v;
+  else fatigue = v < FATIGUE_LIMIT ? v : FATIGUE_LIMIT - 1;
+}
+
+// Un Pokemon range dans la Boite se repose : l'heure du rangement prend la
+// place de la derniere caresse, inutile tant qu'il n'est pas sorti.
+void Pet::packBoxHealth(StoredPetProfile &p) const {
+  p.careMistakes = packHealth();
+  if (p.careMistakes) p.lastPetInteractMinute = lastSeenEpoch / 60;
+}
+
+void Pet::unpackBoxHealth(const StoredPetProfile &p) {
+  unpackHealth(p.careMistakes);
+  lastPetInteractMinute = p.lastPetInteractMinute;
+  if (!(p.careMistakes & 0x80)) return;
+  const uint32_t now = lastSeenEpoch / 60, since = p.lastPetInteractMinute;
+  lastPetInteractMinute = 0;
+  if (since && now > since) rest(now - since);
+}
+
+void Pet::setAilment(Ailment a) {
+  ailment = a;
+  restLeft = REST_NEEDED[a];
+  fatigue = restCarry = 0;
+  zeroMinutes = 0;
+}
+
+void Pet::rest(uint32_t minutes) {
+  if (!ailment && !fatigue) { restCarry = 0; return; }
+  const uint32_t total = restCarry + minutes, units = total / REST_UNIT_MIN;
+  restCarry = total % REST_UNIT_MIN;
+  if (ailment) {
+    if (units >= restLeft) setAilment(AIL_NONE);
+    else restLeft -= units;
+  } else fatigue = units >= fatigue ? 0 : fatigue - units;
+}
+
+void Pet::addRemedy(uint8_t remedy) {
+  if (remedy < REMEDY_COUNT && remedies[remedy] < REMEDY_MAX) remedies[remedy]++;
+}
+
+void Pet::addBerry(uint8_t berry, uint8_t amount) {
+  if (berry < BERRY_COUNT) berries[berry] = min(BERRY_MAX, berries[berry] + amount);
+}
+
+// Une nouvelle baie remplace le bonus en cours.
+bool Pet::eatBerry(uint8_t berry) {
+  if (berry >= BERRY_COUNT || !berries[berry] || !lastSeenEpoch || isEgg() || sleeping || away() || ceremony != CER_NONE) return false;
+  berries[berry]--;
+  activeBerry = berry;
+  berryEnd = lastSeenEpoch + berryMinutes(berry) * 60UL;
+  fullness = clamp100((int)fullness + 5);
+  eatUntil = millis() + EAT_ANIM_MS;
+  registerCare();
+  save();
+  return true;
+}
+
+bool Pet::useRemedy(uint8_t remedy) {
+  if (remedy >= REMEDY_COUNT || !remedies[remedy] || ailment != remedy + 1 || away() || isEgg() || ceremony != CER_NONE) return false;
+  remedies[remedy]--;
+  setAilment(AIL_NONE);
+  joy = clamp100((int)joy + 5);
+  heartUntil = millis() + HEART_MS;
+  registerCare();
+  save();
+  return true;
+}
+
+void Pet::afterBattle(int16_t foeDex, bool won, bool close, uint8_t poisonRoll, uint8_t lootRoll) {
+  if (ceremony != CER_NONE || isEgg() || foeDex < 1 || foeDex > DEX_COUNT) return;
+  const DexEntry &foe = DEX_TBL[foeDex], &me = DEX_TBL[speciesId];
+  const bool toxic = foe.type1 == TYPE_POISON || foe.type2 == TYPE_POISON;
+  auto resists = [](uint8_t type) { return type == TYPE_POISON || type == TYPE_STEEL; };
+  if (!ailment) {
+    if (!berryOn(BERRY_FRESH)) fatigue += won ? (close ? 2 : 1) : 3;   // baie Sailak : sans fatigue
+    if (toxic && !resists(me.type1) && !resists(me.type2) && poisonRoll < (won ? 12 : 22)) setAilment(AIL_POISON);
+    else if (fatigue >= FATIGUE_LIMIT) setAilment(AIL_TIRED);
+  }
+  if (won && lootRoll < 12) addRemedy(toxic ? AIL_POISON - 1 : AIL_TIRED - 1);
+  save();
 }
 
 void Pet::setClock(uint32_t nowEpoch) {
@@ -324,6 +425,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
     if (ageMinutes % 6 == 0) joy = dropTo(joy, 1 + poops, 15);
   }
   if (!isEgg()) {
+    rest(mins);  // eteint, il se repose : il guerit et ne tombe jamais malade
     // Le niveau gagné hors ligne est traité au retour dans la boucle principale,
     // avec une animation par étape pour préserver les chaînes d'évolution.
   }
@@ -365,6 +467,8 @@ void Pet::tick() {
       joy = dropTo(joy, 1 + poops, 35);
     }
     if (ageMinutes % 15 == 0) hygiene = dropTo(hygiene, 1, 45);
+    rest(1);
+    zeroMinutes = 0;
     checkMedals();  // aun puede cruzar un nivel por edad mientras duerme
     if (++ticksSinceSave >= 5) pendingSave = true;
     return;
@@ -372,11 +476,15 @@ void Pet::tick() {
 
   if (ageMinutes % MINUTES_PER_LEVEL == 0) sfxPlay(SFX_LEVEL);  // subio de nivel (despierto)
 
-  if (ageMinutes % 5 == 0) { uint8_t oldFullness=fullness; fullness=dropTo(fullness,1,0); if((oldFullness+24)/25!=(fullness+24)/25 && poops<3) poops++; }
-  if (ageMinutes % 6 == 0) energy = dropTo(energy, 1, 0);
+  // Baie Sitrus : une demi-heure sur deux sans baisse, donc deux fois moins vite.
+  const bool calm = berryOn(BERRY_CALM) && (ageMinutes / 30 & 1);
+  if (!calm) {
+    if (ageMinutes % 5 == 0) { uint8_t oldFullness=fullness; fullness=dropTo(fullness,1,0); if((oldFullness+24)/25!=(fullness+24)/25 && poops<3) poops++; }
+    if (ageMinutes % 6 == 0) energy = dropTo(energy, 1, 0);
 
-  if (ageMinutes % 6 == 0) hygiene = dropTo(hygiene, 1, 0);
-  if (poops && ageMinutes % (10 - 2 * poops) == 0) hygiene = dropTo(hygiene, 1, 0);
+    if (ageMinutes % 6 == 0) hygiene = dropTo(hygiene, 1, 0);
+    if (poops && ageMinutes % (10 - 2 * poops) == 0) hygiene = dropTo(hygiene, 1, 0);
+  }
   // Le surpoids fatigue un peu plus, mais seulement toutes les douze minutes.
   if (weight > 50 && ageMinutes % 12 == 0) energy = dropTo(energy, 1, 0);
   if (weight > 0 && ageMinutes % 3 == 0) weight--;
@@ -391,9 +499,19 @@ void Pet::tick() {
     goodTicks = 0;
   }
 
-  if (ageMinutes % 6 == 0) joy = dropTo(joy, 1 + poops, 0);
+  if (!calm && ageMinutes % 6 == 0) joy = dropTo(joy, 1 + poops, 0);
   if (ageMinutes % 4 == 0 && (fullness < 30 || hygiene < 30))
     joy = dropTo(joy, 1, 0);
+
+  // Une jauge a zero pendant douze heures d'affilee rend malade.
+  if (fullness == 0 || hygiene == 0) {
+    if (ailment != AIL_SICK && ++zeroMinutes >= SICK_AFTER_MIN) { setAilment(AIL_SICK); pendingSave = true; }
+  } else zeroMinutes = 0;
+  if (ailment == AIL_SICK && ageMinutes % 4 == 0) joy = dropTo(joy, 1, 20);
+  if (ailment == AIL_POISON && ageMinutes % 6 == 0) energy = dropTo(energy, 1, 10);
+  // Eveille, il recupere aussi mais plus lentement ; malade, il doit en plus
+  // etre nourri et propre.
+  if (ageMinutes % (ailment ? 4 : 2) == 0 && (ailment != AIL_SICK || (fullness >= 25 && hygiene >= 25))) rest(1);
 
   checkMedals();  // la evolucion la dispara el usuario (canEvolveNow + tap), no el tick
   // La negligence n'est plus comptabilisee et le Pokemon ne fuit jamais.
@@ -466,6 +584,17 @@ int16_t Pet::pickEggSpecies() {
   return CLASSIC_DEX[random(NUM_CLASSIC_DEX)];  // inalcanzable, por si acaso
 }
 
+uint16_t Pet::starterShinyMask() {
+  if (starterShinyRoll) return starterShinyRoll & 0x1ff;
+  starterShinyRoll = prefs.getUShort("stshy", 0);
+  if (!starterShinyRoll) {
+    starterShinyRoll = 0x8000;                    // marque : tirage fait
+    for (uint8_t i = 0; i < 9; i++) if (random(STARTER_SHINY_ODDS) == 0) starterShinyRoll |= 1 << i;
+    prefs.putUShort("stshy", starterShinyRoll);
+  }
+  return starterShinyRoll & 0x1ff;
+}
+
 void Pet::registerSpecies(int16_t dex) {
   if (dex < 1 || dex > DEX_COUNT) return;
   bool wasKnown = isRegistered(dex) || isCaught(dex);
@@ -527,6 +656,7 @@ void Pet::applyDailyReward() {
   ExpeditionItem reward = dailyRewardItem();
   if (reward < EXP_ITEM_COUNT && itemCounts[reward] < EXP_ITEM_MAX)
     itemCounts[reward]++;
+  addRemedy(dailyGoalDay % REMEDY_COUNT);
   joy = clamp100((int)joy + 12);
   energy = clamp100((int)energy + 8);
   addBond(3);
@@ -619,6 +749,8 @@ void Pet::rename(const char *name) {
 static uint16_t calcStat(uint8_t base, uint8_t gene, uint8_t lvl, uint8_t tr) {
   return (uint16_t)base * gene / 100 + lvl + tr;
 }
+
+uint16_t Pet::fightStat(uint8_t base, uint8_t gene, uint8_t lvl, uint8_t tr) { return calcStat(base, gene, lvl, tr); }
 
 uint16_t Pet::atkStat() const {
   return isEgg() ? 0 : calcStat(DEX_TBL[speciesId].bAtk, geneAtk, level(), trAtk);
@@ -939,7 +1071,7 @@ void Pet::feed() {
 
 void Pet::feedBerry(uint8_t color) {
   if (ceremony != CER_NONE) return;
-  if (isEgg() || sleeping) return;
+  if (isEgg() || sleeping || away()) return;
   if (lovesBerry(color)) {
     fullness = clamp100(fullness + 35);
     joy = clamp100(joy + 10);
@@ -957,7 +1089,7 @@ void Pet::feedBerry(uint8_t color) {
 
 void Pet::feedCandy() {
   if (ceremony != CER_NONE) return;
-  if (isEgg() || sleeping) return;
+  if (isEgg() || sleeping || away()) return;
   fullness = clamp100(fullness + 10);
   joy = clamp100(joy + 12);
   weight = clamp100(weight + 12);  // las chuches pasan factura
@@ -1101,7 +1233,7 @@ bool Pet::applyPetEvent(uint8_t eventType) {
 }
 
 uint8_t Pet::interactPet(bool eveningBonus) {
-  if (ceremony != CER_NONE || isEgg() || sleeping) return PET_INTERACT_NONE;
+  if (ceremony != CER_NONE || isEgg() || sleeping || away()) return PET_INTERACT_NONE;
   uint32_t nowMinute = ageMinutes ? ageMinutes : 1;
   if (lastPetInteractMinute && nowMinute < lastPetInteractMinute + 10) {
     heartUntil = millis() + HEART_MS;
@@ -1287,7 +1419,7 @@ bool Pet::expeditionInventoryFull() const {
 
 bool Pet::canStartExpedition(uint8_t minutes, uint32_t nowEpoch) const {
   uint8_t cost = expeditionEnergyCost(minutes);
-  return cost != 0xFF && nowEpoch != 0 && !isEgg() && !sleeping && ceremony == CER_NONE &&
+  return cost != 0xFF && nowEpoch != 0 && !isEgg() && !sleeping && ceremony == CER_NONE && !tooSick() &&
          expeditionEndEpoch == 0 && energy >= cost && !expeditionInventoryFull();
 }
 
@@ -1302,6 +1434,7 @@ uint8_t Pet::expeditionTrainingChance(uint8_t minutes) const {
 
 bool Pet::startExpedition(uint8_t minutes, uint32_t nowEpoch, uint8_t luckRoll, uint8_t itemRoll) {
   if (!canStartExpedition(minutes, nowEpoch)) return false;
+  if (nowEpoch > lastSeenEpoch) lastSeenEpoch = nowEpoch;   // meme heure sur l'accueil et la page
 
   uint8_t cost = expeditionEnergyCost(minutes);
   ExpeditionItem reward = EXP_ITEM_NONE;
@@ -1323,6 +1456,7 @@ bool Pet::startExpedition(uint8_t minutes, uint32_t nowEpoch, uint8_t luckRoll, 
   energy -= cost;
   expeditionEndEpoch = nowEpoch + (uint32_t)minutes * 60UL;
   expeditionRewardItem = reward;
+  explorerDex = speciesId; explorerId = activeCaptureId; explorerShiny = shiny; expeditionMinutes = minutes; expeditionLucky = berryOn(BERRY_FIND);
   // Second jet, independant du lot ordinaire; la Master Ball est un bonus a 1%.
   uint8_t bonusRoll=(uint8_t)random(100);
   expeditionBonusBall = minutes==60 && bonusRoll==0 ? 3 :
@@ -1344,6 +1478,15 @@ ExpeditionItem Pet::claimExpedition(uint32_t nowEpoch) {
     lastClaimBall=expeditionBonusBall;
   }
   expeditionBonusBall=0;
+  lastClaimRemedy = expeditionLucky || random(100) < 50 ? (uint8_t)random(REMEDY_COUNT) : REMEDY_COUNT;
+  addRemedy(lastClaimRemedy);
+  // Plus le voyage est long, plus il a de chances de rapporter une baie.
+  const uint8_t berryChance = expeditionMinutes >= 60 ? 100 : expeditionMinutes >= 30 ? 65 : 40;
+  lastClaimBerries = expeditionLucky ? 2 : random(100) < berryChance ? 1 : 0;
+  lastClaimBerry = lastClaimBerries ? (uint8_t)random(BERRY_COUNT) : (uint8_t)BERRY_COUNT;
+  addBerry(lastClaimBerry, lastClaimBerries);
+  expeditionLucky = false;
+  explorerDex = 0;
   expeditionEndEpoch = 0;
   expeditionRewardItem = EXP_ITEM_NONE;
   save();
@@ -1383,15 +1526,23 @@ void Pet::play() {
   save();
 }
 
+void Pet::recallExpedition() {
+  expeditionEndEpoch = 0;
+  expeditionRewardItem = EXP_ITEM_NONE;
+  expeditionBonusBall = 0;
+  explorerDex = 0;
+  save();
+}
+
 void Pet::toggleLight() {
   if (ceremony != CER_NONE) return;
-  if (isEgg()) return;
+  if (isEgg() || away()) return;
   sleeping = !sleeping;
   save();
 }
 
 void Pet::clean() {
-  if (ceremony != CER_NONE) return;
+  if (ceremony != CER_NONE || away()) return;
   poops = 0;
   hygiene = 100;
   addBond(1);
@@ -1533,6 +1684,22 @@ void Pet::repairCaughtProfiles() {
   if (caughtChanged) prefs.putBytes("dexcgt", dexCaught, sizeof(dexCaught));
   if (registeredChanged) prefs.putBytes("dexreg", dexReg, sizeof(dexReg));
 }
+StoredPetProfile Pet::boxProfile(int16_t dex, uint64_t id) {
+  StoredPetProfile p{};
+  bool found = false;
+#ifdef ARDUINO
+  if (id) found = readCaptureProfile(id, dex, p);
+  else found = readSdStoredProfile(dex, p);
+#endif
+  if (!found && !id) {
+    char key[8]; petProfileKey(dex, key, sizeof(key));
+    found = prefs.getBytesLength(key) == sizeof(p) && prefs.getBytes(key, &p, sizeof(p)) == sizeof(p) && p.version == 1;
+  }
+  if (!found) p = StoredPetProfile{};
+  p.nick[sizeof(p.nick) - 1] = 0;
+  return p;
+}
+
 void Pet::saveActiveProfile() {
 #ifdef POKETAMA_TEST_MENU
   if (testSession) return;
@@ -1558,8 +1725,9 @@ void Pet::saveActiveProfile() {
   p.geneAtk=geneAtk; p.geneDef=geneDef; p.geneSpe=geneSpe;
   p.trAtk=trAtk; p.trDef=trDef; p.trSpe=trSpe;
   p.flags=(berryKnown?1:0)|(shiny?2:0)|(sleeping?4:0);
-  p.ageMinutes=ageMinutes; p.careMistakes=careMistakes; p.bond=bond;
+  p.ageMinutes=ageMinutes; p.bond=bond;
   p.medals=medals; p.lastPetInteractMinute=lastPetInteractMinute;
+  packBoxHealth(p);
   strncpy(p.nick,nick,sizeof(p.nick)-1);
   p.nick[sizeof(p.nick)-1]=0;
   char key[8];
@@ -1609,8 +1777,8 @@ bool Pet::switchToCaught(int16_t dex) {
     geneAtk=p.geneAtk; geneDef=p.geneDef; geneSpe=p.geneSpe;
     trAtk=p.trAtk; trDef=p.trDef; trSpe=p.trSpe;
     berryKnown=(p.flags&1); shiny=(p.flags&2); sleeping=(p.flags&4);
-    ageMinutes=p.ageMinutes; careMistakes=p.careMistakes; bond=p.bond;
-    medals=p.medals; lastPetInteractMinute=p.lastPetInteractMinute;
+    ageMinutes=p.ageMinutes; careMistakes=0; bond=p.bond;
+    medals=p.medals; unpackBoxHealth(p);
     strncpy(nick,p.nick,sizeof(nick)-1); nick[sizeof(nick)-1]=0;
   } else {
     // Première prise en charge d'un Pokémon capturé ou déjà élevé.
@@ -1619,6 +1787,7 @@ bool Pet::switchToCaught(int16_t dex) {
     trAtk=trDef=trSpe=0; berryKnown=false;
     shiny=isShinyRegistered(dex); sleeping=false;
     ageMinutes=0; careMistakes=0; bond=0; medals=0;
+    setAilment(AIL_NONE);
     lastPetInteractMinute=0; nick[0]=0;
   }
 
@@ -1704,6 +1873,7 @@ bool Pet::retireSentCapture(uint64_t id,int16_t dex,bool shiny) {
 
 bool Pet::exportCapture(int16_t dex,uint64_t &id,bool &isShiny,StoredPetProfile &p) {
   if(!sdReady || dex<1 || dex>DEX_COUNT) return false;
+  if(explorerIs(dex,id)) return false;   // parti en expedition : il ne s'echange pas
   if(id) {
     if(id==activeCaptureId || captureWasSent(id)) return false;
     if(readCaptureProfile(id,dex,p)) { isShiny=bool(p.flags&2); return true; }
@@ -1808,8 +1978,8 @@ void Pet::applyCaptureProfile(const StoredPetProfile &p) {
   geneAtk=p.geneAtk; geneDef=p.geneDef; geneSpe=p.geneSpe;
   trAtk=p.trAtk; trDef=p.trDef; trSpe=p.trSpe;
   berryKnown=p.flags&1; shiny=p.flags&2; sleeping=p.flags&4;
-  ageMinutes=p.ageMinutes; careMistakes=p.careMistakes; bond=p.bond;
-  medals=p.medals; lastPetInteractMinute=p.lastPetInteractMinute;
+  ageMinutes=p.ageMinutes; careMistakes=0; bond=p.bond;
+  medals=p.medals; unpackBoxHealth(p);
   memcpy(nick,p.nick,sizeof(p.nick)); nick[sizeof(nick)-1]=0;
 }
 
@@ -1820,8 +1990,9 @@ bool Pet::saveCaptureProfile() {
   p.geneAtk=geneAtk; p.geneDef=geneDef; p.geneSpe=geneSpe;
   p.trAtk=trAtk; p.trDef=trDef; p.trSpe=trSpe;
   p.flags=(berryKnown?1:0)|(shiny?2:0)|(sleeping?4:0);
-  p.ageMinutes=ageMinutes; p.careMistakes=careMistakes; p.bond=bond;
+  p.ageMinutes=ageMinutes; p.bond=bond;
   p.medals=medals; p.lastPetInteractMinute=lastPetInteractMinute;
+  packBoxHealth(p);
   strncpy(p.nick,nick,sizeof(p.nick)-1);
   if(!writeIndividual(activeCaptureId,speciesId,p)) return false;
   ++CaptureIdentity::revision;
@@ -1898,7 +2069,8 @@ void Pet::save(bool backup) {
   if (!activeSaved) Serial.printf("[SAVE] espece active #%d non ecrite\n", speciesId);
   prefs.putShort("eggT2", eggTarget);
   prefs.putUChar("crack", eggTaps);
-  prefs.putUChar("mist", careMistakes);
+  prefs.putUChar("mist", packHealth());
+  prefs.putBytes("remedies", remedies, sizeof(remedies));
   prefs.putBool("sleep", sleeping);
   prefs.putUChar("lend", lastEnd);
   if (lastSeenEpoch) prefs.putUInt("seen", lastSeenEpoch);
@@ -1939,6 +2111,14 @@ void Pet::save(bool backup) {
   prefs.putUChar("exrwd", expeditionRewardItem);
   prefs.putBytes("capballs",captureBalls,sizeof(captureBalls));
   prefs.putUChar("exball",expeditionBonusBall);
+  prefs.putShort("exdex",explorerDex);
+  prefs.putBytes("exid",&explorerId,sizeof(explorerId));
+  prefs.putUChar("exmin",expeditionMinutes);
+  prefs.putBool("exshy",explorerShiny);
+  prefs.putBool("exluck",expeditionLucky);
+  prefs.putBytes("berries",berries,sizeof(berries));
+  prefs.putUChar("bryon",activeBerry);
+  prefs.putUInt("bryend",berryEnd);
   prefs.putString("nick", nick);
   saveSequence++;
   prefs.putUInt("svseq", saveSequence);
@@ -1991,7 +2171,11 @@ void Pet::load() {
     eggTarget = (oldT >= 0 && oldT < 9) ? OLD2DEX[oldT] : 4;
   }
   eggTaps = prefs.getUChar("crack", 0);
-  careMistakes = prefs.getUChar("mist", 0);
+  careMistakes = 0;
+  unpackHealth(prefs.getUChar("mist", 0));
+  uint8_t stock[REMEDY_COUNT];   // absent d'une ancienne partie : un remede de chaque
+  if (prefs.getBytes("remedies", stock, sizeof(stock)) == sizeof(stock))
+    for (uint8_t i = 0; i < REMEDY_COUNT; i++) remedies[i] = stock[i] < REMEDY_MAX ? stock[i] : REMEDY_MAX;
   sleeping = prefs.getBool("sleep", false);
   lastEnd = prefs.getUChar("lend", CER_NONE);
   loadCompatBitmap(prefs, "dexreg", dexReg, sizeof(dexReg));
@@ -2065,6 +2249,16 @@ void Pet::load() {
   memset(captureBalls,0,sizeof(captureBalls));
   prefs.getBytes("capballs",captureBalls,sizeof(captureBalls));
   expeditionBonusBall=prefs.getUChar("exball",0);
+  explorerDex=prefs.getShort("exdex",0);
+  if(prefs.getBytes("exid",&explorerId,sizeof(explorerId))!=sizeof(explorerId)) explorerId=0;
+  expeditionMinutes=prefs.getUChar("exmin",0);
+  explorerShiny=prefs.getBool("exshy",false);
+  expeditionLucky=prefs.getBool("exluck",false);
+  uint8_t bag[BERRY_COUNT];   // absent d'une ancienne partie : une baie Sitrus offerte
+  if(prefs.getBytes("berries",bag,sizeof(bag))==sizeof(bag))
+    for(uint8_t i=0;i<BERRY_COUNT;i++) berries[i]=bag[i]<BERRY_MAX?bag[i]:BERRY_MAX;
+  activeBerry=prefs.getUChar("bryon",BERRY_COUNT);
+  berryEnd=prefs.getUInt("bryend",0);
   if (expeditionEndEpoch == 0 || expeditionRewardItem >= EXP_ITEM_COUNT) {
     expeditionEndEpoch = 0;
     expeditionRewardItem = EXP_ITEM_NONE;
@@ -2103,6 +2297,7 @@ void Pet::factoryReset() {
   if (testSession) return;
 #endif
   prefs.clear();
+  starterShinyRoll = 0;
   saveSequence = 0;
 #ifdef ARDUINO
   if (sdReady) {
@@ -2135,7 +2330,7 @@ bool Pet::saveSdBackup() {
   data.trAtk=trAtk; data.trDef=trDef; data.trSpe=trSpe;
   data.flags=(berryKnown?1:0)|(shiny?2:0)|(eggShiny?4:0)|(starterPick?8:0)|(sleeping?16:0);
   data.ageMinutes=ageMinutes; data.speciesId=speciesId; data.eggTarget=eggTarget;
-  data.eggTaps=eggTaps; data.careMistakes=careMistakes; data.lastEnd=lastEnd;
+  data.eggTaps=eggTaps; data.careMistakes=packHealth(); data.lastEnd=lastEnd;
   data.lastSeenEpoch=lastSeenEpoch;
   memcpy(data.dexReg,dexReg,sizeof(dexReg));
   memcpy(data.dexShinyReg,dexShinyReg,sizeof(dexShinyReg));
@@ -2234,7 +2429,7 @@ void Pet::syncSdSave() {
   ageMinutes=data.ageMinutes;
   speciesId=(data.speciesId>=-1 && data.speciesId<=DEX_COUNT)?data.speciesId:-1;
   eggTarget=(data.eggTarget>=1 && data.eggTarget<=DEX_COUNT)?data.eggTarget:1;
-  eggTaps=data.eggTaps; careMistakes=data.careMistakes; lastEnd=data.lastEnd;
+  eggTaps=data.eggTaps; careMistakes=0; unpackHealth(data.careMistakes); lastEnd=data.lastEnd;
   lastSeenEpoch=data.lastSeenEpoch;
   memcpy(dexReg,data.dexReg,sizeof(dexReg));
   memcpy(dexShinyReg,data.dexShinyReg,sizeof(dexShinyReg));

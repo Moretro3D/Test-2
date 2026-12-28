@@ -46,6 +46,7 @@ enum Sfx : uint8_t {
   SFX_NEED_SLEEP,
   SFX_NEED_HUNGER,
   SFX_NEED_HYGIENE,
+  SFX_BALL_OPEN,   // la Ball du starter s'ouvre
   SFX_COUNT
 };
 
