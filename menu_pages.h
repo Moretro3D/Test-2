@@ -130,14 +130,18 @@ static void berryTime(char *out, size_t size, uint16_t minutes) {
   if (minutes >= 60) snprintf(out, size, minutes % 60 ? "%uh%02u" : "%uh", minutes / 60, minutes % 60);
   else snprintf(out, size, "%umin", minutes);
 }
-// Bonus en cours, a droite du niveau sur l'accueil.
-void drawBerryChip() {
+// Bonus en cours, a droite du niveau sur l'accueil (place par drawHomeIdentity).
+int berryChipWidth() {
+  char v[10]; berryTime(v, sizeof(v), pet.berryMinutesLeft());
+  return 36 + (int)strlen(v) * 6;
+}
+void drawBerryChip(int x) {
   const uint8_t b = pet.activeBerry; const uint16_t c = berryColor(b);
   char v[10]; berryTime(v, sizeof(v), pet.berryMinutesLeft());
-  const int w = 28 + (int)strlen(v) * 6 + 8;
-  gfx->fillRoundRect(296, 66, w, 24, 12, cardDeep(c, 5)); gfx->fillRoundRect(296, 64, w, 24, 12, c);
-  gfx->fillCircle(308, 76, 10, UI_WHITE); cardItem(308, 76, berryItem(b), 1, c);
-  cardText(v, 322, 73, 1, UI_WHITE);
+  const int w = berryChipWidth();
+  gfx->fillRoundRect(x, 66, w, 24, 12, cardDeep(c, 5)); gfx->fillRoundRect(x, 64, w, 24, 12, c);
+  gfx->fillCircle(x + 12, 76, 10, UI_WHITE); cardItem(x + 12, 76, berryItem(b), 1, c);
+  cardText(v, x + 26, 73, 1, UI_WHITE);
 }
 
 // ---- soins ---- (zones tactiles : CARE_* dans TamaPoke.ino)

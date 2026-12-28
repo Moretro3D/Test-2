@@ -523,8 +523,6 @@ void drawBattleResult() {
   const bool thrown = battleCatchTried && battleCatchAnimPhase;
   const bool flying = battleCatchAnimPhase == 1 || battleCatchAnimPhase == 2;
   const bool won = battleTurn.playerWon;
-  char line[48]; line[0] = 0;
-  uint16_t lineColor = uiInk();
   battleSheet();
   if (thrown) {
     const uint8_t b = battleBallUsed < 4 ? battleBallUsed : 0;
@@ -545,25 +543,17 @@ void drawBattleResult() {
       }
       return;
     }
-    if (ok) snprintf(line, sizeof(line), tr6("%s es tuyo!","%s is yours!","%s est a toi !","%s gehoert dir!","%s e tuo!","%s e seu!"), dexName(battleDex));
-    else snprintf(line, sizeof(line), tr6("%s ha huido","%s ran away","%s s'est enfui","%s ist weg","%s e fuggito","%s fugiu"), dexName(battleDex));
   } else {
-    battleRibbon(won ? T(S_WIN) : T(S_LOSS), won ? gold : slate, won ? C565(0xff,0xe6,0x8c) : C565(0x9a,0xa6,0xc0), 296, 44);
-    if (won && battleArena && battleArenaBadgeWon) {
-      snprintf(line, sizeof(line), "%s", tr6("INSIGNIA GANADA","BADGE EARNED","BADGE OBTENU","ORDEN ERHALTEN","MEDAGLIA OTTENUTA","INSIGNIA OBTIDA"));
-      lineColor = darkMode ? C565(0xff,0xd4,0x60) : C565(0x9a,0x62,0x08);
-    } else if (won) {
-      battleRewardText(line, sizeof(line));
-      lineColor = darkMode ? C565(0x78,0xdc,0x98) : C565(0x1e,0x7c,0x40);
-      if (!line[0]) { snprintf(line, sizeof(line), tr6("%s vencido","%s fainted","%s est K.O.","%s besiegt","%s e K.O.","%s derrotado"), dexName(battleDex)); lineColor = uiInk(); }
-    } else if (battleRespectCatch && battleCatchOffered && !battleCatchDone) snprintf(line, sizeof(line), "%s", T(S_CLOSE_CHANCE));
-    else snprintf(line, sizeof(line), "%s", tr6("Intentalo otra vez !","Try again !","Retente ta chance !","Versuch es nochmal!","Riprova !","Tente de novo !"));
+    // Un badge gagne prend la place de VICTOIRE : rien d'autre n'est ecrit.
+    const bool badge = won && battleArena && battleArenaBadgeWon;
+    battleRibbon(badge ? tr6("INSIGNIA GANADA","BADGE EARNED","BADGE OBTENU","ORDEN ERHALTEN","MEDAGLIA OTTENUTA","INSIGNIA OBTIDA")
+                       : won ? T(S_WIN) : T(S_LOSS), won ? gold : slate, won ? C565(0xff,0xe6,0x8c) : C565(0x9a,0xa6,0xc0), 296, 44);
   }
-  cardTextC(line, CX, 353, cardFit(line, 330, 2), lineColor);
+  // Sous le bandeau, seulement les boutons, entiers dans le rond.
   if (battleCatchOffered && !battleCatchDone) {
-    battleKey(92, 382, 136, 50, T(S_CATCH_WILD), ballTone(0));
-    battleKey(238, 382, 136, 50, T(S_LEAVE_WILD), C565(0x66,0x70,0x88));
-  } else battleKey(148, 382, 170, 50, T(S_OK), green);
+    battleKey(85, 354, 142, 54, T(S_CATCH_WILD), ballTone(0));
+    battleKey(239, 354, 142, 54, T(S_LEAVE_WILD), C565(0x66,0x70,0x88));
+  } else battleKey(138, 362, 190, 56, T(S_OK), green);
 }
 // Choix de la Ball : une ligne par Ball, a ses couleurs, avec la chance de
 // capture en grand et le stock. Une Ball absente est grisee.
@@ -627,14 +617,11 @@ void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals) {
   battleKey(92, 383, 134, 50, h, heal ? C565(0xd8,0x8a,0x20) : off);
   battleKey(240, 383, 134, 50, tr6("VOLVER","BACK","RETOUR","ZURUECK","INDIETRO","VOLTAR"), C565(0x66,0x70,0x88));
 }
-void drawDuelEnd(bool won, const char *beaten) {
+void drawDuelEnd(bool won) {
   battleSheet();
   battleRibbon(won ? T(S_WIN) : T(S_LOSS), won ? C565(0xd2,0x92,0x1c) : C565(0x58,0x64,0x80),
                won ? C565(0xff,0xe6,0x8c) : C565(0x9a,0xa6,0xc0), 296, 44);
-  char line[48];
-  snprintf(line, sizeof(line), tr6("%s vencido","%s fainted","%s est K.O.","%s besiegt","%s e K.O.","%s derrotado"), beaten);
-  cardTextC(line, CX, 353, cardFit(line, 330, 2), uiInk());
-  battleKey(148, 382, 170, 50, T(S_OK), C565(0x34,0x96,0x58));
+  battleKey(138, 362, 190, 56, T(S_OK), C565(0x34,0x96,0x58));
 }
 void drawDuelWait(bool confirm, bool confirmed) {
   if (confirm) battleKey(118, 337, 230, 52, confirmed ? tr6("CONFIRMADO","CONFIRMED","CONFIRME","BESTAETIGT","CONFERMATO","CONFIRMADO")

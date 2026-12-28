@@ -50,17 +50,17 @@ static void drawPixelCloud(int left, int top, uint8_t kind, uint16_t white, uint
                                    tone == '#' ? white : lerp565(white, shade, tone == '+' ? 3 : 7, 18));
   }
 }
-// Deux nuages traversent le ciel ; l'habitat Vol en a deux de plus.
+// Trois nuages traversent le ciel, quatre dans l'habitat Vol.
 static void drawSkyClouds(uint32_t now, uint16_t white, uint16_t shade, bool many) {
   static const struct { int16_t start, y; uint8_t speed, kind; } C[4] = { {90,150,95,1}, {470,46,60,0}, {330,92,75,1}, {260,176,120,1} };
-  for (uint8_t i = 0; i < (many ? 4 : 2); i++)
+  for (uint8_t i = 0; i < (many ? 4 : 3); i++)
     drawPixelCloud((int)((now / C[i].speed + C[i].start) % 620) - 130, C[i].y - 20, C[i].kind, white, shade);
 }
 
-// ---- decors scene_home_N.art : 233x156 affiches x2, couleur 0 = ciel ----
-static constexpr int HOME_W = 233, HOME_H = 156, HOME_ISLES = 56;
+// ---- decors scene_home_N.art : 466x312 en pleine definition, couleur 0 = ciel ----
+static constexpr int HOME_W = 466, HOME_H = 312, HOME_ISLES = 76;
 static uint8_t *homeView = nullptr;
-static uint32_t homePair[256];                  // couleur doublee, en RAM interne
+static uint16_t homePal[256];                    // en RAM interne
 static bool loadHomeScene(uint8_t biome, uint8_t phase) {
   static int16_t loaded = -1; static uint8_t tinted = 255; static uint32_t failedAt = 0;
   const uint8_t index = biome + (phase == 3 ? 7 : 0);
@@ -80,7 +80,7 @@ static bool loadHomeScene(uint8_t biome, uint8_t phase) {
     const uint16_t c = art.pal[i];
     int r = (c >> 11) << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3;
     if ((phase == 0 || phase == 2) && !(biome == 3 && r > 200 && b < 90)) { r = min(255, r * 98 / 100 + 9); g = g * 79 / 100; b = min(255, b * 76 / 100 + 10); }
-    homePair[i] = C565(r, g, b) * 0x10001UL;
+    homePal[i] = C565(r, g, b);
   }
   tinted = phase;
   return true;
@@ -89,16 +89,12 @@ static bool loadHomeScene(uint8_t biome, uint8_t phase) {
 #pragma GCC optimize("O2")
 // Copie des lignes [row, row+rows[ du decor, colonnes [from, to[, vers l'ecran.
 static void blitHome(int row, int rows, int from, int to, int top) {
-  uint16_t *fb = gfx->getFramebuffer();
   for (int r = 0; r < rows; r++) {
-    const int y = top + r * 2;
-    if (y < 0 || y > 464) continue;
+    const int y = top + r;
+    if (y < 0 || y > 465) continue;
     const uint8_t *src = homeView + (row + r) * HOME_W;
-    uint16_t *a = fb + y * LCD_WIDTH;
-    // Pixels doubles ecrits par paires de 32 bits (l'adresse est toujours alignee).
-    uint32_t *const p = reinterpret_cast<uint32_t *>(a), *const q = p + LCD_WIDTH / 2;
-    for (int c = from; c < to; c++) if (src[c]) p[c] = homePair[src[c]];
-    for (int c = from; c < to; c++) if (src[c]) q[c] = homePair[src[c]];
+    uint16_t *out = gfx->getFramebuffer() + y * LCD_WIDTH;
+    for (int c = from; c < to; c++) if (const uint8_t v = src[c]) out[c] = homePal[v];
   }
 }
 static void drawVolcanoSmoke(uint32_t now, uint8_t phase) {
@@ -108,7 +104,7 @@ static void drawVolcanoSmoke(uint32_t now, uint8_t phase) {
   for (uint8_t i = 0; i < PUFFS; i++) {
     const uint32_t t = now + i * (LIFE / PUFFS), age = t % LIFE, seed = (t / LIFE * 7 + i * 5) % 9;
     const int k = age * 100 / LIFE;                                  // 0..100
-    const int cx = 118 + (int)(k * k / 170) + (int)(sinf(age / 900.0f + i) * 2), cy = 57 - k * 44 / 100, rad = 4 + k * (9 + seed % 3) / 100;
+    const int cx = 158 + (int)(k * k / 240) + (int)(sinf(age / 900.0f + i) * 2), cy = 76 - k * 50 / 100, rad = 4 + k * (9 + seed % 3) / 100;
     const int strength = k < 7 ? k * 2 : 14 * (100 - k) / 93;           // apparait puis se dissipe
     for (int dy = -rad; dy <= rad; dy++) for (int dx = -rad; dx <= rad; dx++) {
       const int d = dx * dx + dy * dy, x = (cx + dx) * 2, y = (cy + dy) * 2;
@@ -121,7 +117,7 @@ static void drawVolcanoSmoke(uint32_t now, uint8_t phase) {
 }
 #pragma GCC pop_options
 static void drawLakeGlints(uint32_t now, uint8_t phase) {
-  static const uint8_t G[14][2] = { {38,122},{52,137},{61,118},{74,146},{80,128},{93,115},{101,150},{118,121},{137,149},{146,130},{158,117},{167,141},{181,125},{192,138} };
+  static const uint8_t G[14][2] = { {92,118},{104,126},{118,112},{126,130},{137,122},{146,110},{152,133},{161,127},{170,114},{178,131},{186,120},{196,113},{204,134},{141,129} };
   const uint16_t c = phase == 3 ? C565(0x90,0xb0,0xf0) : phase == 1 ? C565(0xd8,0xf6,0xff) : C565(0xff,0xd0,0xa0);
   for (uint8_t i = 0; i < 14; i++) {
     const uint32_t t = (now + i * 613UL) % 3200; if (t > 1500) continue;
@@ -134,8 +130,10 @@ static bool drawHomeScenery(uint8_t biome, uint8_t phase, uint32_t now) {
   if (biome > 6 || !loadHomeScene(biome, phase)) return false;
   if (biome == 3) drawVolcanoSmoke(now, phase);
   if (biome == 6) {
-    blitHome(HOME_H, HOME_ISLES, 47, 92, 104 + (int)lroundf(4 * sinf(now / 1500.0f)));
-    blitHome(HOME_H, HOME_ISLES, 148, 184, 104 + (int)lroundf(4 * sinf(now / 1900.0f + 2)));
+    // Trois iles, chacune a son rythme.
+    blitHome(HOME_H, 76, 384, 466, 77 + (int)lroundf(4 * sinf(now / 1900.0f)));
+    blitHome(HOME_H, 38, 64, 104, 155 + (int)lroundf(4 * sinf(now / 1500.0f + 2)));
+    blitHome(HOME_H, 34, 326, 370, 149 + (int)lroundf(3 * sinf(now / 1300.0f + 4)));
   }
   blitHome(0, HOME_H, 0, HOME_W, 0);
   if (biome == 1) drawLakeGlints(now, phase);

@@ -65,7 +65,7 @@ void drawBallPicker();
 enum DuelMood : uint8_t { DUEL_WAIT, DUEL_TURN, DUEL_HEAL, DUEL_HIT, DUEL_HURT };
 void drawDuelStatus(const char *status, DuelMood mood);
 void drawDuelKeys(bool attack, bool dodge, bool heal, uint8_t heals);
-void drawDuelEnd(bool won, const char *beaten);
+void drawDuelEnd(bool won);
 void drawDuelWait(bool confirm, bool confirmed);
 void drawTradeCard(int16_t dex, uint8_t level, bool shiny, int x, int y);
 void drawTradeStart();
@@ -165,7 +165,8 @@ constexpr int EXP_SCENE_X=58, EXP_SCENE_Y=92, EXP_SCENE_W=350, EXP_SCENE_H=148, 
 constexpr int EXP_ROW_Y=248, EXP_KEYS_Y=306, EXP_KEY_W=150, EXP_LEFT_X=78, EXP_BAG_X=238;
 constexpr int BAG_TAB_X=61, BAG_TAB_STEP=88, BAG_TAB_Y=88, BAG_ROW_Y=142, BAG_ROW_STEP=52, BAG_BERRY_STEP=70, BERRY_KEYS_Y=276;
 static uint8_t bagPocket=0, bagBerry=BERRY_COUNT;   // poche ouverte, baie choisie
-void drawBerryChip();
+int berryChipWidth();
+void drawBerryChip(int x);
 static uint8_t expeditionLootItem=EXP_ITEM_NONE;  // fenetre du butin ouverte
 static bool expeditionRecallAsk=false;
 void drawExplorer(bool walking);
@@ -1684,7 +1685,7 @@ void onTap(int16_t x, int16_t y) {
   if(localPage) {
     bool back=localPage==4 ? (x>=LOCAL_BACK_X && x<LOCAL_BACK_X+LOCAL_KEY_W && y>=LOCAL_KEYS_Y && y<LOCAL_KEYS_Y+50)
              : localPage==3 && LocalLink::joined && !LocalLink::lost && (!LocalLink::myHp || !LocalLink::theirHp)
-                                                ? (x>=140 && x<326 && y>=376 && y<450)
+                                                ? (x>=130 && x<336 && y>=354 && y<450)
              : localPage==3 && LocalLink::joined ? (x>=234 && x<398 && y>=383 && y<440)
              : localPage==2 && exchangeStage==2 && exchangeRetired ? (x>=140 && x<326 && y>=376 && y<450)
              : localPage>=2 ? (x>=155 && x<311 && y>=394 && y<446)
@@ -2227,8 +2228,11 @@ void drawScene(uint8_t biome, uint32_t now, bool night) {
 
   // Astres et ciel.
   if (phase==3) {
-    gfx->fillCircle(366,76,25,C565(0xf5,0xef,0xc8));
-    gfx->fillCircle(376,68,23,lerp565(top,mid,1,3)); // croissant
+    gfx->fillCircle(146,118,22,C565(0xf5,0xef,0xc8));   // entre l'onglet Arenes et le niveau
+    for (int r=-20;r<=20;r++) {                          // croissant : le ciel reprend sa place, bande par bande
+      const int y=111+r, w=(int)sqrtf(400-r*r), band=y&~7;
+      gfx->drawFastHLine(155-w,y,w*2+1,band<HORIZON/2 ? lerp565(top,mid,band,HORIZON/2) : lerp565(mid,bot,band-HORIZON/2,HORIZON/2));
+    }
     for (auto &st:STARS) gfx->fillRect(st[0],st[1],3,3,UI_WHITE);
   } else if (phase==0) {
     gfx->fillCircle(sunX,sunY,32,C565(0xff,0xd0,0x58));
@@ -2403,7 +2407,6 @@ void render() {
     drawCelebration();
     drawPetEvent();
     if (!pet.evolving() && !pet.wantEvolveButton()) {
-      if (pet.berryMinutesLeft()) drawBerryChip();
       if (!pet.away() && pet.expeditionReady(pet.lastSeenEpoch)) drawLootPill();
     }
     if (pet.wantEvolveButton()) drawEvolveButton();
@@ -3368,14 +3371,14 @@ void battleTap(int16_t x, int16_t y) {
         }
         return;
       }
-      if (x >= 76 && x <= 232 && y >= 376 && y <= 448) {
+      if (x >= 70 && x <= 232 && y >= 346 && y <= 440) {
         if (pet.captureBalls[0] || pet.captureBalls[1] || pet.captureBalls[2]) battleBallPicker=true;
         else launchCaptureBall(0);
         battleDirty=true;
         lockTouchBrief();
         return;
       }
-      if (x >= 234 && x <= 390 && y >= 376 && y <= 448) {
+      if (x >= 234 && x <= 396 && y >= 346 && y <= 440) {
         battleCatchDone = true;
         battleCatchTried = false;
         battleDirty = true;
@@ -3384,7 +3387,7 @@ void battleTap(int16_t x, int16_t y) {
       }
       return;
     }
-    if (x >= 118 && x <= 348 && y >= 376 && y <= 454) closeBattle();
+    if (x >= 118 && x <= 348 && y >= 354 && y <= 454) closeBattle();
     return;
   }
   if (battleAttackMenuUntil) {
@@ -3427,14 +3430,6 @@ void launchCaptureBall(uint8_t ball) {
   battleCatchAnimStart=millis();
   battleDirty=true;
   sfxPlay(SFX_TAP);
-}
-
-void battleRewardText(char *buf, size_t len) {
-  if (battleReward.amount == 0) { buf[0] = 0; return; }
-  StrId fmt = S_SPD_GAIN_FMT;
-  if (battleReward.stat == BATTLE_REWARD_ATK) fmt = S_ATK_GAIN_FMT;
-  else if (battleReward.stat == BATTLE_REWARD_DEF) fmt = S_DEF_GAIN_FMT;
-  snprintf(buf, len, T(fmt), battleReward.amount);
 }
 
 const char *battleTypeName(uint8_t type) {
@@ -3909,7 +3904,7 @@ static void renderLocalDuel() {
            lastAction==Miss?tr6("Ataque esquivado","Attack dodged","Attaque esquivee","Angriff ausgewichen","Attacco schivato","Ataque esquivado"):hit):
     myTurn()&&myCounter?tr6("Tu turno - contraataque listo","Your turn - counter ready","A toi - contre-attaque prete","Du bist dran - Konter bereit","Tocca a te - contrattacco","Sua vez - contra-ataque"):
     myTurn()?tr6("Tu turno","Your turn","A toi de jouer","Du bist dran","Tocca a te","Sua vez"):tr6("Turno del rival","Opponent's turn","Tour de l'adversaire","Gegner ist dran","Turno dell'avversario","Vez do rival");
-  if(joined && !lost && (!myHp || !theirHp)) { drawDuelEnd(myHp>0,dexName(myHp?peerDuel.dex:own.dex)); return; }
+  if(joined && !lost && (!myHp || !theirHp)) { drawDuelEnd(myHp>0); return; }
   const DuelMood mood=anim&&lastAction==Attack?(lastMine?DUEL_HIT:DUEL_HURT):anim&&lastAction==Heal?DUEL_HEAL:
     active&&!anim&&myTurn()?DUEL_TURN:DUEL_WAIT;
   drawDuelStatus(status,mood);
@@ -5907,18 +5902,21 @@ uint8_t homeMood() {
   if (pet.shiny && pet.ageMinutes < 15) return FACE_STAR;
   return FACE_HAPPY;
 }
-// Nom, puis smiley et niveau sur une seule ligne.
+// Nom, puis smiley, niveau et baie active sur une seule ligne, centree et avec
+// toujours 10 px entre les bulles, quelle que soit la longueur du niveau.
 void drawHomeIdentity(const char *name, uint8_t level) {
   char lv[16]; snprintf(lv, sizeof(lv), T(S_LVL_FMT), (unsigned)level);
   const uint16_t edge = C565(0x1c,0x30,0x50);
   const uint8_t mood = homeMood(), s = cardFit(name, 216, 3);
   drawBattery();
   homeTopText(name, CX, 43 - 4 * s, s, UI_WHITE, edge);
-  const int pill = strlen(lv) * 12 + 24, x = CX - (pill + 36) / 2 + 36;
+  const bool berry = pet.berryMinutesLeft() && !pet.evolving() && !pet.wantEvolveButton();
+  const int pill = strlen(lv) * 12 + 24, x = CX - (pill + 36 + (berry ? 10 + berryChipWidth() : 0)) / 2 + 36;
   drawMood(mood, x - 36, 61 - (mood >= FACE_HUNGRY && (millis() / 300 & 1) ? 2 : 0));
   gfx->fillRoundRect(x, 66, pill, 24, 12, C565(0x8c,0x58,0x08));
   gfx->fillRoundRect(x, 64, pill, 24, 12, C565(0xff,0xc8,0x30));
   cardTextC(lv, x + pill / 2, 69, 2, C565(0x4c,0x2c,0x04));
+  if (berry) drawBerryChip(x + pill + 10);
   if (pet.away()) {                            // heure de retour
     char back[40]; expeditionBackText(back, sizeof(back), pet.lastSeenEpoch);
     homeTopText(back, CX, 100, cardFit(back, 230, 2), UI_WHITE, edge);
