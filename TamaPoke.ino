@@ -242,6 +242,7 @@ struct BoxEntry {
   uint64_t id=0;
   bool hasProfile=false;
   bool sent=false;
+  bool additional=false;
 };
 static BoxEntry boxDisplayedEntryAt(uint16_t index);
 static bool boxExtra(const BoxEntry &entry,uint16_t index);
@@ -4859,17 +4860,17 @@ static void refreshBoxCaptures() {
     if(current) dex=current;
     bool duplicate=false;
     for(uint16_t i=0;i<boxCaptureCount;i++) if(boxCaptures[i].id==id) { duplicate=true; break; }
-    if(!duplicate) boxCaptures[boxCaptureCount++]={int16_t(dex),shiny,id,current!=0,sent};
+    if(!duplicate) boxCaptures[boxCaptureCount++]={int16_t(dex),shiny,id,current!=0,sent,bytes[0]==2};
   }
 }
 static bool boxExtra(const BoxEntry &entry,uint16_t index) {
   if(entry.sent || entry.shiny!=(boxFavoriteView==3)) return false;
-  if(entry.hasProfile) return true;
+  if(entry.hasProfile || entry.additional) return true;
   if(!pet.isCaught(entry.dex)) return false;
   if(pet.legacyCaptureWasSent(entry.dex)) return true;
   if(entry.shiny!=pet.isShinyRegistered(entry.dex)) return true;
   for(uint16_t i=0;i<index;i++)
-    if(boxCaptures[i].dex==entry.dex && boxCaptures[i].shiny==entry.shiny) return true;
+    if(!boxCaptures[i].additional && boxCaptures[i].dex==entry.dex && boxCaptures[i].shiny==entry.shiny) return true;
   return false; // first matching capture is already represented by the legacy tile
 }
 static uint16_t boxEntryCount() {
