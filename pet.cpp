@@ -20,7 +20,7 @@ static const char *SD_SAVE_BACKUP = "/save/poketama.bak";
 static const char *SD_SAVE_TEMP = "/save/poketama.tmp";
 static const char *SD_PROFILE_DIR = "/save/profiles";
 
-static bool recordCaptureIdentity(uint16_t dex,bool shiny,uint64_t *result=nullptr,uint64_t fixed=0) {
+static bool recordCaptureIdentity(uint16_t dex,bool shiny,uint64_t *result=nullptr,uint64_t fixed=0,bool additional=false) {
   if(!sdReady) return false;
   SD_MMC.mkdir("/save");
   SD_MMC.mkdir("/save/captures");
@@ -34,7 +34,7 @@ static bool recordCaptureIdentity(uint16_t dex,bool shiny,uint64_t *result=nullp
     File f=SD_MMC.open(path,FILE_WRITE);
     if(!f) return false;
     uint8_t record[CaptureIdentity::Size];
-    CaptureIdentity::encode(record,id,dex,shiny);
+    CaptureIdentity::encode(record,id,dex,shiny,additional);
     const bool written=f.write(record,sizeof(record))==sizeof(record);
     f.flush();
     f.close();
@@ -874,7 +874,7 @@ void Pet::registerCaught(int16_t dex, bool caughtShiny) {
 #ifdef POKETAMA_TEST_MENU
   if(!testSession)
 #endif
-  if(recordCaptureIdentity(dex,caughtShiny)) ++CaptureIdentity::revision;
+  if(recordCaptureIdentity(dex,caughtShiny,nullptr,0,isCaught(dex) && caughtShiny==isShinyRegistered(dex))) ++CaptureIdentity::revision;
   else
     Serial.printf("[SAVE SD] Identifiant capture #%d non enregistre\n",int(dex));
 #endif
