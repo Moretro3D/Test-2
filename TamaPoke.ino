@@ -76,8 +76,11 @@ void drawBiomeLabel(uint8_t biome, const char *name, int cx, int cy);
 void drawBiomeMap(uint8_t biome);
 bool drawBattleNight(uint8_t biome);
 void drawBiomeSearchLabels(const char *search, const char *name, uint8_t biome, bool found);
-void drawBiomePage(const char *title);
-void drawBiomeBack();
+void renderBiomeSelection();
+void biomeTap(int16_t x, int16_t y);
+void drawRegionLand(uint8_t region, uint8_t biome);
+void tickRegions(uint32_t now);
+bool regionAnimating();
 void drawFeedMenu();
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette);
 void drawMapSized(const char *const *map, int n, int cx, int cy, int target, bool silhouette);
@@ -903,6 +906,7 @@ uint16_t renderIntervalMs() {
     return (uint16_t)min(slowest, max(target, perfRenderLastMs + 18));
   };
   if (gameOpen && gameMode == 5) return paced(40, 66);
+  if (regionAnimating()) return paced(50, 120);
   if (gameOpen || sackOpen) return paced(50, 86);
 
   // Pages statiques pilotées par Dirty : faible latence sans redraw permanent.
@@ -1039,6 +1043,7 @@ void loop() {
     battleDirty = true;
   }
 
+  tickRegions(now);
   static uint32_t lastBiomeSearchFrame = 0;
   if (biomeSelectOpen && biomeSearchUntil) {
     if (now >= biomeSearchUntil) {
@@ -3049,7 +3054,7 @@ void maybeOfferWildEncounter(uint32_t now) {
   lastWildCheck = now;
   if (now < nextWildEligible) return;
   if (!mainScreenReadyForWild() || pet.tooSick() || careOpen) return;
-  int16_t cand = pickWildSpecies((uint32_t)random(0x7FFFFFFF));
+  int16_t cand = pickWildSpeciesInRegion(pet.region, 255, (uint32_t)random(0x7FFFFFFF));
   uint8_t phase = currentDayPhase();
   uint8_t chance = (phase == 3) ? 4 : (phase == 0 ? 7 : 8);
   if (phase == 3 && cand >= 1 && cand <= DEX_COUNT) {
@@ -3166,7 +3171,7 @@ void startBattleWith(int16_t forcedDex, uint8_t forcedLevel, int8_t forcedShiny)
   } else {
     uint32_t speciesRoll = (uint32_t)random(0x7FFFFFFF);
     uint8_t levelRoll = random(100);
-    battleDex = pickWildSpecies(speciesRoll);
+    battleDex = pickWildSpeciesInRegion(pet.region, 255, speciesRoll);
     battleLevel = wildLevelFor(pet.level(), levelRoll);
   }
   battlePlayer = petBattleStats();
@@ -3670,13 +3675,6 @@ uint8_t battleTerrainFor(uint8_t type1, uint8_t type2) {
   return 0;
 }
 
-const char *biomeChooseTitle() {
-  static const char *const L[LANG_COUNT]={
-    "ELIGE BIOMA","CHOOSE BIOME","CHOISIS UN BIOME","BIOM WAHLEN","SCEGLI BIOMA","ESCOLHE BIOMA"
-  };
-  return L[gLang<LANG_COUNT?gLang:LANG_EN];
-}
-
 const char *biomeSearchText() {
   static const char *const L[LANG_COUNT]={
     "BUSCANDO...","SEARCHING...","EXPLORATION...","SUCHE...","RICERCA...","PROCURANDO..."
@@ -3694,14 +3692,6 @@ const char *battleBiomeName(uint8_t biome) {
     {"CAMPO","PRAIA","FLORESTA","VULCAO","MONTANHA","NEVE","CEU"}
   };
   return L[gLang<LANG_COUNT?gLang:LANG_EN][biome<7?biome:0];
-}
-
-// Centre tactile de chaque zone sur la carte de la region.
-void biomeZoneCenter(uint8_t biome,int &x,int &y) {
-  static const int16_t X[7]={163,318,93,358,233,160,323};
-  static const int16_t Y[7]={338,338,233,238,218,148,118};
-  uint8_t i=biome<7?biome:0;
-  x=X[i]; y=Y[i];
 }
 
 static uint32_t biomeRuns(uint8_t index,const uint16_t *&runs,const uint16_t *&palette) {
@@ -3730,57 +3720,6 @@ void drawBiomeCanvasBackground(uint8_t biome) {
     gfx->fillRect(x*2,y*2,length*2,2,pgm_read_word(&palette[color]));
     x+=length;
     if(x>=RADAR_BIOME_W) { x=0; y++; }
-  }
-}
-
-void renderBiomeSelection() {
-  biomeDirty=false;
-  if (biomeSearchUntil) {
-    drawBiomeMap(biomeSelected);
-    uint8_t pulse=(millis()/260)%4;
-    static constexpr int16_t radarRadius[4]={32,58,87,116};
-    constexpr int16_t radarSpan=radarRadius[3];
-    for(uint8_t i=0;i<4;i++) {
-      gfx->drawCircle(CX,CY,radarRadius[i]+1,C565(0x08,0x12,0x20));
-      gfx->drawCircle(CX,CY,radarRadius[i],(i==pulse)?UI_WHITE:C565(0x61,0xda,0xf2));
-      if(i==pulse) { gfx->drawCircle(CX,CY,radarRadius[i]-1,UI_WHITE); gfx->drawCircle(CX,CY,radarRadius[i]-2,UI_WHITE); }
-    }
-    gfx->drawFastHLine(CX-radarSpan,CY+1,radarSpan*2,C565(0x08,0x12,0x20));
-    gfx->drawFastVLine(CX+1,CY-radarSpan,radarSpan*2,C565(0x08,0x12,0x20));
-    gfx->drawFastHLine(CX-radarSpan,CY,radarSpan*2,C565(0x61,0xda,0xf2));
-    gfx->drawFastVLine(CX,CY-radarSpan,radarSpan*2,C565(0x61,0xda,0xf2));
-    drawBiomeSearchLabels(biomeSearchText(),battleBiomeName(biomeSelected),biomeSelected,(int32_t)(biomeSearchUntil-millis())<700);
-    gfx->flush();
-    return;
-  }
-  drawBiomePage(biomeChooseTitle());
-  for(uint8_t biome=0;biome<7;biome++) {
-    static const int16_t LX[7]={148,316,90,358,234,158,322},LY[7]={344,376,252,290,268,184,162};
-    drawBiomeLabel(biome,battleBiomeName(biome),LX[biome],LY[biome]);
-  }
-  drawBiomeBack();
-  gfx->flush();
-}
-
-void biomeTap(int16_t x,int16_t y) {
-  if (!biomeSelectOpen || biomeSearchUntil) return;
-  if (y>=400) {
-    biomeSelectOpen=false; biomeDirty=true; markUiDirty(); lockTouchBrief(); sfxPlay(SFX_TAP); return;
-  }
-  // La zone la plus proche du doigt : aucun recouvrement possible.
-  int32_t nearest=90L*90L; uint8_t biome=7;
-  for(uint8_t i=0;i<7;i++) {
-    int bx,by; biomeZoneCenter(i,bx,by);
-    const int32_t dx=x-bx,dy=y-by,d=dx*dx+dy*dy;
-    if(d<nearest) { nearest=d; biome=i; }
-  }
-  if(biome<7) {
-    biomeSelected=biome;
-    biomeSearchDex=pickWildSpeciesForBiome(biome,(uint32_t)random(0x7FFFFFFF));
-    biomeSearchLevel=wildLevelFor(pet.level(),(uint8_t)random(100));
-    biomeSearchUntil=millis()+2400UL;
-    biomeDirty=true;
-    lockTouchBrief(); sfxPlay(SFX_MENU); return;
   }
 }
 
@@ -4072,7 +4011,7 @@ void renderBattle() {
   uint8_t biome=battleEnvironmentBiome>=0?(uint8_t)battleEnvironmentBiome:(mine.biome<6?mine.biome:0);
   // Le combat conserve exactement le decor plein cadran choisi au radar.
   // Les plateformes, sprites et barres de PV sont dessines ensuite par-dessus.
-  if(!drawBattleNight(biome)) drawBiomeCanvasBackground(biome);
+  drawRegionLand(pet.region, biome);
   drawBattleBaseFor(battleGroundStyleForDex(battleDex),true);
   drawBattleBaseFor(battleGroundStyleForDex(playerDex),false);
 
@@ -4408,6 +4347,7 @@ void drawBoxBackgroundAsset(uint8_t style,int x0,int y0,int scale) {
 #include "mood_faces.h"
 #include "card_pages.h"
 #include "menu_pages.h"
+#include "region_pages.h"
 #include "starter_pages.h"
 #include "game_pages.h"
 

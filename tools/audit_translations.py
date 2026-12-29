@@ -7,7 +7,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 source = (root / "i18n.cpp").read_text(encoding="utf-8")
 header = (root / "i18n.h").read_text(encoding="utf-8")
-ino = "".join((root / name).read_text(encoding="utf-8") for name in ("TamaPoke.ino", "card_pages.h", "menu_pages.h", "starter_pages.h", "game_pages.h"))
+ino = "".join((root / name).read_text(encoding="utf-8") for name in ("TamaPoke.ino", "card_pages.h", "menu_pages.h", "starter_pages.h", "game_pages.h", "region_pages.h"))
 langs = ("ES", "EN", "FR", "DE", "IT", "PT")
 counts = []
 

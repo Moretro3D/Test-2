@@ -111,10 +111,12 @@ ok(all(name in audio_h for name in ("SFX_NEED_SLEEP", "SFX_NEED_HUNGER", "SFX_NE
    "speciesChirpPlay(pet.speciesId);  // vrai cri" in ino and
    "if (pet.sleeping) sfxPlay(SFX_NEED_SLEEP)" in ino,
    "vrai cri a la caresse et alertes distinctes sommeil faim hygiene")
+regions = (ROOT / "region_pages.h").read_text(encoding="utf-8")
 ok("void drawBiomeCanvasBackground(uint8_t biome)" in ino and
    '#include "radar_forest.h"' in ino and "sceneArt(SceneBiome,index)" in ino and
-   "radarRadius[4]={32,58,87,116}" in ino and
-   "drawBiomeMap(biomeSelected);" in ino and "drawBiomeSearchLabels(biomeSearchText()" in ino and
+   "radarRadius[4] = {32,58,87,116}" in regions and "drawRegionSearch(pet.region, biomeSelected);" in regions and
+   "drawBiomeMap(biome); return;" in regions and "drawBiomeSearchLabels(biomeSearchText()" in regions and
+   "pickWildSpeciesInRegion(pet.region, zone" in regions and "drawRegionLand(pet.region, biome);" in ino and
    "if (biomeSelected<6) drawBattleBackgroundBiome" not in ino,
    "radar de recherche sur les sept pixel arts de biomes sans ancien fond")
 ok("drawBiomeCanvasBackground(biome);" in ino and
@@ -573,16 +575,16 @@ ok("pickWildSpeciesForBiome" in battle and
    "testBiomeSelectionAlwaysMatchesChosenBiome" in (ROOT/"tests/battle_tests.cpp").read_text(encoding="utf-8"),
    "tirage sauvage filtre et teste sur six habitats plus le biome Ciel reserve au type Vol")
 ok("biomeSelectOpen" in ino and "renderBiomeSelection" in ino and
-   "drawBiomeMap(biomeSelected)" in ino and
+   "drawRegionSearch(pet.region, biomeSelected)" in regions and
    "battleEnvironmentBiome" in ino and
-   "biomeSearchUntil=millis()+2400UL" in ino and
+   "biomeSearchUntil = millis() + 2400UL" in regions and
    "startBattleWith(foundDex, foundLevel, -1)" in ino,
    "selection de biome et exploration animee avant revelation")
-ok("void biomeZoneCenter" in ino and
-   "drawBiomeLabel(biome,battleBiomeName(biome),LX[biome],LY[biome]);" in ino and
-   "if(d<nearest) { nearest=d; biome=i; }" in ino and (ROOT/"biome_maps.h").exists() and
+ok("ZONE_X[3][8]" in regions and "ZONE_Y[3][8]" in regions and
+   "zoneLabel(tone, zoneName(region, zone), x, y);" in regions and
+   "if (d < nearest) { nearest = d; zone = i; }" in regions and (ROOT/"biome_maps.h").exists() and
    "UI_BLACK" not in ino,
-   "carte de region a sept zones tactiles sans chevauchement")
+   "trois cartes de region, sept lieux et un port, sans chevauchement")
 thumb=(ROOT/"biome_thumbnails.h").read_text(encoding="utf-8")
 ok(   "#define BIOME_THUMB_W 88" in thumb and "#define BIOME_THUMB_H 88" in thumb and
    all(f"BIOME_{name}_PIXELS" in thumb for name in

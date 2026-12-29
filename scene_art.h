@@ -4,7 +4,7 @@
 
 // Decors lus sur la microSD (tools/pack_scene_art.py) puis gardes en PSRAM : une
 // image par famille, relue seulement quand on en change.
-enum SceneKind : uint8_t { SceneBiome, SceneHabitat, SceneBox, SceneThumbs, SceneGym, SceneFoe, SceneOwn, SceneMap, SceneHome, SceneKinds };
+enum SceneKind : uint8_t { SceneBiome, SceneHabitat, SceneBox, SceneThumbs, SceneGym, SceneFoe, SceneOwn, SceneMap, SceneHome, SceneRegion, SceneKinds };
 struct SceneArt {
   const uint16_t *pal=nullptr;
   const uint8_t *data=nullptr;
@@ -15,11 +15,12 @@ struct SceneArt {
 
 // Renvoie une image vide si la carte est absente ou pas a jour : chaque ecran a
 // un dessin de secours. Nouvel essai au plus toutes les trois secondes.
-inline SceneArt sceneArt(SceneKind kind, uint8_t index) {
-  static const char *const names[SceneKinds]={"biome","habitat","box","thumbs","gym","foe","own","map","home"};
+inline SceneArt sceneArt(SceneKind kind, uint8_t index, bool release=false) {
+  static const char *const names[SceneKinds]={"biome","habitat","box","thumbs","gym","foe","own","map","home","region"};
   struct Slot { int16_t index=-1; uint8_t *blob=nullptr; uint32_t failedAt=0; SceneArt art; };
   static Slot slots[SceneKinds];
   Slot &slot=slots[kind];
+  if(release) { if(slot.blob) free(slot.blob); slot=Slot(); return slot.art; }
   if(slot.index==index && (slot.blob || millis()-slot.failedAt<3000UL)) return slot.art;
   if(slot.blob) free(slot.blob);
   slot.blob=nullptr; slot.art=SceneArt(); slot.index=index; slot.failedAt=millis();
@@ -42,3 +43,4 @@ inline SceneArt sceneArt(SceneKind kind, uint8_t index) {
   slot.art.size=size; slot.art.colors=colors;
   return slot.art;
 }
+inline void sceneArtFree(SceneKind kind) { sceneArt(kind,0,true); }

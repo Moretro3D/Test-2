@@ -158,6 +158,14 @@ public:
     return isShinyRegistered(dex) ||
       (dex >= 1 && dex <= DEX_COUNT && (dexShinySeen[(dex-1)>>3] & (1U<<((dex-1)&7))));
   }
+  uint8_t region = 0;               // ou l'on se trouve : 0 Kanto, 1 Johto, 2 Hoenn
+  void setRegion(uint8_t r) {
+    region = r % 3;
+#ifdef POKETAMA_TEST_MENU
+    if (testSession) return;
+#endif
+    prefs.putUChar("region", region);
+  }
   uint8_t boxShiny[49] = { 0 };     // la case de base de la Boite est-elle shiny ?
   uint8_t dexCaught[49] = { 0 };    // pokedex de salvajes capturados
   // racha de cuidado diario (del jugador: persiste entre crianzas)

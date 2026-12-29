@@ -335,6 +335,42 @@ int16_t pickWildSpeciesForBiome(uint8_t biome, uint32_t roll) {
   return count ? pool[(x >> 16) % count] : pickWildSpecies(x);
 }
 
+// ---- regions : Kanto 1-151, Johto 152-251, Hoenn 252-386 ----
+uint8_t regionOfDex(int16_t dex) { return dex <= 151 ? 0 : dex <= 251 ? 1 : 2; }
+
+bool livesInBiome(int16_t dex, uint8_t biome) {
+  const DexEntry &e = DEX_TBL[dex];
+  if (biome == 6) return e.type1 == TYPE_FLYING || e.type2 == TYPE_FLYING;
+  // La neige accueille aussi les types Glace ranges ailleurs (Lokhlass, Lamantine...),
+  // sinon celle de Kanto n'aurait que deux especes.
+  if (biome == 5 && (e.type1 == TYPE_ICE || e.type2 == TYPE_ICE)) return true;
+  return e.biome == biome;
+}
+
+// biome 0-6, ou 255 pour toute la region (rencontres de l'accueil). Jamais un
+// Pokemon d'une autre region.
+int16_t pickWildSpeciesInRegion(uint8_t region, uint8_t biome, uint32_t roll) {
+  static const int16_t FIRST[3] = { 1, 152, 252 }, LAST[3] = { 151, 251, 386 };
+  if (region > 2) region = 0;
+  uint32_t x = roll + 0x6D2B79F5u + (uint32_t)(biome + 7u * region) * 0x9E3779B9u;
+  x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 12; x *= 0x297A2D39u; x ^= x >> 15;
+  const uint8_t r = (uint8_t)((x >> 8) % 100);
+  const uint8_t wanted = r < 55 ? R_COMUN : r < 80 ? R_EVO : r < 98 ? R_RARO : R_LEGENDARIO;
+  // Rarete absente du biome : la plus proche, sans jamais offrir un legendaire
+  // plus souvent que prevu.
+  static const uint8_t ORDER[4][4] = {
+    { R_COMUN, R_EVO, R_RARO, R_LEGENDARIO }, { R_EVO, R_COMUN, R_RARO, R_LEGENDARIO },
+    { R_RARO, R_EVO, R_COMUN, R_LEGENDARIO }, { R_LEGENDARIO, R_RARO, R_EVO, R_COMUN } };
+  const uint8_t row = wanted == R_COMUN ? 0 : wanted == R_EVO ? 1 : wanted == R_RARO ? 2 : 3;
+  for (uint8_t step = 0; step < 4; step++) {
+    int16_t pool[151]; int count = 0;
+    for (int16_t dex = FIRST[region]; dex <= LAST[region]; dex++)
+      if (DEX_TBL[dex].rarity == ORDER[row][step] && (biome > 6 || livesInBiome(dex, biome))) pool[count++] = dex;
+    if (count) return pool[(x >> 16) % count];
+  }
+  return FIRST[region];
+}
+
 BattleStats wildBattleStats(int16_t dex, uint8_t level) {
   if (dex < 1 || dex > DEX_COUNT) dex = 1;
   const DexEntry &entry = DEX_TBL[dex];
