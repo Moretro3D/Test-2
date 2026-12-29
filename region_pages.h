@@ -341,7 +341,8 @@ void tickRegions(uint32_t now) {
   }
   if (biomeSearchUntil || !regionPage) return;
   static uint32_t last = 0;
-  if (regionPage == 2 && now - tripStart >= TRIP_MS[tripTo]) { endTrip(); return; }
+  // tripStart peut etre plus recent que `now`, lu en debut de boucle : ecart signe.
+  if (regionPage == 2 && (int32_t)(now - tripStart) >= (int32_t)TRIP_MS[tripTo]) { endTrip(); return; }
   if (regionPage == 2 || now - last >= 120UL) { last = now; biomeDirty = true; }
 }
 bool regionAnimating() { return biomeSelectOpen && regionPage != 0; }
