@@ -210,7 +210,7 @@ ok("HORIZON-38" not in scene and "uint16_t sea=" not in scene and
 
 ok('T(S_CAUGHT_COUNT_FMT), (unsigned)boxEntryCount()' in ino and
    'pet.isCaught(dex) && !pet.legacyCaptureWasSent(dex)' in ino and
-   'pet.isShinyRegistered(dex)==(boxFavoriteView==3)' in ino and
+   'pet.boxSlotShiny(dex)==(boxFavoriteView==3)' in ino and
    '#define POKETAMA_UNLOCK_ALL_386 0' in pet_h and
    '#define SPRITE_AUDIT_BUILD 0' in ino,
    "compteur Boite reel et debloquages de test desactives")

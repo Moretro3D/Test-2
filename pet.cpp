@@ -165,6 +165,49 @@ static void removeSdStoredProfile(int16_t dex) {
   SD_MMC.remove(temp);
 }
 
+// Couleur (normale ou shiny) des cases de base de la Boite. Fichier a part :
+// le format de la sauvegarde principale ne change pas.
+static const char *SD_BOX_SHINY = "/save/boxshiny.bin";
+static uint8_t boxShinySum(const uint8_t *bits) {
+  uint8_t sum=0x5A;
+  for(unsigned i=0;i<49;i++) sum=uint8_t(sum*31+bits[i]);
+  return sum;
+}
+static bool readBoxShiny(uint8_t *bits) {
+  uint8_t raw[50];
+  File f=SD_MMC.open(SD_BOX_SHINY,FILE_READ);
+  if(!f || f.size()!=sizeof(raw) || f.read(raw,sizeof(raw))!=sizeof(raw) || raw[49]!=boxShinySum(raw)) return false;
+  memcpy(bits,raw,49);
+  return true;
+}
+static void writeBoxShiny(const uint8_t *bits) {
+  uint8_t raw[50];
+  if(readBoxShiny(raw) && !memcmp(raw,bits,49)) return;   // rien de nouveau
+  memcpy(raw,bits,49); raw[49]=boxShinySum(bits);
+  SD_MMC.remove(SD_BOX_SHINY);
+  File f=SD_MMC.open(SD_BOX_SHINY,FILE_WRITE);
+  if(f) f.write(raw,sizeof(raw));
+}
+// Nouvelle partie : vide un dossier d'individus de l'ancienne.
+static void clearSaveFolder(const char *folder) {
+  for(;;) {
+    String names[16]; unsigned n=0;
+    File dir=SD_MMC.open(folder);
+    if(!dir || !dir.isDirectory()) return;
+    while(n<16) {
+      File f=dir.openNextFile();
+      if(!f) break;
+      String name=f.name();
+      names[n++]=String(folder)+"/"+name.substring(name.lastIndexOf('/')+1);
+    }
+    dir.close();
+    bool removed=false;
+    for(unsigned i=0;i<n;i++) removed|=SD_MMC.remove(names[i]);
+    if(!removed) break;
+  }
+  SD_MMC.rmdir(folder);
+}
+
 struct SdPetSaveV1 {
   uint32_t magic;
   uint16_t version;
@@ -874,12 +917,14 @@ void Pet::registerCaught(int16_t dex, bool caughtShiny) {
 #ifdef POKETAMA_TEST_MENU
   if(!testSession)
 #endif
-  if(recordCaptureIdentity(dex,caughtShiny,nullptr,0,isCaught(dex) && caughtShiny==isShinyRegistered(dex))) ++CaptureIdentity::revision;
+  // Case de base deja prise : ce Pokemon est un individu de plus, avec son
+  // propre identifiant. Sinon il occupe simplement la case.
+  if(!isCaught(dex) || recordCaptureIdentity(dex,caughtShiny,nullptr,0,true)) ++CaptureIdentity::revision;
   else
     Serial.printf("[SAVE SD] Identifiant capture #%d non enregistre\n",int(dex));
 #endif
   bool wasKnown = isRegistered(dex) || isCaught(dex);
-  dexCaught[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
+  if (!isCaught(dex)) fillBoxSlot(dex, caughtShiny);
   if (caughtShiny) dexShinyReg[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
   noteDailyGoal(DAILY_GOAL_CATCH, 1);
   if (!wasKnown) applyDexRewards();
@@ -994,7 +1039,7 @@ void Pet::hatch() {
   registerSpecies(speciesId);  // criado = registrado en la pokedex
   // La boite represente les individus obtenus, y compris le starter et les
   // Pokemon nes d'un oeuf. Le Pokedex conserve separement les especes vues.
-  dexCaught[(speciesId - 1) >> 3] |= (1 << ((speciesId - 1) & 7));
+  if (!isCaught(speciesId)) fillBoxSlot(speciesId, shiny);
   checkMedals();     // por si nace ya en forma final (legendario)
   sfxPlay(SFX_HATCH);
   save();
@@ -1031,12 +1076,30 @@ void Pet::evolve(int16_t chosen) {
   }
 
 #ifdef ARDUINO
+  bool split=false;
+#ifdef POKETAMA_TEST_MENU
+  if(!testSession)
+#endif
+  if(!activeCaptureId && isCaught(next)) {
+    // La case de la forme evoluee est deja prise : celui-ci devient un individu
+    // a part, sinon l'un des deux disparaitrait de la Boite.
+    uint64_t id=0;
+    if(recordCaptureIdentity(next,shiny,&id,0,true)) {
+      activeCaptureId=id; split=true;
+    }
+  }
   if(activeCaptureId) {
     speciesId=next;
     if(!saveCaptureProfile()) {
       speciesId=prevSpeciesId;
       prevSpeciesId=-1;
+      if(split) activeCaptureId=0;
       return;
+    }
+    if(split) {
+      dexCaught[(prevSpeciesId - 1) >> 3] &= ~(1 << ((prevSpeciesId - 1) & 7));
+      removeStoredProfile(prevSpeciesId);
+      removeSdStoredProfile(prevSpeciesId);
     }
     IndividualSelection selection{};
     selection.id=activeCaptureId; selection.dex=next;
@@ -1051,7 +1114,7 @@ void Pet::evolve(int16_t chosen) {
   // L'individu change de forme : sa place dans la boite doit etre remplacee,
   // pas dupliquee. L'ancienne forme reste connue dans le Pokedex (dexReg).
   dexCaught[(prevSpeciesId - 1) >> 3] &= ~(1 << ((prevSpeciesId - 1) & 7));
-  dexCaught[(next - 1) >> 3] |= (1 << ((next - 1) & 7));
+  fillBoxSlot(next, shiny);
   speciesId = next;
   registerSpecies(speciesId);
   sfxPlay(SFX_EVOLVE);
@@ -1639,7 +1702,8 @@ bool Pet::persistCollection() {
   auto writeCollection = [this]() {
     bool regOk = prefs.putBytes("dexreg", dexReg, sizeof(dexReg)) == sizeof(dexReg);
     bool caughtOk = prefs.putBytes("dexcgt", dexCaught, sizeof(dexCaught)) == sizeof(dexCaught);
-    bool shinyOk = prefs.putBytes("dexsh", dexShinyReg, sizeof(dexShinyReg)) == sizeof(dexShinyReg);
+    bool shinyOk = prefs.putBytes("dexsh", dexShinyReg, sizeof(dexShinyReg)) == sizeof(dexShinyReg) &&
+                   prefs.putBytes("boxsh", boxShiny, sizeof(boxShiny)) == sizeof(boxShiny);
     return regOk && caughtOk && shinyOk;
   };
   if (writeCollection()) return true;
@@ -1785,7 +1849,7 @@ bool Pet::switchToCaught(int16_t dex) {
     fullness=80; joy=80; energy=80; hygiene=100; poops=0; weight=0;
     geneAtk=90+random(21); geneDef=90+random(21); geneSpe=90+random(21);
     trAtk=trDef=trSpe=0; berryKnown=false;
-    shiny=isShinyRegistered(dex); sleeping=false;
+    shiny=boxSlotShiny(dex); sleeping=false;
     ageMinutes=0; careMistakes=0; bond=0; medals=0;
     setAilment(AIL_NONE);
     lastPetInteractMinute=0; nick[0]=0;
@@ -1959,7 +2023,7 @@ bool Pet::importTestCapture(uint64_t source,int16_t dex,bool isShiny,const Store
   }
   StoredPetProfile clean=p; clean.nick[sizeof(clean.nick)-1]=0;
   if(!captureSpecies(id) && !writeIndividual(id,dex,clean)) return false;
-  if(!recordCaptureIdentity(dex,isShiny,nullptr,id)) return false;
+  if(!recordCaptureIdentity(dex,isShiny,nullptr,id,true)) return false;
   ++CaptureIdentity::revision;
   // Visibility is driven by the individual profile, not by the legacy species slot.
   return true;
@@ -2157,6 +2221,9 @@ void Pet::load() {
   eggShiny = prefs.getBool("eshy", false);
   starterPick = prefs.getBool("stpk", false);
   loadCompatBitmap(prefs, "dexsh", dexShinyReg, sizeof(dexShinyReg));
+  // Anciennes sauvegardes : la case de base suivait le Shinydex.
+  if (prefs.isKey("boxsh")) loadCompatBitmap(prefs, "boxsh", boxShiny, sizeof(boxShiny));
+  else memcpy(boxShiny, dexShinyReg, sizeof(boxShiny));
   loadCompatBitmap(prefs, "shseen", dexShinySeen, sizeof(dexShinySeen));
   ageMinutes = prefs.getUInt("age", 0);
   if (prefs.isKey("dexn")) {
@@ -2305,6 +2372,10 @@ void Pet::factoryReset() {
     SD_MMC.remove(SD_SAVE_TEMP);
     SD_MMC.remove(SD_SAVE_MAIN);
     SD_MMC.remove(SD_SAVE_BACKUP);
+    SD_MMC.remove(SD_BOX_SHINY);
+    clearSaveFolder("/save/captures");
+    clearSaveFolder("/save/sent");
+    clearSaveFolder("/save/trades");
     SD_MMC.rmdir(SD_PROFILE_DIR);
     SD_MMC.rmdir(SD_SAVE_DIR);
   }
@@ -2362,6 +2433,7 @@ bool Pet::saveSdBackup() {
   data.crc=sdSaveChecksum(data);
 
   SD_MMC.mkdir(SD_SAVE_DIR);
+  writeBoxShiny(boxShiny);
   SD_MMC.remove(SD_SAVE_TEMP);
   File file=SD_MMC.open(SD_SAVE_TEMP,FILE_WRITE);
   if (!file) return false;
@@ -2434,6 +2506,7 @@ void Pet::syncSdSave() {
   memcpy(dexReg,data.dexReg,sizeof(dexReg));
   memcpy(dexShinyReg,data.dexShinyReg,sizeof(dexShinyReg));
   memcpy(dexCaught,data.dexCaught,sizeof(dexCaught));
+  if (!readBoxShiny(boxShiny)) memcpy(boxShiny,dexShinyReg,sizeof(boxShiny));
   streak=data.streak; bestStreak=data.bestStreak; lastCareDay=data.lastCareDay;
   bond=data.bond; memcpy(nick,data.nick,sizeof(nick)); nick[sizeof(nick)-1]=0;
   medals=data.medals; totalMedals=data.totalMedals; lastMilestone=data.lastMilestone;

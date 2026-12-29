@@ -4819,7 +4819,7 @@ uint16_t boxBuildList(int16_t *out) {
 #else
   for (int16_t dex = 1; dex <= DEX_COUNT; dex++)
     if (pet.isCaught(dex) && !pet.legacyCaptureWasSent(dex) &&
-        pet.isShinyRegistered(dex)==(boxFavoriteView==3)) out[n++] = dex;
+        pet.boxSlotShiny(dex)==(boxFavoriteView==3)) out[n++] = dex;
 #endif
   for (uint16_t i = 1; i < n; i++) {
     int16_t v = out[i];
@@ -4867,10 +4867,9 @@ static bool boxExtra(const BoxEntry &entry,uint16_t index) {
   if(entry.sent || entry.shiny!=(boxFavoriteView==3)) return false;
   if(entry.hasProfile || entry.additional) return true;
   if(!pet.isCaught(entry.dex)) return false;
-  if(pet.legacyCaptureWasSent(entry.dex)) return true;
-  if(entry.shiny!=pet.isShinyRegistered(entry.dex)) return true;
+  if(entry.shiny!=pet.boxSlotShiny(entry.dex)) return true;
   for(uint16_t i=0;i<index;i++)
-    if(!boxCaptures[i].additional && boxCaptures[i].dex==entry.dex && boxCaptures[i].shiny==entry.shiny) return true;
+    if(!boxCaptures[i].additional && !boxCaptures[i].hasProfile && boxCaptures[i].dex==entry.dex && boxCaptures[i].shiny==entry.shiny) return true;
   return false; // first matching capture is already represented by the legacy tile
 }
 static uint16_t boxEntryCount() {
@@ -4888,12 +4887,12 @@ static BoxEntry boxDisplayedEntryAt(uint16_t index) {
   if(boxFavoriteView==1 || boxFavoriteView==2) {
     int16_t dex=index<8?pet.boxFavoriteAt(boxFavoriteView-1,index):0;
     if(pet.legacyCaptureWasSent(dex)) return {};
-    return {dex,dex>0&&pet.isShinyRegistered(dex),0};
+    return {dex,pet.boxSlotShiny(dex),0};
   }
   refreshBoxCaptures();
   int16_t list[DEX_COUNT];
   uint16_t n=boxBuildList(list);
-  if(index<n) return {list[index],pet.isShinyRegistered(list[index]),0};
+  if(index<n) return {list[index],pet.boxSlotShiny(list[index]),0};
   index-=n;
   for(uint16_t i=0;i<boxCaptureCount;i++)
     if(boxExtra(boxCaptures[i],i) && index--==0) return boxCaptures[i];

@@ -158,6 +158,7 @@ public:
     return isShinyRegistered(dex) ||
       (dex >= 1 && dex <= DEX_COUNT && (dexShinySeen[(dex-1)>>3] & (1U<<((dex-1)&7))));
   }
+  uint8_t boxShiny[49] = { 0 };     // la case de base de la Boite est-elle shiny ?
   uint8_t dexCaught[49] = { 0 };    // pokedex de salvajes capturados
   // racha de cuidado diario (del jugador: persiste entre crianzas)
   uint16_t streak = 0, bestStreak = 0;
@@ -341,7 +342,7 @@ public:
         newMedal = 0;
         nick[0] = 0;
         registerSpecies(dex);
-        dexCaught[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
+        fillBoxSlot(dex, shiny);
         starterPick = false;
         save();
         return;
@@ -357,6 +358,17 @@ public:
   }
   bool isRegistered(int16_t dex) const {
     return dex >= 1 && dex <= DEX_COUNT && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
+  }
+  // Pokemon range dans la case de base de son espece. Les suivants ont leur
+  // propre identifiant sur la microSD.
+  void fillBoxSlot(int16_t dex, bool isShiny) {
+    const uint8_t bit = 1 << ((dex - 1) & 7);
+    dexCaught[(dex - 1) >> 3] |= bit;
+    if (isShiny) boxShiny[(dex - 1) >> 3] |= bit;
+    else boxShiny[(dex - 1) >> 3] &= ~bit;
+  }
+  bool boxSlotShiny(int16_t dex) const {
+    return dex >= 1 && dex <= DEX_COUNT && (boxShiny[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   bool isCaught(int16_t dex) const {
 #if POKETAMA_UNLOCK_ALL_386
