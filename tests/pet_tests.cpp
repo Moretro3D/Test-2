@@ -1017,6 +1017,27 @@ static void testOfflineTimeOnlyHeals() {
   EXPECT_TRUE(pet.fullness >= 15 && pet.hygiene >= 15);
 }
 
+static void testBoxRestoresEnergy() {
+  Pet pet = hatchedPet(25);
+  pet.registerCaught(4);
+  pet.lastSeenEpoch = 86400UL * 20000;
+  pet.energy = 10; pet.fullness = 40;
+  EXPECT_TRUE(pet.switchToCaught(4));
+  pet.lastSeenEpoch += 5 * 60;
+  EXPECT_TRUE(pet.switchToCaught(25));
+  EXPECT_EQ(pet.energy, 13);
+  EXPECT_EQ(pet.interactPet(false), PET_INTERACT_NONE);   // changer ne donne pas de caresse en plus
+  EXPECT_TRUE(pet.switchToCaught(4));
+  pet.lastSeenEpoch += 60 * 60;
+  EXPECT_TRUE(pet.switchToCaught(25));
+  EXPECT_EQ(pet.energy, 58);
+  EXPECT_EQ(pet.fullness, 40);                             // les autres jauges ne bougent pas
+  EXPECT_TRUE(pet.switchToCaught(4));
+  pet.lastSeenEpoch += 30UL * 86400;
+  EXPECT_TRUE(pet.switchToCaught(25));
+  EXPECT_EQ(pet.energy, 100);
+}
+
 static void testBoxedPokemonRests() {
   Pet pet = hatchedPet(4);
   pet.dexCaught[(25 - 1) >> 3] |= 1 << ((25 - 1) & 7);
@@ -1193,6 +1214,7 @@ int main() {
   testBattlesTireAndPoison();
   testOfflineTimeOnlyHeals();
   testBoxedPokemonRests();
+  testBoxRestoresEnergy();
   testExplorerLeavesHomeUntilBack();
   testRecallBringsBackWithoutLoot();
   testBerriesGiveOneTimedBonus();

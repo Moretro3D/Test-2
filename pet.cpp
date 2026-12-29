@@ -351,19 +351,27 @@ void Pet::unpackHealth(uint8_t packed) {
 }
 
 // Un Pokemon range dans la Boite se repose : l'heure du rangement prend la
-// place de la derniere caresse, inutile tant qu'il n'est pas sorti.
+// place de la derniere caresse, inutile tant qu'il n'est pas sorti. Le bit 7
+// est toujours pose, meme en pleine forme : il signale que l'heure est notee.
 void Pet::packBoxHealth(StoredPetProfile &p) const {
-  p.careMistakes = packHealth();
-  if (p.careMistakes) p.lastPetInteractMinute = lastSeenEpoch / 60;
+  p.careMistakes = packHealth() | 0x80;
+  p.lastPetInteractMinute = lastSeenEpoch / 60;
 }
 
 void Pet::unpackBoxHealth(const StoredPetProfile &p) {
   unpackHealth(p.careMistakes);
-  lastPetInteractMinute = p.lastPetInteractMinute;
-  if (!(p.careMistakes & 0x80)) return;
+  if (!(p.careMistakes & 0x80)) {      // ancien profil, sans heure : il a eu le temps de se reposer
+    lastPetInteractMinute = p.lastPetInteractMinute;
+    energy = max(energy, (uint8_t)80);
+    return;
+  }
   const uint32_t now = lastSeenEpoch / 60, since = p.lastPetInteractMinute;
-  lastPetInteractMinute = 0;
-  if (since && now > since) rest(now - since);
+  const uint32_t away = since && now > since ? now - since : 0;
+  lastPetInteractMinute = away < 10 ? max(ageMinutes, (uint32_t)1) : 0;   // pas de caresse en plus en changeant de Pokemon
+  if (!away) return;
+  rest(away);
+  // Meme rythme que le sommeil : +3 toutes les 4 minutes, plein en un peu plus de deux heures.
+  energy = min<uint32_t>(100, energy + min<uint32_t>(away, 240) * 3 / 4);
 }
 
 void Pet::setAilment(Ailment a) {

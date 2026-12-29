@@ -30,13 +30,6 @@ struct RegionArt {
 };
 static RegionArt regionBack, tripCoast, tripBoat, tripPass[2];
 
-static uint16_t artTone(uint16_t c, bool night, bool lights = true) {
-  if (!night) return c;
-  const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
-  // Flammes, lanternes et lave restent allumees.
-  if (lights && r > 25 && b < 13 && r * 2 - g > 6) return lerp565(c, C565(0x18,0x18,0x48), 2, 18);
-  return lerp565(c, C565(0x0a,0x12,0x40), lights ? 10 : 12, 18);
-}
 // Une image plein ecran ; de nuit, seule la palette change.
 static bool drawFullArt(uint8_t index, bool night) {
   if (!regionBack.load(index) || regionBack.w != LCD_WIDTH || regionBack.h != LCD_HEIGHT) return false;

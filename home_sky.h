@@ -61,9 +61,24 @@ static void drawSkyClouds(uint32_t now, uint16_t white, uint16_t shade, bool man
 static constexpr int HOME_W = 466, HOME_H = 312, HOME_ISLES = 76;
 static uint8_t *homeView = nullptr;
 static uint16_t homePal[256];                    // en RAM interne
-static bool loadHomeScene(uint8_t biome, uint8_t phase) {
+// Couleur de nuit d'une image de region.
+static uint16_t artTone(uint16_t c, bool night, bool lights = true) {
+  if (!night) return c;
+  const int r = c >> 11, g = c >> 5 & 63, b = c & 31;
+  // Flammes, lanternes et lave restent allumees.
+  if (lights && r > 25 && b < 13 && r * 2 - g > 6) return lerp565(c, C565(0x18,0x18,0x48), 2, 18);
+  return lerp565(c, C565(0x0a,0x12,0x40), lights ? 10 : 12, 18);
+}
+// Decor propre a la region (14-27), ou 0 : les originaux servent a Kanto, et le
+// volcan a Hoenn. Ces images n'existent que de jour : la nuit est une palette.
+static uint8_t regionHome(uint8_t biome) {
+  if (pet.region == 0) return biome == 3 ? 14 : 0;
+  if (pet.region == 1) return 15 + biome;
+  return biome == 3 ? 0 : 22 + biome - (biome > 3);
+}
+static bool loadHomeScene(uint8_t biome, uint8_t phase, uint8_t own) {
   static int16_t loaded = -1; static uint8_t tinted = 255; static uint32_t failedAt = 0;
-  const uint8_t index = biome + (phase == 3 ? 7 : 0);
+  const uint8_t index = own ? own : biome + (phase == 3 ? 7 : 0);
   if (loaded == index && tinted == phase) return true;
   if (loaded != index && failedAt && millis() - failedAt < 3000UL) return false;
   const SceneArt art = sceneArt(SceneHome, index);
@@ -72,14 +87,17 @@ static bool loadHomeScene(uint8_t biome, uint8_t phase) {
     if (!homeView) homeView = (uint8_t *)ps_malloc(HOME_W * (HOME_H + HOME_ISLES));
     if (!homeView) return false;
     loaded = -1;
-    if (!MiniInflate::inflate(art.data, art.size, homeView, HOME_W * (HOME_H + (biome == 6 ? HOME_ISLES : 0)))) { failedAt = millis() | 1; return false; }
+    if (!MiniInflate::inflate(art.data, art.size, homeView, HOME_W * (HOME_H + (!own && biome == 6 ? HOME_ISLES : 0)))) { failedAt = millis() | 1; return false; }
     failedAt = 0; loaded = index;
   }
   // Lumiere chaude au lever et au coucher ; la lave garde son eclat.
+  // Chalets : fenetres allumees la nuit ; ailleurs home_effects.h s'en charge.
+  const bool lights = own == 20;
   for (int i = 0; i < 256; i++) {
     const uint16_t c = art.pal[i];
+    if (own && phase == 3) { homePal[i] = artTone(c, true, lights); continue; }
     int r = (c >> 11) << 3, g = (c >> 5 & 63) << 2, b = (c & 31) << 3;
-    if ((phase == 0 || phase == 2) && !(biome == 3 && r > 200 && b < 90)) { r = min(255, r * 98 / 100 + 9); g = g * 79 / 100; b = min(255, b * 76 / 100 + 10); }
+    if ((phase == 0 || phase == 2) && !(!own && biome == 3 && r > 200 && b < 90)) { r = min(255, r * 98 / 100 + 9); g = g * 79 / 100; b = min(255, b * 76 / 100 + 10); }
     homePal[i] = C565(r, g, b);
   }
   tinted = phase;
@@ -125,9 +143,22 @@ static void drawLakeGlints(uint32_t now, uint8_t phase) {
     gfx->fillRect((x - half) * 2, G[i][1] * 2, half * 4, 2, c);
   }
 }
+#include "home_effects.h"
 // Renvoie false si la microSD n'a pas encore ces decors : l'ancien sol sert alors.
 static bool drawHomeScenery(uint8_t biome, uint8_t phase, uint32_t now) {
-  if (biome > 6 || !loadHomeScene(biome, phase)) return false;
+  if (biome > 6) return false;
+  // Decor de la region absent de la microSD : l'original, nouvel essai dans 30 s.
+  static uint32_t missingAt = 0;
+  uint8_t own = missingAt && now - missingAt < 30000UL ? 0 : regionHome(biome);
+  if (own) {
+    if (loadHomeScene(biome, phase, own)) {
+      missingAt = 0;
+      backEffects(own, phase, now); blitHome(0, HOME_H, 0, HOME_W, 0); frontEffects(own, phase, now);
+      return true;
+    }
+    missingAt = now | 1;
+  }
+  if (!loadHomeScene(biome, phase, 0)) return false;
   if (biome == 3) drawVolcanoSmoke(now, phase);
   if (biome == 6) {
     // Trois iles, chacune a son rythme.

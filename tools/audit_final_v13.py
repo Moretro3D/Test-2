@@ -402,7 +402,7 @@ ok("int sunX=94+(278*daylight)/(14*60);" in sun_code and
    all((x-233)**2+(y-233)**2 < (233-34)**2 for x,y in sun_points),
    "soleil de gauche a droite et toujours dans l'ecran rond")
 ok("drawScene(pet.isEgg() ? 0 : homeHabitatFor(pet.speciesId)" in ino and "if (is(TYPE_ICE)) return 5;" in ino and
-   (ROOT/"assets/home_scenes.bin").exists() and '{"home",14}' in (ROOT/"sdmon.cpp").read_text(encoding="utf-8"),
+   (ROOT/"assets/home_scenes.bin").exists() and '{"home",28}' in (ROOT/"sdmon.cpp").read_text(encoding="utf-8"),
    "habitat lié au Pokémon actif")
 ok("drawCollectionFrame(CX, PET_GROUND - 96" not in ino, "aucun anneau/flèche latérale sur accueil")
 

@@ -63,8 +63,8 @@ def regions():
 
 
 def homes():
-    """Decors de l'accueil, deja compresses par generate_home_scenes.py."""
-    blob, at, found = (ROOT / "assets/home_scenes.bin").read_bytes(), 0, {}
+    """Decors de l'accueil, deja compresses : 14 d'origine, puis 14 de region."""
+    blob, at, found = b"".join((ROOT / f"assets/home_{n}.bin").read_bytes() for n in ("scenes", "regions")), 0, {}
     while at < len(blob):
         size, = struct.unpack_from("<I", blob, at)
         colors, count = struct.unpack_from("<HI", blob, at + 8)

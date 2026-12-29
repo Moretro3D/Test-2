@@ -12,7 +12,7 @@ for region in ("kanto", "johto", "hoenn"):
             expected.add(f"backgrounds/arena_{region}_{kind}{i}.art")
 
 scenes = {f"backgrounds/{name}.art": pack_scene_art.encode(*art) for name, art in pack_scene_art.scenes().items()}
-assert len(scenes) == 117
+assert len(scenes) == 131
 assert (root / "radar_forest.h").read_text(encoding="utf-8") == pack_scene_art.forest_header(), "radar_forest.h perime"
 with (root / "web/sprites.pak").open("rb") as pack:
     assert pack.read(4) == b"TPAK"
