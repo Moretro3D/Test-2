@@ -53,7 +53,7 @@ def scenes():
 
 
 def regions():
-    """Regions, deja compressees par generate_region_art.py : 38 images."""
+    """Regions, deja compressees par generate_region_art.py : 45 images."""
     blob, at, found = (ROOT / "assets/region_art.bin").read_bytes(), 0, {}
     while at < len(blob):
         size, = struct.unpack_from("<I", blob, at)

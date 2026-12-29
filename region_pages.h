@@ -2,7 +2,7 @@
 // Trois regions, sept lieux chacune : carte, port, traversee en bateau et
 // decors de combat. Images 466x466 sur la microSD (tools/generate_region_art.py).
 
-enum : uint8_t { ART_MAP = 0, ART_PORT = 3, ART_COAST = 6, ART_BOAT = 9, ART_MANOR, ART_ICE, ART_ROCKS, ART_TOWER, ART_LAND, ART_MINI = 35 };
+enum : uint8_t { ART_MAP = 0, ART_PORT = 3, ART_COAST = 6, ART_BOAT = 9, ART_MANOR, ART_ICE, ART_ROCKS, ART_TOWER, ART_LAND, ART_MINI = 35, ART_SKY = 38, ART_SEA = 43 };
 static constexpr uint32_t TRIP_MS[3] = { 6500, 6500, 7500 };
 static constexpr uint8_t PORT_ZONE = 7;
 static const char *const REGION_NAME[3] = { "KANTO", "JOHTO", "HOENN" };
@@ -28,7 +28,7 @@ struct RegionArt {
   }
   void unload() { if (px) free(px); px = nullptr; index = -1; }
 };
-static RegionArt regionBack, tripCoast, tripBoat, tripPass[2];
+static RegionArt regionBack, tripCoast, tripBoat, tripPass[2], tripSky[2], tripSea[2];
 
 // Une image plein ecran ; de nuit, seule la palette change.
 static bool drawFullArt(uint8_t index, bool night) {
@@ -203,7 +203,7 @@ static void drawPort() {
   }
   regionBackKey();
 }
-static void freeTripArt() { tripCoast.unload(); tripBoat.unload(); tripPass[0].unload(); tripPass[1].unload(); }
+static void freeTripArt() { tripCoast.unload(); tripBoat.unload(); tripPass[0].unload(); tripPass[1].unload(); for (uint8_t i = 0; i < 2; i++) { tripSky[i].unload(); tripSea[i].unload(); } }
 
 // ---- traversee ----
 struct TripLook { uint16_t sky[4], sea[4], foam, cloud, shade; };
@@ -217,12 +217,107 @@ static uint16_t blend(uint16_t a, uint16_t b, float t) { return lerp565(a, b, (i
 static uint32_t tripHash(uint32_t n) { n *= 2654435761u; n ^= n >> 15; n *= 0x2C1B3C6Du; return n ^ n >> 13; }
 static float slip(float x, float span) { x = fmodf(x, span); return x < 0 ? x + span : x; }
 
+// Fondu rapide, sans division : les trois couleurs en un seul calcul. f : 0-32.
+static inline uint32_t spread565(uint16_t c) { return (c | (uint32_t)c << 16) & 0x07E0F81Fu; }
+static inline uint16_t fuse565(uint32_t a, uint32_t b, uint32_t f, uint32_t bias = 0x02008010u) { const uint32_t m = ((a * (32 - f) + b * f + bias) >> 5) & 0x07E0F81Fu; return m | m >> 16; }
+#pragma GCC push_options
+#pragma GCC optimize("O2")
+// Melange un point deja dessine avec une couleur, force 0-16.
+static inline void tripMix(int x, int y, int w, int h, uint16_t c, int force) {
+  const int x1 = min(x + w, (int)LCD_WIDTH), y1 = min(y + h, (int)LCD_HEIGHT);
+  if (force <= 0) return;
+  const uint32_t ink = spread565(c), f = min(force, 16) * 2;
+  for (y = max(y, 0); y < y1; y++) { uint16_t *p = gfx->getFramebuffer() + y * LCD_WIDTH; for (int q = max(x, 0); q < x1; q++) p[q] = fuse565(spread565(p[q]), ink, f, (q ^ y) & 1 ? 0x03E0F81Fu : 0);   /* arrondi alterne : aucune teinte ne derive */ }
+}
+// Bouffee douce : opaque au centre, fondue au bord.
+static void tripPuff(int cx, int cy, int r, uint16_t c, int force) {
+  if (force <= 0 || r < 2) return;
+  for (int y = -r; y <= r; y++) { const int wide = (int)sqrtf(r * r - y * y); tripMix(cx - wide, cy + y, wide * 2, 1, c, (force + 1) / 2); if (abs(y) * 3 < r * 2) { const int in = (int)sqrtf(r * r * 4 / 9 - y * y); tripMix(cx - in, cy + y, in * 2, 1, c, (force + 1) / 2); } }
+}
+static constexpr int TRIP_SEA = 224, TRIP_SKY_W = 512;
+// Images de la traversee. Vers Hoenn : l'orage, puis l'eclaircie.
+static void loadTripViews(uint8_t to, bool night) {
+  tripSky[0].load(ART_SKY + (to == 2 ? 2 : night ? 4 : to == 1 ? 0 : 1)); tripSea[0].load(ART_SEA + (to == 2 ? 1 : 0));
+  if (to == 2) { tripSky[1].load(ART_SKY + (night ? 4 : 3)); tripSea[1].load(ART_SEA); }
+}
+// Eclairs : 0 rien, 1 plein eclat. Deux battements, puis le ciel s'eteint.
+static float tripFlash(float t, uint32_t &seed) {
+  static constexpr float GAP = 1.15f;
+  seed = tripHash((uint32_t)(t / GAP) + 40); const float at = fmodf(t, GAP) - .12f - (seed >> 24) / 700.0f;
+  if ((seed & 3) == 3 || at < 0 || at > .46f) return 0;
+  return at < .07f ? 1 : at < .12f ? .35f : at < .2f ? .9f : .9f * (1 - (at - .2f) / .26f);
+}
+static void tripBolt(int x, int y, int foot, uint32_t seed, int width, float power) {
+  float lean = ((int)(seed >> 6 & 31) - 15) / 22.0f, px = x;
+  for (uint32_t n = 0; y < foot; n++) {
+    const uint32_t h = tripHash(seed + n * 7); const int step = 7 + h % 9, jump = (int)(h >> 8 & 31) - 15;
+    const float nx = px + lean * step + jump * .55f;
+    for (int k = 0; k < step && y < foot; k++, y++) {
+      const int q = (int)(px + (nx - px) * k / step);
+      tripMix(q - width * 4, y, width * 8, 1, C565(0x88,0xa0,0xff), (int)(2.6f * power)); tripMix(q - width * 2, y, width * 4, 1, C565(0xb8,0xc8,0xff), (int)(6 * power));
+      tripMix(q - width / 2, y, max(1, width), 1, UI_WHITE, (int)(16 * power));
+    }
+    px = nx;
+    if (width > 1 && (h >> 16 & 7) < 2) tripBolt((int)px, y, min(foot, y + 26 + (int)(h >> 20 & 31)), h, 1, power * .75f);   // branche
+  }
+}
+// Ciel et mer, a partir des images de la microSD et de l'heure du jeu.
+static void drawTripViews(const TripLook &v, uint8_t to, float k, float t, float storm, bool night, float flash) {
+  static uint16_t tone[2][256], sea[8][256];
+  uint16_t *fb = gfx->getFramebuffer();
+  const int mix = to == 2 ? (int)((1 - storm) * 32.99f) : 0, slide = (int)(k * (TRIP_SKY_W - LCD_WIDTH));
+  const uint16_t cold = C565(0xc0,0xcc,0xff);
+  if (!tripSky[0].px) for (int y = 0; y < TRIP_SEA + 8; y += 8) { const float q = y * 3.0f / TRIP_SEA; const int i = min(2, (int)q); gfx->fillRect(0, y, LCD_WIDTH, 8, blend(v.sky[i], v.sky[i + 1], q - i)); }
+  else {
+    for (uint8_t s = 0; s < 2; s++) if (tripSky[s].px) for (int i = 0; i < 256; i++) {
+      uint16_t c = tripSky[s].pal[i]; if (night && to == 2 && !s) c = lerp565(c, C565(0x08,0x0c,0x28), 6, 16);
+      tone[s][i] = flash > 0 && !s ? lerp565(c, cold, (int)(flash * 7), 16) : c;
+    }
+    for (int y = 0; y < TRIP_SEA + 6; y++) {
+      const uint8_t *a = tripSky[0].px + y * TRIP_SKY_W + slide, *b = mix && tripSky[1].px ? tripSky[1].px + y * TRIP_SKY_W + slide : nullptr;
+      uint16_t *out = fb + y * LCD_WIDTH;
+      if (!b) for (int x = 0; x < LCD_WIDTH; x++) out[x] = tone[0][a[x]];
+      else if (mix >= 32) for (int x = 0; x < LCD_WIDTH; x++) out[x] = tone[1][b[x]];
+      else for (int x = 0; x < LCD_WIDTH; x++) out[x] = fuse565(spread565(tone[0][a[x]]), spread565(tone[1][b[x]]), mix);
+    }
+  }
+  const RegionArt &wave = tripSea[to == 2 && mix >= 16 && tripSea[1].px ? 1 : 0];
+  if (!wave.px) { for (int y = TRIP_SEA; y < LCD_HEIGHT; y += 6) { const float q = (y - TRIP_SEA) * 3.0f / (LCD_HEIGHT - TRIP_SEA); const int i = min(2, (int)q); gfx->fillRect(0, y, LCD_WIDTH, 6, blend(v.sea[i], v.sea[i + 1], q - i)); } return; }
+  // La houle du dessin prend les couleurs du voyage ; au loin elle se perd dans le ciel.
+  const uint16_t RAMP[5] = { v.sea[3], v.sea[2], v.sea[1], v.sea[0], v.foam };
+  const uint16_t far = blend(v.sky[3], v.sea[0], .45f);
+  for (int i = 0; i < 256; i++) {
+    const uint16_t c = wave.pal[i]; const int light = min(255, ((c >> 11) * 5 + (c >> 5 & 63) * 5 + (c & 31) * 3) * 255 / 500 * (storm > .5f ? 5 : 4) / 4), at = light * 4 / 256;
+    uint16_t made = lerp565(RAMP[at], RAMP[at + 1], light * 4 - at * 256, 256);
+    if (!night) made = lerp565(made, c, to == 1 ? 3 : 7, 16);
+    if (flash > 0) made = lerp565(made, cold, (int)(flash * 4), 16);
+    for (uint8_t d = 0; d < 8; d++) sea[d][i] = lerp565(made, far, max(0, 11 - d * 3), 16);
+  }
+  const float swell = 1.6f + storm * 3.2f;
+  for (int y = TRIP_SEA; y < LCD_HEIGHT; y++) {
+    const int r = y - TRIP_SEA; const float depth = r / 242.0f;
+    const int row = max(0, min(249, r + (int)(swell * (.4f + depth * 1.8f) * sinf(t * (2.1f + storm) - r * .045f))));
+    const uint32_t shift = (uint32_t)(int32_t)(t * (16 + 210 * depth * sqrtf(depth)) + 3 * depth * swell * sinf(t * 1.7f + r * .06f) + 5120);
+    const uint8_t *src = wave.px + row * 512; const uint16_t *pal = sea[min(7, r / 9)]; uint16_t *out = fb + y * LCD_WIDTH;
+    for (int x = 0; x < LCD_WIDTH; x++) out[x] = pal[src[(x + shift) & 511]];
+  }
+  // L'astre se reflete : une colonne de paillettes qui s'elargit vers nous.
+  if (storm > .4f) return;
+  const int lamp = (night ? 164 : to == 1 ? 256 : to == 0 ? 381 : 118) - slide; const float shine = 1 - storm * 2.5f;
+  const uint16_t gold = night ? C565(0xd8,0xe4,0xff) : to == 1 ? C565(0xff,0xe0,0x90) : C565(0xff,0xfa,0xd8);
+  for (int i = 0; i < 74; i++) {
+    const uint32_t cycle = (uint32_t)(t * 3 + i * .37f), h = tripHash(cycle * 101 + i); const float life = fmodf(t * 3 + i * .37f, 1), q = (i + .5f) / 74;
+    const int y = TRIP_SEA + 3 + (int)(q * q * 226), spread = 10 + (int)(q * 74), w = 5 + (int)(q * 30) + (h >> 20) % 9, x = lamp + (int)(h % (spread * 2)) - spread;
+    const int force = (int)(13 * shine * sinf(life * 3.1416f) * (1 - q * .45f));
+    tripMix(x - w / 2, y, w, 1 + (int)(q * 2.5f), gold, force); tripMix(x - w / 4, y - 1, w / 2, 1, gold, force / 2);
+  }
+}
 // k : 0 au depart, 1 a l'arrivee. t : secondes ecoulees.
 static void drawTrip(uint8_t to, float k, float t) {
-  static constexpr int SEA = 224;
+  static constexpr int SEA = TRIP_SEA;
   const bool night = isNightHour();
   const float storm = to == 2 ? 1 - unit((k - .36f) / .14f) : 0;
-  TripLook v = TRIP_LOOK[to];
+  TripLook v = TRIP_LOOK[night && to == 1 ? 0 : to];   // de nuit, la mer du soir redevient bleue
   if (storm > 0) {
     const TripLook &s = TRIP_LOOK[3];
     for (int i = 0; i < 4; i++) { v.sky[i] = blend(v.sky[i], s.sky[i], storm); v.sea[i] = blend(v.sea[i], s.sea[i], storm); }
@@ -233,41 +328,16 @@ static void drawTrip(uint8_t to, float k, float t) {
     for (int i = 0; i < 4; i++) { v.sky[i] = blend(v.sky[i], navy, .82f - i * .06f); v.sea[i] = blend(v.sea[i], navy, .66f); }
     v.foam = blend(v.foam, navy, .35f); v.cloud = blend(v.cloud, navy, .62f); v.shade = blend(v.shade, navy, .7f);
   }
-  for (int y = 0; y < SEA; y += 8) { const float q = y * 3.0f / SEA; const int i = min(2, (int)q); gfx->fillRect(0, y, LCD_WIDTH, 8, blend(v.sky[i], v.sky[i + 1], q - i)); }
-  if (night) {
-    if (storm < .5f) {
-      for (int i = 0; i < 40; i++) { const uint32_t h = tripHash(i + 700); if ((h >> 24) % 7 != (uint32_t)(t * 2) % 7) gfx->fillRect(h % 466, (h >> 10) % 190, 2, 2, C565(200,210,250)); }
-      gfx->fillCircle(150, 84, 28, C565(250,244,208)); gfx->fillCircle(162, 76, 24, blend(v.sky[0], v.sky[1], .9f));
-    }
-  } else if (to == 1) { const int y = 140 + (int)(k * 52); gfx->fillCircle(160, y, 44, C565(255,226,150)); gfx->fillCircle(160, y, 36, C565(255,240,190)); }
-  else if (to == 0) gfx->fillCircle(346, 74, 26, C565(255,240,150));
-  else if (storm < .5f) gfx->fillCircle(118, 78, 30, C565(255,244,170));
-  if (storm > .6f) { const int beat = (int)(t * 10) % 23; if (beat == 3 || beat == 5) {
-    gfx->fillRect(0, 0, LCD_WIDTH, SEA, C565(190,200,230));
-    for (int i = -2; i <= 2; i++) { gfx->drawLine(300 + i, 20, 276 + i, 88, UI_WHITE); gfx->drawLine(276 + i, 88, 300 + i, 96, UI_WHITE); gfx->drawLine(300 + i, 96, 272 + i, 192, UI_WHITE); }
-  } }
-  for (int i = 0; i < 9; i++) {
-    const uint32_t h = tripHash(i + 11);
-    const float w = (32 + h % 36) * (1 + storm * .5f);
-    const int x = (int)slip((h >> 8) % 660 - t * (11 + (h >> 20) % 20), 680) - 110, y = 36 + (h >> 14) % 130 - (int)(storm * 16);
-    static const float DX[4] = {0,.25f,.53f,.74f}, DY[4] = {0,-.22f,-.05f,.05f}, RR[4] = {.28f,.23f,.25f,.17f};
-    for (int j = 0; j < 4; j++) gfx->fillCircle(x + (int)(DX[j] * w), y + (int)(DY[j] * w), (int)(RR[j] * w), v.cloud);
-    gfx->fillRect(x - (int)(w * .3f), y + (int)(w * .12f), (int)(w * 1.3f), (int)(w * .2f), v.shade);
-  }
-  for (int y = SEA; y < LCD_HEIGHT; y += 6) { const float q = (y - SEA) * 3.0f / (LCD_HEIGHT - SEA); const int i = min(2, (int)q); gfx->fillRect(0, y, LCD_WIDTH, 6, blend(v.sea[i], v.sea[i + 1], q - i)); }
-  if (to == 1) for (int y = SEA + 4; y < 380; y += 10) { const int w = 16 + (y * 7 / 2 % 11) * 2 + (int)(6 * sinf(t * 5 + y)); gfx->fillRect(160 - w, y, w * 2, 4, night ? C565(150,156,190) : C565(255,206,140)); }
-  for (int r = 0; r < 17; r++) {                       // vagues, plus rapides devant
-    const int y = SEA + 8 + r * r * 72 / 100 + r * 32 / 10, w = 12 + r * 22 / 10;
-    const uint16_t c = blend(v.sea[min(3, r / 5)], v.foam, .55f);
-    for (int j = 0; j < 5; j++) gfx->fillRect((int)slip(j * 122 + r * 74 - t * (28 + r * 14), 600) - 68, y + (int)(sinf(t * 2.4f + r + j) * (1.6f + storm * 5)), w, r < 9 ? 3 : 5, c);
-  }
+  uint32_t bolt = 0; const float flash = storm > .55f ? tripFlash(t, bolt) : 0;
+  drawTripViews(v, to, k, t, storm, night, flash);
+  if (flash > .3f) tripBolt(70 + bolt % 330, 46 + (int)(bolt >> 12) % 40, SEA + 2, bolt, 3, flash);
   auto pass = [&](RegionArt &art, uint8_t index, int x, int base, int width, float haze) {
     if (x > -width / 2 && x < LCD_WIDTH + width / 2 && art.load(index)) blitArt(art, x, base, width, v.sky[3], (int)(haze * 256), night, true, t, 0);
   };
   if (to == 0) {
     const int x = 600 - (int)(k * 1280);
     pass(tripPass[0], ART_MANOR, x, SEA + 10, 192, .1f);
-    for (int i = 0; i < 5; i++) gfx->fillCircle(x - 32 + i * 10, SEA - 112 - i * 14, 4 + i * 3, blend(C565(112,116,132), v.sky[1], i / 5.0f));
+    for (int i = 0; i < 6; i++) { const float u = fmodf(t * .22f + i / 6.0f, 1); tripPuff(x - 32 + (int)(u * 58), SEA - 108 - (int)(u * 66), 5 + (int)(u * 13), C565(112,116,132), (int)(11 * (1 - u))); }
     pass(tripPass[1], ART_ICE, 980 - (int)(k * 1520), SEA + 8, 176, .12f);
   } else if (to == 1) pass(tripPass[0], ART_ROCKS, 600 - (int)(k * 1200), SEA + 10, 184, .1f);
   else pass(tripPass[0], ART_TOWER, 600 - (int)((k - .2f) * 1120), SEA + 12, 132, .12f + .3f * storm);
@@ -279,25 +349,33 @@ static void drawTrip(uint8_t to, float k, float t) {
   if (to == 1) for (int s = 0; s < 2; s++) {           // Tourb'Iles
     const int x = 600 + s * 300 - (int)(t * 1120 / 6.5f), y = s ? 372 : 412;
     if (x < -60 || x > 526) continue;
-    for (int i = 0; i < 5; i++) for (int g = 0; g < 230; g += 6) {
-      const float r = 44 - i * 8, ang = (t * 260 + i * 50 + g) * .0174533f;
-      gfx->fillRect(x + (int)(r * cosf(ang)), y + (int)(r * .38f * sinf(ang)), 4, 3, i & 1 ? C565(255,214,190) : C565(40,36,86));
+    for (int dy = -17; dy <= 17; dy++) { const int half = (int)(46 * sqrtf(1 - dy * dy / 306.0f)); tripMix(x - half, y + dy, half * 2, 1, C565(24,22,70), 6 - abs(dy) / 5); tripMix(x - half / 2, y + dy, half, 1, C565(12,10,44), 5 - abs(dy) / 4); }
+    for (int i = 0; i < 4; i++) for (int g = 0; g < 200; g += 4) {   // bras d'ecume qui s'effilent vers le centre
+      const float r = 48 * (1 - g / 260.0f), ang = t * 4.2f + i * 1.5708f + g * .021f;
+      tripMix(x + (int)(r * cosf(ang)), y + (int)(r * .38f * sinf(ang)), 5 - g / 60, 2, C565(255,224,206), 13 - g / 18);
     }
   }
   if (to == 2 && storm < .3f) {                        // une grande ombre sous l'eau
-    const int x = -120 + (int)((k - .45f) * 840); const uint16_t c = blend(v.sea[3], C565(8,40,80), .5f);
-    for (int dy = -15; dy <= 15; dy++) { const int half = (int)(60 * sqrtf(1 - dy * dy / 256.0f)); gfx->fillRect(x - half, 408 + dy, half * 2, 1, c); }
-    for (int i = 0; i < 28; i++) gfx->fillRect(x - 84 + i, 408 - (28 - i) * 16 / 28, 1, (28 - i) * 32 / 28, c);
+    const int x = -120 + (int)((k - .45f) * 840); const uint16_t deep = C565(6,30,66);
+    for (int dy = -15; dy <= 15; dy++) { const int half = (int)(60 * sqrtf(1 - dy * dy / 256.0f)), sway = (int)(2 * sinf(t * 3 + dy * .4f)); tripMix(x - half + sway, 408 + dy, half * 2, 1, deep, 7); tripMix(x - half * 3 / 4 + sway, 408 + dy, half * 3 / 2, 1, deep, 4); }
+    const float tail = sinf(t * 5) * 7;
+    for (int i = 0; i < 30; i++) { const int hh = 2 + (30 - i) * 26 / 30; tripMix(x - 86 + i, 408 - hh / 2 + (int)(tail * (30 - i) / 30), 1, hh, deep, 9); }
   }
   // Le bateau : houle, roulis, fumee et ecume.
   const float amp = 3.2f + 7.2f * storm;
   const int bx = 104 + (int)(12 * sinf(t * .9f) - 92 * (1 - unit(k / .12f))), by = 224 + (int)(amp * sinf(t * 2.6f));
   const int bh = tripBoat.load(ART_BOAT) ? tripBoat.h * 252 / tripBoat.w : 100, line = by + bh - 7;
   blitArt(tripBoat, bx + 126, by + bh, 252, 0, 0, night, false, t, tanf(-(1.4f + 4 * storm) * .0174533f * sinf(t * 2.6f + 1)));
-  for (int i = 0; i < 5; i++) { const float u = fmodf(t * .9f + i / 5.0f, 1); gfx->fillCircle(bx + 108 - (int)(u * 88), by + 14 - (int)(u * 48), 4 + (int)(u * 12), blend(C565(250,250,250), v.sky[1], .25f + u * .5f)); }
-  for (int i = 0; i < 32; i++) { const int h = 5 + (int)(3 * sinf(t * 9 + i * 1.3f)); gfx->fillRect(bx - 52 + i * 94 / 10, line + 3 - h / 2 + (i < 6 ? 2 : 0), 10, 2 + h / 2, blend(UI_WHITE, v.foam, .3f)); }
-  gfx->fillRect(bx + 12, line + 8, 228, 4, blend(v.sea[2], C565(10,16,40), .35f));
-  for (int i = 0; i < 6; i++) { const float u = fmodf(t * 2 + i / 6.0f, 1); gfx->fillRect(bx + 240 + (int)(u * 20), line - 4 - (int)(sinf(u * 3.1f) * 18), 5, 5, UI_WHITE); }
+  for (int i = 0; i < 14; i++) {                       // fumee : beaucoup de petites bouffees qui se fondent
+    const uint32_t h = tripHash(i + 820); const float u = fmodf(t * .55f + i / 14.0f, 1);
+    tripPuff(bx + 108 - (int)(u * 104) + (int)(4 * sinf(t * 1.6f + i * 2)), by + 14 - (int)(sqrtf(u) * 44) + (int)(h % 7) - 3, 4 + (int)(u * 13) + (int)(h >> 9) % 3, night ? C565(120,132,176) : lerp565(C565(250,250,250), v.sky[2], (int)(u * 5), 16), (int)(8 * (1 - u) * (1 - u) + 1.5f));
+  }
+  // Ecume le long de la coque, sillage qui s'ouvre derriere et gerbe a l'etrave.
+  const uint16_t froth = night ? C565(170,190,226) : UI_WHITE;
+  tripMix(bx + 6, line + 5, 238, 9, C565(10,16,40), 6); tripMix(bx + 22, line + 14, 206, 5, C565(10,16,40), 3);
+  for (int i = 0; i < 120; i++) { const float w = sinf(t * 7 + i * .55f) + sinf(t * 4.3f - i * .23f); const int h = 3 + (int)(1.6f * w + 1.6f); tripMix(bx + 2 + i * 2, line + 2 - h / 2, 2, h + 1, froth, 14); tripMix(bx + 2 + i * 2, line + 3 + h / 2, 2, 2, froth, 6); }
+  for (int i = 0; i < 40; i++) { const uint32_t h = tripHash(i + 500); const float u = fmodf(t * (.55f + (h >> 24) / 700.0f) + i / 40.0f, 1); tripMix(bx + 4 - (int)(u * 120) - (int)(h % 16), line + 2 + (int)((h >> 8) % 7) + (int)(u * ((h >> 12) % 26)), 5 + (int)(u * 14), 2, froth, (int)(12 * (1 - u))); }
+  for (int i = 0; i < 26; i++) { const uint32_t h = tripHash(i + 600); const float u = fmodf(t * 1.7f + i / 26.0f, 1); const int x = bx + 236 + (int)(u * (10 + h % 20)), y = line - (int)(sinf(u * 3.1f) * (8 + (h >> 8) % 16)) + (int)(u * 4), s = 2 + (h >> 14) % 3; tripMix(x, y, s, s, froth, (int)(15 * (1 - u * .7f))); }
   if (to == 0) for (int i = 0; i < 3; i++) {           // mouettes
     const int x = (int)slip(t * 34 + i * 140, 580) - 40, y = 88 + i * 26 + (int)(8 * sinf(t * 2 + i)), w = (int)(6 * sinf(t * 8 + i));
     for (int q = 0; q < 3; q++) { gfx->drawLine(x - 14, y - w + q, x, y + q, UI_WHITE); gfx->drawLine(x, y + q, x + 14, y - w + q, UI_WHITE); }
@@ -306,17 +384,22 @@ static void drawTrip(uint8_t to, float k, float t) {
     const uint32_t h = tripHash(i + 90); const float s = .7f + (h >> 20) % 90 / 100.0f;
     static const uint16_t LEAF[3] = { C565(236,110,48), C565(250,176,66), C565(204,58,60) };
     const int x = (int)slip(h % 520 - t * 92 * s, 524) - 28, y = (int)slip((h >> 9) % 466 + t * 34 * s + 12 * sinf(t * 3 + i), 466);
-    gfx->fillRect(x, y, 8, 4, LEAF[i % 3]); gfx->fillRect(x + 2, y - 2, 4, 8, LEAF[i % 3]);
+    static const uint8_t SHAPE[3][7] = { {0x08,0x1c,0x7f,0x3e,0x1c,0x36,0x08}, {0x18,0x3c,0x3e,0x7f,0x1e,0x0c,0x08}, {0x00,0x10,0x38,0x7e,0x3c,0x08,0x00} };
+    const uint8_t *leaf = SHAPE[(int)(t * 5 + i) % 3]; const uint16_t c = night ? lerp565(LEAF[i % 3], C565(0x10,0x14,0x40), 7, 16) : LEAF[i % 3];
+    for (int py = 0; py < 7; py++) for (int px = 0; px < 7; px++) if (leaf[py] >> px & 1) tripMix(x + px, y + py, 1, 1, px == py ? lerp565(c, UI_WHITE, 5, 16) : c, 15);
   }
-  for (int i = 0, n = (int)(90 * storm); i < n; i++) { // pluie
-    const uint32_t h = tripHash(i + 300); const int x = (int)slip(h % 600 - t * 180, 600) - 40, y = (int)slip((h >> 10) % 466 + t * 660, 466);
-    gfx->drawLine(x, y, x - 6, y + 16, C565(170,190,220)); gfx->drawLine(x + 1, y, x - 5, y + 16, C565(170,190,220));
+  for (int i = 0, n = (int)(130 * storm); i < n; i++) { // pluie : fine au loin, longue devant, et ses impacts sur l'eau
+    const uint32_t h = tripHash(i + 300); const int near = 1 + i % 3, x = (int)slip(h % 620 - t * (110 + near * 45), 620) - 40, y = (int)slip((h >> 10) % 486 + t * (430 + near * 130), 486) - 20;
+    for (int q = 0; q < near * 7; q++) tripMix(x - q / 3, y + q, 1, 1, C565(200,214,240), 2 + near * 2 + q / 4);
+    if (i % 3 == 0) { const float u = fmodf(t * 2.6f + i * .13f, 1); const uint32_t s = tripHash((uint32_t)(t * 2.6f + i * .13f) * 71 + i); const int w = 2 + (int)(u * 9); tripMix(s % 466 - w, SEA + 20 + (s >> 9) % 210, w * 2, 1, C565(200,214,240), (int)(8 * (1 - u))); }
   }
   if (k < .3f) {
     char s[32]; snprintf(s, sizeof(s), tr6("RUMBO A %s","SAILING TO %s","CAP SUR %s","KURS AUF %s","ROTTA PER %s","RUMO A %s"), REGION_NAME[to]);
     regionBanner(s, C565(0x2c,0x34,0x54), 46, 2);
   }
 }
+
+#pragma GCC pop_options
 
 static void endTrip() {
   freeTripArt();
@@ -380,7 +463,7 @@ void biomeTap(int16_t x, int16_t y) {
       sfxPlay(SFX_EXPEDITION_START);
       // Tout est lu avant le depart : aucune saccade en pleine mer.
       static const uint8_t SEEN[3] = { ART_MANOR, ART_ROCKS, ART_TOWER };
-      tripBoat.load(ART_BOAT); tripPass[0].load(SEEN[tripTo]); if (tripTo == 0) tripPass[1].load(ART_ICE); tripCoast.load(ART_COAST + tripTo);
+      tripBoat.load(ART_BOAT); loadTripViews(tripTo, isNightHour()); tripPass[0].load(SEEN[tripTo]); if (tripTo == 0) tripPass[1].load(ART_ICE); tripCoast.load(ART_COAST + tripTo);
       tripStart = millis(); return;
     }
     return;

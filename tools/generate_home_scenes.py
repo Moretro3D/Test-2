@@ -112,6 +112,9 @@ def sky(b, a):
         if b == 4:
             s &= ~((g > c) & (y > 40))
         s |= ~components(~s, 400)
+    if b in (1, 3, 4):                             # un trou ferme n'est jamais du ciel
+        label, _ = ndimage.label(s)
+        s = label == label[0, S // 2]
     return s
 
 
@@ -209,6 +212,15 @@ def scene(b, night):
     first = max(0, -TOP[b])
     src = slice(first + TOP[b], H + TOP[b])
     out[first:H], solid[first:H] = img[src], ~hole[src]
+    if b == 3:                                      # le cratere etait coupe tout droit : levre creusee, lave au fond
+        for x in range(288, 347):
+            u = (x - 288) / 58
+            lip = 154 + round(5 * np.sin(np.pi * u) ** .6 + 1.2 * np.sin(x * .9)) - (3 if u < .07 else 1 if u > .93 else 0)
+            low = min(lip, 154)
+            out[low:lip + 3, x] = out[158, x] * .55 if night else (58, 28, 48)
+            solid[low:lip, x], solid[lip:160, x] = False, True
+            if .1 < u < .9:
+                out[lip + 2:lip + 4, x] = (255, 176, 56) if np.sin(x * .7) > -.4 else (232, 84, 32)
     if b == 6:                                      # la mer de nuages remonte sous le Pokemon
         lift, start = 98, 268
         low, open_ = img[start:H + lift], hole[start:H + lift]

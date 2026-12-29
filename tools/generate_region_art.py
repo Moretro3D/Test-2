@@ -5,7 +5,8 @@ Lit assets/regions/*.webp et ecrit assets/region_art.bin, que pack_scene_art.py
 copie sur la microSD (scene_region_N.art). Numeros :
   0-2 cartes, 3-5 ports, 6-8 cotes a l'arrivee, 9 bateau, 10 manoir, 11 glace,
   12 ilots, 13 tour, 14-34 decors (14 + region * 7 + biome), 35-37 petites
-  cartes rondes du port.
+  cartes rondes du port, 38-42 ciels de traversee (soir, jour, orage,
+  eclaircie, nuit), 43-44 mers (calme, orage).
 Donnees : u16 largeur, u16 hauteur, pixels compresses. Couleur 255 = transparent.
 """
 import struct
@@ -108,6 +109,51 @@ def cut(name, width, trim=5, taper=False):
     return rgb, solid
 
 
+# Ciel : lignes gardees (sur 200) pour remplir 512x232, l'horizon en bas.
+SKIES = (("ciel-soir", 92, 198), ("ciel-jour", 88, 196), ("ciel-orage", 62, 166), ("ciel-eclaircie", 0, 104), ("ciel-nuit", 14, 118))
+
+# Ciels degages : lignes gardees, zone du soleil a effacer, son centre dans le dessin puis dans le jeu.
+CLEAR = {"ciel-jour": (((22, 184), (184, 199)), (318, 508), (163, 94), (381, 92)),
+         "ciel-eclaircie": (((14, 178), None), (0, 128), (23.5, 91), (118, 96))}
+
+
+def part(name, top, low, w, h, left=0, right=200):
+    im = Image.open(SRC / f"{name}.webp").convert("RGB")
+    q = im.width / 200
+    return np.asarray(crisp(im.crop((round(left * q), round(top * q), round(right * q), round(low * q))), w, h)).astype(float)
+
+
+def voyages():
+    for name, top, low in SKIES:
+        a = part(name, top, low, 512, 232)
+        if name in CLEAR:
+            # Grand ciel resserre en hauteur ; le soleil garde ses proportions.
+            (rows, foot), (l, r), (sx, sy), (cx, cy) = CLEAR[name]
+            a = part(name, *rows, 512, 232 if foot is None else 196)
+            if foot:
+                a = np.concatenate([a, part(name, *foot, 512, 36)])
+            x = np.linspace(0, 1, r - l)[None, :, None]                          # ciel nu a la place du soleil
+            left, right = a[:, max(l - 8, 0):max(l, 1)].mean(1), a[:, r:r + 8].mean(1)
+            if l == 0:
+                left = right
+            top = 60 if l == 0 else 0                                             # le nuage au-dessus reste
+            a[top:196, l:r] = (left[:, None] * (1 - x) + right[:, None] * x)[top:196]
+            sun = part(name, sy - 22, sy + 22, 104, 104, sx - 22, sx + 22)
+            y, x = np.mgrid[:104, :104]
+            fade = np.clip((51 - np.hypot(x - 52, y - 52)) / 16, 0, 1)[..., None]
+            zone = np.s_[cy - 52:cy + 52, cx - 52:cx + 52]
+            a[zone] = a[zone] * (1 - fade) + sun * fade
+        if name == "ciel-nuit":                     # la lune sortait de l'ecran rond
+            a = np.pad(a, ((0, 0), (56, 0), (0, 0)), mode="reflect")[:, :512]
+        yield np.clip(a, 0, 255).astype(np.uint8), None
+    for name in ("mer-calme", "mer-orage"):
+        # 512 colonnes qui se raccordent, pour defiler sans fin.
+        a = part(name, 8, 198, 576, 250)
+        f = np.linspace(0, 1, 64)[None, :, None]
+        a[:, :64] = a[:, :64] * f + a[:, 512:] * (1 - f)
+        yield a[:, :512].astype(np.uint8), None
+
+
 def build():
     items = []
     for name, n in zip(REGIONS, (408, 432, 400)):
@@ -127,6 +173,7 @@ def build():
     yy, xx = np.mgrid[0:108, 0:108]
     for name in REGIONS:
         items.append(encode(np.asarray(crisp(Image.open(SRC / f"carte-{name}.webp").convert("RGB"), 108, 108)), (xx - 53.5) ** 2 + (yy - 53.5) ** 2 < 54 ** 2))
+    items += [encode(*view) for view in voyages()]
     return items
 
 
