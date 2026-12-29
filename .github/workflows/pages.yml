@@ -4,7 +4,7 @@ on:
     branches: ["main"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -82,19 +82,33 @@ jobs:
           test -s web/cries-installer.js
           grep -q 'for(let id=completed+1;id<=386;id++)' web/cries-installer.js
       - name: Afficher directement le Web Flasher sur Test-2
-        if: github.repository == 'Moretro3D/Test-2'
+        if: github.repository == 'Moretro3D/Test-2' || github.repository == 'Moretro3D/Test-3'
         run: |
           sed -i '/http-equiv="refresh"/d' web/index.html
           sed -i '/location.replace("https:\/\/moretro3d.fr\/pages\/poketama");/d' web/index.html
           grep -q '<esp-web-install-button' web/index.html
           ! grep -q 'location.replace' web/index.html
+      # Test-3 est prive : pas de page publique, un zip a ouvrir sur le PC.
+      - name: Preparer l'installateur prive pour Windows
+        if: github.repository == 'Moretro3D/Test-3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/pack_pc.sh
+          gh release delete derniere --yes --cleanup-tag || true
+          gh release create derniere dist/PokeTama-Test-3.zip \
+            --target "$GITHUB_SHA" --title "PokeTama Test-3 - build ${GITHUB_SHA:0:7}" \
+            --notes "Telecharge PokeTama-Test-3.zip, extrais-le puis lance OUVRIR POKETAMA.bat."
       - uses: actions/configure-pages@v5
+        if: github.repository != 'Moretro3D/Test-3'
       - name: Preparer GitHub Pages
+        if: github.repository != 'Moretro3D/Test-3'
         uses: actions/upload-pages-artifact@v4
         with:
           path: web
   deploy:
     name: Publier les fichiers du Web Flasher
+    if: github.repository != 'Moretro3D/Test-3'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

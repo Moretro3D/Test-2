@@ -1,0 +1,13 @@
+POKETAMA - INSTALLATEUR PRIVE (WINDOWS)
+
+1. Clic droit sur le zip, puis "Extraire tout".
+2. Double-clique sur "OUVRIR POKETAMA.bat".
+   Si Windows affiche un avertissement bleu : "Informations
+   complementaires", puis "Executer quand meme".
+3. La page s'ouvre dans Chrome ou Edge. Branche la PokeTama en USB.
+4. Etape 1 : installe le firmware SANS effacement pour garder ta partie.
+5. Etape 2 : installe la microSD.
+6. Quand tout est fini, ferme la fenetre noire.
+
+La page n'existe que sur ton PC : personne d'autre ne peut la voir.
+Internet doit rester actif pendant l'installation.

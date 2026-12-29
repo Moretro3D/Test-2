@@ -23,3 +23,4 @@ web/firmware/tamapoke-*.bin
 # Le pack de 107 Mo est reconstruit par CI depuis les fichiers individuels.
 # GitHub refuse les fichiers individuels de plus de 100 Mo.
 web/sprites.pak
+dist/

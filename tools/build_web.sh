@@ -34,7 +34,7 @@ fi
 
 echo "Compilation..."
 TEST_FLAGS=()
-if [[ "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
+if [[ "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-3" || "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
   TEST_FLAGS+=(--build-property 'compiler.cpp.extra_flags=-DPOKETAMA_LOCAL_PLAY=1 -DPOKETAMA_TEST_MENU=1')
 fi
 arduino-cli compile \
@@ -51,7 +51,7 @@ cp "$BUILD/TamaPoke.ino.bin" "$ROOT/web/firmware/poketama-$VERSION-app.bin"
 
 # Une adresse differente a chaque compilation : le navigateur ne peut plus
 # reinstaller un ancien firmware garde en cache.
-if [[ -n "$BUILD_ID" && "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" ]]; then
+if [[ -n "$BUILD_ID" && ( "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-2" || "${GITHUB_REPOSITORY:-}" == "Moretro3D/Test-3" ) ]]; then
   sed -i "s/\.bin\"/.bin?b=$BUILD_ID\"/" "$ROOT/web/manifest.json"
   sed -i "s/manifest\.json?v=1\.51\.5-moretro3d-v13/&\&b=$BUILD_ID/; s|<div class=\"version\">PokeTama V14</div>|&<div class=\"version\">Build $BUILD_ID</div>|" "$ROOT/web/index.html"
   grep -q "app.bin?b=$BUILD_ID" "$ROOT/web/manifest.json"
