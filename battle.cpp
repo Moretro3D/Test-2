@@ -338,8 +338,77 @@ int16_t pickWildSpeciesForBiome(uint8_t biome, uint32_t roll) {
 // ---- regions : Kanto 1-151, Johto 152-251, Hoenn 252-386 ----
 uint8_t regionOfDex(int16_t dex) { return dex <= 151 ? 0 : dex <= 251 ? 1 : 2; }
 
+// Lieux de vie d'apres les jeux, quand le type seul ne suffit pas : sans cette
+// table, la Prairie recevait tous les Pokemon sans habitat evident.
+namespace {
+enum : uint8_t { P = 1, L = 2, F = 4, V = 8, M = 16, N = 32, C = 64 };   // prairie, plage, foret, feu, montagne, neige, ciel
+const struct { int16_t first, last; uint8_t places; } HOMES[] = {
+  { 25, 26, P|F },   // Pikachu : Foret de Jade
+  { 35, 36, M },   // Melofee : Mont Selenite
+  { 41, 42, M|C },   // Nosferapti
+  { 46, 47, F|M },   // Paras
+  { 66, 68, M },   // Machoc
+  { 79, 80, L|N },   // Ramoloss : Iles Ecume
+  { 86, 87, L|N },   // Otaria
+  { 88, 89, V },   // Tadmorv : Manoir
+  { 90, 91, L|N },   // Kokiyas
+  { 92, 94, V },   // Fantominus : Manoir hante
+  { 102, 103, P|F },   // Noeunoeuf : Parc Safari
+  { 106, 107, M },   // Kicklee, Tygnon
+  { 109, 110, V },   // Smogo : Manoir
+  { 111, 112, P|M },   // Rhinocorne : Parc Safari
+  { 123, 123, P|F },   // Insecateur : Parc Safari
+  { 127, 127, P|F },   // Scarabrute : Parc Safari
+  { 132, 132, P|V },   // Metamorph
+  { 144, 144, N },   // Artikodin : Iles Ecume
+  { 145, 145, C },   // Electhor
+  { 150, 150, M },   // Mewtwo : au fond d'une grotte
+  { 151, 151, V },   // Mew : journaux du Manoir
+  { 163, 164, F|C },   // Hoothoot : Bois aux Chenes
+  { 169, 169, M|C },   // Nostenfer
+  { 172, 172, P|F },   // Pichu
+  { 173, 173, M },   // Melo
+  { 185, 185, P|F },   // Simularbre
+  { 190, 190, F },   // Capumain
+  { 197, 197, F },   // Noctali
+  { 198, 198, F|C },   // Cornebre
+  { 200, 200, V|M },   // Feuforeve
+  { 201, 202, M },   // Zarbi, Qulbutoke
+  { 206, 206, M },   // Insolourdo
+  { 208, 208, M },   // Steelix
+  { 215, 215, M|N },   // Farfuret
+  { 216, 217, M },   // Teddiursa
+  { 227, 227, M|C },   // Airmure
+  { 228, 229, V },   // Malosse : Tour Cendree
+  { 236, 237, M },   // Debugant
+  { 249, 249, L },   // Lugia : Tourb'Iles
+  { 251, 251, F },   // Celebi : autel du Bois aux Chenes
+  { 276, 277, F|C },   // Nirondelle : Bois Clementi
+  { 287, 289, F },   // Parecool : Bois Clementi
+  { 293, 297, M },   // Chuchmur, Makuhita
+  { 298, 298, L },   // Azurill
+  { 302, 303, M|C },   // Tenefix, Mysdibule : Pilier Celeste
+  { 304, 308, M },   // Galekid, Meditikka
+  { 313, 315, P|F },   // Muciole, Lumivole, Roselia
+  { 325, 327, V },   // Spoink, Spinda : flancs du Mont Chimnee
+  { 328, 330, V|M },   // Kraknoix : desert
+  { 331, 332, V },   // Cacnea : desert
+  { 343, 344, M|C },   // Balbuto, Kaorine
+  { 353, 356, C },   // Polichombr, Skelenox
+  { 358, 358, C },   // Eoko
+  { 371, 372, M },   // Draby : Site Meteore
+  { 373, 373, M|C },   // Drattak
+  { 374, 376, M },   // Terhal : Site Meteore
+  { 379, 379, M },   // Registeel
+  { 380, 381, C },   // Latias, Latios
+  { 384, 384, C },   // Rayquaza : Pilier Celeste
+  { 385, 386, M },   // Jirachi, Deoxys : meteorites
+};
+}  // namespace
+
 bool livesInBiome(int16_t dex, uint8_t biome) {
   const DexEntry &e = DEX_TBL[dex];
+  for (const auto &home : HOMES) if (dex >= home.first && dex <= home.last) return home.places >> biome & 1;
   if (biome == 6) return e.type1 == TYPE_FLYING || e.type2 == TYPE_FLYING;
   // La neige accueille aussi les types Glace ranges ailleurs (Lokhlass, Lamantine...),
   // sinon celle de Kanto n'aurait que deux especes.
