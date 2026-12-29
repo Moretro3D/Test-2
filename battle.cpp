@@ -346,7 +346,8 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 25, 26, P|F },   // Pikachu : Foret de Jade
   { 35, 36, M },   // Melofee : Mont Selenite
   { 41, 42, M|C },   // Nosferapti
-  { 46, 47, F|M },   // Paras
+  { 46, 47, P|F|M },   // Paras
+  { 48, 49, P|F },   // Mimitoss : Parc Safari
   { 66, 68, M },   // Machoc
   { 79, 80, L|N },   // Ramoloss : Iles Ecume
   { 86, 87, L|N },   // Otaria
@@ -354,15 +355,17 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 90, 91, L|N },   // Kokiyas
   { 92, 94, V },   // Fantominus : Manoir hante
   { 102, 103, P|F },   // Noeunoeuf : Parc Safari
+  { 104, 105, P|M },   // Osselait : Parc Safari
   { 106, 107, M },   // Kicklee, Tygnon
   { 109, 110, V },   // Smogo : Manoir
   { 111, 112, P|M },   // Rhinocorne : Parc Safari
+  { 114, 114, P|F },   // Saquedeneu : Parc Safari
   { 123, 123, P|F },   // Insecateur : Parc Safari
   { 127, 127, P|F },   // Scarabrute : Parc Safari
   { 132, 132, P|V },   // Metamorph
   { 144, 144, N },   // Artikodin : Iles Ecume
   { 145, 145, C },   // Electhor
-  { 150, 150, M },   // Mewtwo : au fond d'une grotte
+  { 150, 150, V|M },   // Mewtwo : cree au Manoir, retire dans une grotte
   { 151, 151, V },   // Mew : journaux du Manoir
   { 163, 164, F|C },   // Hoothoot : Bois aux Chenes
   { 169, 169, M|C },   // Nostenfer
@@ -372,7 +375,7 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 190, 190, F },   // Capumain
   { 197, 197, F },   // Noctali
   { 198, 198, F|C },   // Cornebre
-  { 200, 200, V|M },   // Feuforeve
+  { 200, 200, M },   // Feuforeve : Mont Argente
   { 201, 202, M },   // Zarbi, Qulbutoke
   { 206, 206, M },   // Insolourdo
   { 208, 208, M },   // Steelix
@@ -381,8 +384,12 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 227, 227, M|C },   // Airmure
   { 228, 229, V },   // Malosse : Tour Cendree
   { 236, 237, M },   // Debugant
+  { 243, 244, V },   // Raikou, Entei : reveilles dans la Tour Cendree
+  { 245, 245, L|V },   // Suicune
   { 249, 249, L },   // Lugia : Tourb'Iles
+  { 250, 250, C },   // Ho-Oh : sommet de la Tour Carillon
   { 251, 251, F },   // Celebi : autel du Bois aux Chenes
+  { 261, 264, P|F },   // Medhyena, Zigzaton : Bois Clementi
   { 276, 277, F|C },   // Nirondelle : Bois Clementi
   { 287, 289, F },   // Parecool : Bois Clementi
   { 293, 297, M },   // Chuchmur, Makuhita
@@ -390,6 +397,7 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 302, 303, M|C },   // Tenefix, Mysdibule : Pilier Celeste
   { 304, 308, M },   // Galekid, Meditikka
   { 313, 315, P|F },   // Muciole, Lumivole, Roselia
+  { 320, 321, L|N },   // Wailmer : Grotte Trefonds
   { 325, 327, V },   // Spoink, Spinda : flancs du Mont Chimnee
   { 328, 330, V|M },   // Kraknoix : desert
   { 331, 332, V },   // Cacnea : desert
@@ -402,7 +410,8 @@ const struct { int16_t first, last; uint8_t places; } HOMES[] = {
   { 379, 379, M },   // Registeel
   { 380, 381, C },   // Latias, Latios
   { 384, 384, C },   // Rayquaza : Pilier Celeste
-  { 385, 386, M },   // Jirachi, Deoxys : meteorites
+  { 385, 385, M },   // Jirachi
+  { 386, 386, M|C },   // Deoxys : meteorites et Pilier Celeste
 };
 }  // namespace
 

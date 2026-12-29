@@ -188,7 +188,7 @@ static void blitArt(const RegionArt &art, int cx, int base, int width, uint16_t 
 // ---- port ----
 static uint8_t regionPage = 0;          // 0 carte, 1 port, 2 traversee
 static uint8_t tripTo = 0;
-static uint32_t tripStart = 0;
+static uint32_t tripStart = 0, regionTouched = 0;
 static const int16_t PORT_X[2] = { 118, 348 };
 static uint8_t portChoice(uint8_t slot) { const uint8_t here = pet.region; uint8_t n = 0; for (uint8_t r = 0; r < 3; r++) if (r != here && n++ == slot) return r; return here; }
 static void drawPort() {
@@ -333,7 +333,12 @@ static void endTrip() {
 }
 // Appele par la boucle : fait avancer le port et la traversee.
 void tickRegions(uint32_t now) {
-  if (!biomeSelectOpen) { if (regionPage) { regionPage = 0; freeTripArt(); } return; }
+  if (!biomeSelectOpen) { regionTouched = 0; if (regionPage) { regionPage = 0; freeTripArt(); } return; }
+  if (!regionTouched) regionTouched = now;
+  // Carte ou port oublie : retour a l'accueil, qui peut alors eteindre l'ecran.
+  if (!biomeSearchUntil && regionPage != 2 && (int32_t)(now - regionTouched) > 90000L) {
+    regionPage = 0; freeTripArt(); biomeSelectOpen = false; markUiDirty(); return;
+  }
   if (biomeSearchUntil || !regionPage) return;
   static uint32_t last = 0;
   if (regionPage == 2 && now - tripStart >= TRIP_MS[tripTo]) { endTrip(); return; }
@@ -368,7 +373,7 @@ void renderBiomeSelection() {
 
 void biomeTap(int16_t x, int16_t y) {
   if (!biomeSelectOpen || biomeSearchUntil) return;
-  lockTouchBrief(); biomeDirty = true;
+  lockTouchBrief(); biomeDirty = true; regionTouched = millis();
   if (regionPage == 2) { if (millis() - tripStart > 700UL) endTrip(); return; }   // un toucher passe la traversee
   if (y >= 410 && x > CX - 90 && x < CX + 90) {
     sfxPlay(SFX_TAP);
@@ -377,8 +382,12 @@ void biomeTap(int16_t x, int16_t y) {
   }
   if (regionPage == 1) {
     for (uint8_t i = 0; i < 2; i++) if (abs(x - PORT_X[i]) < 72 && y > 262 && y < 412) {
-      tripTo = portChoice(i); freeTripArt(); regionPage = 2; tripStart = millis();
-      sfxPlay(SFX_EXPEDITION_START); return;
+      tripTo = portChoice(i); freeTripArt(); regionPage = 2;
+      sfxPlay(SFX_EXPEDITION_START);
+      // Tout est lu avant le depart : aucune saccade en pleine mer.
+      static const uint8_t SEEN[3] = { ART_MANOR, ART_ROCKS, ART_TOWER };
+      tripBoat.load(ART_BOAT); tripPass[0].load(SEEN[tripTo]); if (tripTo == 0) tripPass[1].load(ART_ICE); tripCoast.load(ART_COAST + tripTo);
+      tripStart = millis(); return;
     }
     return;
   }
