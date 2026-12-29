@@ -256,7 +256,6 @@ bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
 int clockH = 12, clockM = 0;  // hora en edicion
 bool powerSave = false;       // ahorro opcional: off por defecto
 bool darkMode = false;        // thème sombre manuel, persistant
-uint8_t gymPlace = 1;         // bouton des arenes sur l'accueil : 1 visible, 2 masque
 // Boutons lateraux de l'accueil : arenes, mode local, Shinydex, Pokedex.
 static const int16_t SIDE_X[4] = { 64, 402, 25, 441 }, SIDE_Y[4] = { 111, 111, 233, 233 };
 int8_t sideButtonAt(int x, int y) {
@@ -492,8 +491,6 @@ void loadDarkMode() {
   Preferences p;
   p.begin("tamapoke", true);
   darkMode = p.getBool("darkui", false);
-  gymPlace = p.getUChar("gymplace", p.getBool("homegym", true) ? 1 : 2);
-  if (gymPlace != 2) gymPlace = 1;           // l'ancien reglage "au centre" devient le bouton
   p.end();
 }
 
@@ -504,15 +501,6 @@ void setDarkMode(bool on) {
   p.putBool("darkui", darkMode);
   p.end();
   uiDirty = cardDirty = galleryDirty = clockDirty = helpDirty = true;
-}
-
-void setGymPlace(uint8_t place) {
-  gymPlace = place;
-  Preferences p;
-  p.begin("tamapoke", false);
-  p.putUChar("gymplace", gymPlace);
-  p.end();
-  uiDirty = clockDirty = true;
 }
 
 // Palette dynamique de l'interface. Les sprites conservent leurs vraies couleurs.
@@ -1957,7 +1945,7 @@ void onTap(int16_t x, int16_t y) {
   if(!pet.isEgg() && !gameMenuOpen && !wildPromptUntil && !feedMenuUntil && !choiceKind &&
      !gameOpen && !sackOpen && !biomeSelectOpen && !pet.ceremony) {
     switch (sideButtonAt(x, y)) {
-      case 0: if (gymPlace == 1) { openArenaPopup(); return; } break;
+      case 0: openArenaPopup(); return;
       case 1: localPage = 1; markUiDirty(); lockTouchBrief(); return;
       case 2: case 3:
         menuTrail = false; galleryOpen = true; shinyDexMode = x < 233; galleryPage = 0; galleryDetail = 0;
@@ -4385,7 +4373,6 @@ void clockTap(int16_t x,int16_t y) {
     if (row==0) { setDarkMode(!darkMode); settingsGo(1); }
     else if (row==1) settingsGo(5);
     else if (row==2) { boxBgPreview=pet.boxBackground; settingsGo(6); }
-    else if (row==3) { setGymPlace(3-gymPlace); settingsGo(1); }
   } else if (settingsPage==7) {
     if (row==0) settingsGo(3);
     else if (row==1) { setLang((Lang)((gLang+1)%LANG_COUNT)); settingsGo(7); }

@@ -477,7 +477,7 @@ static const uint16_t SET_BLUE = C565(0x40,0x82,0xcc), SET_GREEN = C565(0x3c,0x9
 
 void renderSettingsMain() {
   menuPage(T(S_SETTINGS));
-  menuRow(0, IC_EYE, SET_BLUE, T(S_DISPLAY_LABEL), tr6("Tema, marco, caja, arenas","Theme, frame, box, gyms","Theme, cadre, boite, arenes","Design, Rahmen, Box, Arenen","Tema, cornice, box, palestre","Tema, moldura, caixa, arenas"), nullptr);
+  menuRow(0, IC_EYE, SET_BLUE, T(S_DISPLAY_LABEL), tr6("Tema, marco, caja","Theme, frame, box","Theme, cadre, boite","Design, Rahmen, Box","Tema, cornice, box","Tema, moldura, caixa"), nullptr);
   menuRow(1, IC_NOTE, SET_VIOLET, T(S_SOUND_LABEL), tr6("Musica y volumen","Music and volume","Musique et volume","Musik und Lautstaerke","Musica e volume","Musica e volume"), nullptr);
   menuRow(2, IC_GEAR, SET_GREEN, generalLabel(), tr6("Hora, idioma, ahorro","Time, language, power","Heure, langue, economie","Zeit, Sprache, Energie","Ora, lingua, risparmio","Hora, idioma, economia"), nullptr);
   menuRow(3, IC_HELP, SET_GOLD, HELP_WORD[gLang < LANG_COUNT ? gLang : LANG_EN], tr6("Como jugar","How to play","Comment jouer","So wird gespielt","Come si gioca","Como jogar"), nullptr);
@@ -489,7 +489,6 @@ void renderDisplaySettings() {
   menuRow(1, IC_FRAME, SET_GOLD, displayFrameLabel(), nullptr, frameTemplateName(pet.collectionFrame));
   char v[12]; snprintf(v, sizeof(v), "%u/%u", (unsigned)(pet.boxBackground + 1), (unsigned)BOX_BG_COUNT);
   menuRow(2, IC_BOX, SET_BLUE, displayBoxLabel(), nullptr, v);
-  menuRow(3, IC_GYM, SET_RED, displayArenaLabel(), nullptr, nullptr, gymPlace == 1 ? ROW_ON : ROW_OFF);
   cardNav(false); gfx->flush();
 }
 void renderGeneralSettings() {

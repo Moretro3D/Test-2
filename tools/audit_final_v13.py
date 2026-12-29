@@ -490,13 +490,10 @@ ok("int16_t boxFavorites[2][8]" in pet_h and
    "boxDisplayedEntryAt" in ino and "pet.boxFavoriteAt(boxFavoriteView-1,index)" in ino,
    "deux equipes favorites de huit Pokemon selectionnables et persistantes")
 ok("drawHomeGymCabin" not in ino and "showHomeGym" not in ino and "HOME_TAB_ARENA" not in ino and
-   "case 0: if (gymPlace == 1) { openArenaPopup(); return; } break;" in ino and
-   "if (!i && gymPlace != 1) continue;" in ino and (ROOT/"side_icons.h").exists(),
+   "case 0: openArenaPopup(); return;" in ino and (ROOT/"side_icons.h").exists(),
    "arenes : un seul bouton lateral, sans batiment au centre de l'accueil")
-ok('p.getUChar("gymplace", p.getBool("homegym", true) ? 1 : 2)' in ino and
-   'p.putUChar("gymplace", gymPlace)' in ino and
-   "displayArenaLabel()" in ino and "renderArenaPopup" in ino,
-   "reglage Affichage Arenes persistant")
+ok("gymPlace" not in ino and "displayArenaLabel()" in ino and "renderArenaPopup" in ino,
+   "bouton des arenes toujours visible, sans reglage dans Affichage")
 ok("sceneArt(SceneHabitat,b)" in ino and
    "void drawHomeHabitatGround(uint8_t biome)" in ino and
    "drawHomeHabitatGround(b)" in ino and

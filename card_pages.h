@@ -820,7 +820,6 @@ void drawSideButtons() {
   static const uint16_t TONE[4] = { C565(0xe0,0x70,0x40), C565(0x30,0x98,0xc8), C565(0x88,0x58,0xd0), C565(0xdc,0x44,0x50) };
   const bool night = darkMode || gNight;
   for (uint8_t i = 0; i < 4; i++) {
-    if (!i && gymPlace != 1) continue;
     sideTab(SIDE_X[i], SIDE_Y[i], TONE[i], lerp565(TONE[i], night ? C565(0x22,0x2d,0x48) : UI_WHITE, 15, 18),
             night ? C565(0x08,0x0b,0x16) : lerp565(TONE[i], C565(0x30,0x2c,0x3c), 6, 10));
     drawSideIcon(ICON[i], SIDE_X[i], SIDE_Y[i]);
