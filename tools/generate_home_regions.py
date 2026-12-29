@@ -18,7 +18,6 @@ from scipy import ndimage
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_home_scenes import H, ROOT, S, encode
 
-COLORS = 56
 SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/home-regions"
 # Nom, debut du sol (sur 200), ligne de l'ecran ou le poser, bas du ciel (sur 200).
 SCENES = (("kanto-feu", 135, 240, 100), ("johto-prairie", 121, 238, 104), ("johto-plage", 118, 246, 92), ("johto-foret", 120, 238, 86),
@@ -43,7 +42,7 @@ def scene(name, ground, line, low):
         ref[row] = np.median(a[row][near], axis=0) if near.sum() > n // 50 else ref[row - 1]
     far = np.abs(a - ref[:, None]).sum(2)
     x = np.arange(n)[None, :] * 200 / n
-    sky = (far < (40 if name == "hoenn-ciel" else 75)) & (y < low)
+    sky = (far < (40 if name in ("hoenn-ciel", "johto-neige") else 75)) & (y < low)
     label, _ = ndimage.label(sky)
     top = np.unique(label[0])
     hole = np.isin(label, top[top > 0]) | (sky & (far < 45))
@@ -58,19 +57,16 @@ def scene(name, ground, line, low):
         hole |= steam & (y < 97)
         near = ndimage.distance_transform_edt(ndimage.binary_dilation(steam, iterations=max(2, n // 100)), return_distances=False, return_indices=True)
         a = a[near[0], near[1]]
-    # Pixels doubles, comme ceux des Pokemon : tout se calcule en 233x233.
-    solid = np.asarray(Image.fromarray((~hole * 255).astype("uint8")).resize((S // 2, S // 2), Image.BOX)) > 150
+    # Net a la taille exacte de l'ecran : jamais agrandi, juste un peu plus franc.
+    solid = np.asarray(Image.fromarray((~hole * 255).astype("uint8")).resize((S, S), Image.BOX)) > 140
     label, count = ndimage.label(solid)               # miettes perdues dans le ciel
-    solid &= np.isin(label, 1 + np.where(ndimage.sum(solid, label, range(1, count + 1)) > 60)[0])
-    at = ndimage.distance_transform_edt(ndimage.binary_dilation(hole, iterations=max(1, n // 200)), return_distances=False, return_indices=True)
+    solid &= np.isin(label, 1 + np.where(ndimage.sum(solid, label, range(1, count + 1)) > 240)[0])
+    at = ndimage.distance_transform_edt(ndimage.binary_dilation(hole, iterations=max(1, n // 360)), return_distances=False, return_indices=True)
     a = a[at[0], at[1]]                              # les bords ne gardent pas de bleu
-    small = Image.fromarray(np.clip(a, 0, 255).astype("uint8")).resize((S // 2, S // 2), Image.LANCZOS)
-    small = small.filter(ImageFilter.UnsharpMask(1.2, 110, 0))
-    small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.16)).enhance(1.05)
-    # Peu de couleurs, en aplats : le rendu des jeux sur console portable.
-    flat = small.quantize(COLORS, method=Image.Quantize.MEDIANCUT, kmeans=4, dither=Image.Dither.NONE).convert("RGB")
-    big = lambda q: np.repeat(np.repeat(q, 2, 0), 2, 1)
-    img, solid = big(np.asarray(flat).astype(float)), big(solid)
+    small = Image.fromarray(np.clip(a, 0, 255).astype("uint8")).resize((S, S), Image.LANCZOS)
+    small = small.filter(ImageFilter.UnsharpMask(.8, 90, 0))
+    small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.1)).enhance(1.04)
+    img = np.asarray(small).astype(float)
     up = (round(ground * S / 200) - line) & ~1
     return img[up:up + H], solid[up:up + H]
 

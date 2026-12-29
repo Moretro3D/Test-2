@@ -1,7 +1,7 @@
 #pragma once
 // Vie des decors d'accueil de region (14-27) : phare, vapeur, braseros, neige,
 // cascade, lucioles, fenetres... Tout est dessine en pixels doubles, comme les
-// images et les Pokemon. backEffects passe derriere le decor, frontEffects devant.
+// Pokemon. backEffects passe derriere le decor, frontEffects devant.
 static inline uint32_t fxHash(uint32_t n) { n = (n ^ 61) ^ (n >> 16); n *= 9; n ^= n >> 4; n *= 0x27d4eb2d; return n ^ (n >> 15); }
 static void fxDot(int x, int y, int w, int h, uint16_t c) { if (y < HOME_H - 1) gfx->fillRect(x & ~1, y & ~1, w, h, c); }
 // Melange un bloc 2x2 deja dessine avec une couleur, force 0-16.
